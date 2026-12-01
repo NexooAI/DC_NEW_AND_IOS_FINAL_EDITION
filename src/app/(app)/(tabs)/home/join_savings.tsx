@@ -36,6 +36,7 @@ import { formatGoldWeight } from "@/utils/imageUtils";
 import ResponsiveButton from "@/components/ResponsiveButton";
 
 import { logger } from "@/utils/logger";
+import { isWeightBasedScheme } from "@/utils/schemeUtils";
 const { width } = Dimensions.get("window");
 
 // Add type definitions
@@ -146,11 +147,10 @@ export default function JoinSavings() {
                   String(schemeObj.SCHEMETYPE || "").toLowerCase().includes("flexible")
                   ? "flexi"
                   : "fixed",
-              savingType:
-                schemeObj.savingType ||
-                (String(schemeObj.SCHEMETYPE || "").toLowerCase() === "weight"
-                  ? "weight"
-                  : "amount"),
+              savingType: isWeightBasedScheme(schemeObj)
+                ? "weight"
+                : schemeObj.savingType || "amount",
+              is_fixed_weight: isWeightBasedScheme(schemeObj),
               benefits: schemeObj.BENEFITS || [
                 "Competitive rates",
                 "Flexible payments",
@@ -345,11 +345,7 @@ export default function JoinSavings() {
   }, [interestSlabs]);
 
   const isFixedWeightScheme = useMemo(() => {
-    return Boolean(
-      parsedData?.scheme_mode === "FIXED_WEIGHT" ||
-        parsedData?.is_fixed_weight === true ||
-        parsedData?.is_fixed_weight === 1
-    );
+    return isWeightBasedScheme(parsedData);
   }, [parsedData]);
 
   // Support dual Weight + Amount input ONLY for Flexi, Deposit, or Fixed Weight schemes; Fixed Amount schemes show Amount only
@@ -2870,7 +2866,7 @@ export default function JoinSavings() {
                 chitId: String(chitIdToSend),
                 paymentFrequency: paymentFrequencyToSend,
                 schemeType: schemeType || "",
-                savinsTypes: parsedData?.savingType || "amount",
+                savinsTypes: isFixedWeightScheme ? "weight" : (parsedData?.savingType || "amount"),
                 goldWeight: String(goldWeight || 0),
                 bonusAmount: String(bonusAmount || 0),
                 bonusPercentage: String(activeBonusPercent || 0),
@@ -3185,7 +3181,7 @@ export default function JoinSavings() {
         validate("amount", String(amountToUse));
 
         // Set gold weight if available, otherwise calculate from amount (only if weight-based)
-        const isWeightBased = parsedData?.savingType === "weight";
+        const isWeightBased = isFixedWeightScheme || parsedData?.savingType === "weight" || allowWeightCalc;
         if (isWeightBased) {
           const currentRate = activeRate;
           if (currentRate > 0 && weightToUse > 0) {

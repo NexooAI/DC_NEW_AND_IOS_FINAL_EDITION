@@ -105,3 +105,27 @@ export const checkIsDepositPaid = (
   const months = Number(monthsPaid) || 0;
   return paid > 0 || months >= 1;
 };
+
+/**
+ * Determines whether a scheme tracks savings by weight (Fixed Weight / weight-based fixed scheme).
+ */
+export const isWeightBasedScheme = (scheme: any): boolean => {
+  if (!scheme || typeof scheme !== "object") return false;
+  const schemeMode = String(scheme.scheme_mode || "").toUpperCase().trim();
+  const savingType = String(scheme.savingType || "").toLowerCase().trim();
+  const schemeTypeName = String(
+    scheme.SCHEMETYPE_NAME || scheme.schemeTypeName || ""
+  )
+    .toLowerCase()
+    .trim();
+  const schemeType = String(scheme.SCHEMETYPE || "").toLowerCase().trim();
+
+  return Boolean(
+    schemeMode === "FIXED_WEIGHT" ||
+      scheme.is_fixed_weight === true ||
+      scheme.is_fixed_weight === 1 ||
+      savingType === "weight" ||
+      schemeTypeName === "weight" ||
+      schemeType === "weight"
+  );
+};

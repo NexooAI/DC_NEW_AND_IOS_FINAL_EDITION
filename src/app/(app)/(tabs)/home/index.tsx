@@ -37,6 +37,7 @@ import LanguageSelector from "@/components/LanguageSelector";
 import LiveRateCard from "@/components/LiveRateCard";
 import PostersSlider from "@/components/PostersSlider";
 import { useTranslation } from "@/hooks/useTranslation";
+import { isWeightBasedScheme } from "@/utils/schemeUtils";
 // AppHeader is now handled by the layout wrapper
 import ProductsList from "@/components/Products";
 import FlashOffer from "@/components/FlashOffer";
@@ -2040,7 +2041,10 @@ export default function Home() {
           metaData: selectedScheme?.table_meta || (selectedScheme as any)?.meta_data || null,
           instant_intrest: (selectedScheme as any)?.instant_intrest || false,
           timestamp: new Date().toISOString(),
-          savingType: (selectedScheme as any)?.savingType || ((selectedScheme as any)?.SCHEMETYPE?.toLowerCase() === "weight" ? "weight" : "amount"),
+          savingType: isWeightBasedScheme(selectedScheme) ? "weight" : ((selectedScheme as any)?.savingType || "amount"),
+          SCHEMETYPE_NAME: (selectedScheme as any)?.SCHEMETYPE_NAME || "",
+          scheme_mode: (selectedScheme as any)?.scheme_mode || "AMOUNT",
+          is_fixed_weight: isWeightBasedScheme(selectedScheme),
         };
 
         // Store scheme data in AsyncStorage

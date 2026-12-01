@@ -22,6 +22,7 @@ import { useTranslation } from "@/hooks/useTranslation";
 import { theme } from "@/constants/theme";
 import api from "@/services/api";
 import { logger } from "@/utils/logger";
+import { isWeightBasedScheme } from "@/utils/schemeUtils";
 import { useAppVisibility } from "@/hooks/useAppVisibility";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import useGlobalStore, { useAppTheme, getAppConfig } from "@/store/global.store";
@@ -338,7 +339,10 @@ const DynamicSchemeCard: React.FC<DynamicSchemeCardProps> = ({
           metaData: schemeToJoin.table_meta || (schemeToJoin as any).meta_data || null,
           instant_intrest: (schemeToJoin as any).instant_intrest || false,
           timestamp: new Date().toISOString(),
-          savingType: schemeToJoin.savingType || (String(schemeToJoin.SCHEMETYPE || "").toLowerCase() === "weight" ? "weight" : "amount"),
+          savingType: isWeightBasedScheme(schemeToJoin) ? "weight" : (schemeToJoin.savingType || "amount"),
+          SCHEMETYPE_NAME: (schemeToJoin as any).SCHEMETYPE_NAME || "",
+          scheme_mode: (schemeToJoin as any).scheme_mode || "AMOUNT",
+          is_fixed_weight: isWeightBasedScheme(schemeToJoin),
         };
         console.log()
         await AsyncStorage.setItem(

@@ -38,6 +38,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import Svg, { Path, Defs, LinearGradient as SvgLinearGradient, Stop } from 'react-native-svg';
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { logger } from "@/utils/logger";
+import { isWeightBasedScheme } from "@/utils/schemeUtils";
 const { width, height } = Dimensions.get("window");
 import * as Haptics from "expo-haptics";
 import { Asset } from "expo-asset";
@@ -1170,12 +1171,10 @@ export default function SchemeList({ isNested = false }: { isNested?: boolean })
         metaData: item.table_meta || item.meta_data || null,
         instant_intrest: item.instant_intrest || false,
         timestamp: new Date().toISOString(),
-        savingType: item.savingType || (item.SCHEMETYPE?.toLowerCase() === "weight" ? "weight" : "amount"),
+        savingType: isWeightBasedScheme(item) ? "weight" : (item.savingType || "amount"),
+        SCHEMETYPE_NAME: (item as any).SCHEMETYPE_NAME || "",
         scheme_mode: (item as any).scheme_mode || "AMOUNT",
-        is_fixed_weight:
-          (item as any).scheme_mode === "FIXED_WEIGHT" ||
-          (item as any).is_fixed_weight === 1 ||
-          (item as any).is_fixed_weight === true,
+        is_fixed_weight: isWeightBasedScheme(item),
         allow_partial_payment: Boolean((item as any).allow_partial_payment),
         interest_slabs: getSchemeInterestSlabs(item),
         metal: getSchemeMetalType(item),
@@ -1473,10 +1472,7 @@ export default function SchemeList({ isNested = false }: { isNested?: boolean })
     const typeDisplay = itemIsFixed
       ? (t(fixedFreqKey) || fixedFreqKey)
       : (t(schemeTypeLabel) || schemeTypeLabel);
-    const isFixedWeightScheme =
-      (item as any).scheme_mode === "FIXED_WEIGHT" ||
-      (item as any).is_fixed_weight === 1 ||
-      (item as any).is_fixed_weight === true;
+    const isFixedWeightScheme = isWeightBasedScheme(item);
     const planLabel = itemIsFlexi
       ? (t("Flexi") || "Flexi")
       : itemIsFixed
