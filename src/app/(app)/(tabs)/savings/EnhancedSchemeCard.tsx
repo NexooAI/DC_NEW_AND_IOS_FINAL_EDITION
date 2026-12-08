@@ -75,11 +75,17 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const router = useRouter();
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const [alertConfig, setAlertConfig] = useState({
+  const [alertConfig, setAlertConfig] = useState<{
+    visible: boolean;
+    title: string;
+    message: string;
+    type: "success" | "error" | "info" | "warning";
+    buttons?: { text: string; onPress: () => void; style?: "default" | "cancel" | "destructive" }[];
+  }>({
     visible: false,
     title: "",
     message: "",
-    type: "info" as "success" | "error" | "info" | "warning",
+    type: "info",
   });
   // Helper function to safely extract text from multilingual objects
   const getLocalizedText = (textObj: any): string => {
@@ -343,6 +349,52 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
     }
 
     try {
+      // Check if this investment has pending missed payments before moving to payment overview
+      try {
+        const missedRes = await api.get(`missed-payments/${item.id}`, { skipLoading: true } as any);
+        const missedData = missedRes?.data?.data;
+        if (
+          missedRes?.data?.success &&
+          missedData?.eligible &&
+          (Number(missedData.missedCount || 0) > 0 || Number(missedData.payableCount || 0) > 0)
+        ) {
+          const freq = String(missedData.frequency || "period").toLowerCase();
+          const unitLabel =
+            freq === "daily" ? "day(s)" : freq === "weekly" ? "week(s)" : "month(s)";
+          const payableAmountText = Number(missedData.totalPayableAmount || 0).toLocaleString("en-IN");
+          const lockedText =
+            Number(missedData.lockedCount || 0) > 0
+              ? ` (${missedData.lockedCount} older locked)`
+              : "";
+
+          setIsLoading(false);
+          setAlertConfig({
+            visible: true,
+            title: "Pending Missed Payments",
+            message: `You have ${missedData.missedCount} missed ${unitLabel} (${missedData.payableCount} payable • ₹${payableAmountText})${lockedText}. Please view details to pay your pending dues.`,
+            type: "warning",
+            buttons: [
+              {
+                text: "Cancel",
+                style: "cancel",
+                onPress: () => setAlertConfig((prev) => ({ ...prev, visible: false })),
+              },
+              {
+                text: "View",
+                style: "default",
+                onPress: () => {
+                  setAlertConfig((prev) => ({ ...prev, visible: false }));
+                  handleNavigation(item);
+                },
+              },
+            ],
+          });
+          return;
+        }
+      } catch (missedErr) {
+        // Soft fail so normal Pay Now continues unaffected if missed-payments check fails
+      }
+
       // Call API to check payment and get investment details
       const payload = {
         userId: user.id,
@@ -476,6 +528,26 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
     setIsLoading(false);
   }, [item.id]);
 
+  const missedCount = Number((item as any).missedCount ?? (item as any).missedSummary?.missedCount ?? 0);
+  const payableMissedCount = Number((item as any).payableMissedCount ?? (item as any).missedSummary?.payableCount ?? 0);
+  const lockedMissedCount = Number((item as any).lockedMissedCount ?? (item as any).missedSummary?.lockedCount ?? 0);
+  const blinkAnim = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    if (missedCount <= 0) {
+      blinkAnim.setValue(1);
+      return;
+    }
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(blinkAnim, { toValue: 0.35, duration: 650, useNativeDriver: true }),
+        Animated.timing(blinkAnim, { toValue: 1, duration: 650, useNativeDriver: true }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [missedCount, blinkAnim]);
+
   // Safety mechanism: Reset loading if it's been true for too long (e.g., navigation failed or user returned)
   useEffect(() => {
     if (isLoading) {
@@ -602,6 +674,14 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
               </View>
             </View>
             <View style={styles.headerRight}>
+              {missedCount > 0 && (
+                <Animated.View style={[styles.missedCornerPill, { opacity: blinkAnim }]}>
+                  <Ionicons name="warning" size={11} color="#FFFFFF" />
+                  <Text style={styles.missedCornerPillText}>
+                    {missedCount} Missed
+                  </Text>
+                </Animated.View>
+              )}
               <View
                 style={[
                   styles.statusBadge,
@@ -990,13 +1070,15 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
         message={alertConfig.message}
         type={alertConfig.type}
         onClose={() => setAlertConfig((prev) => ({ ...prev, visible: false }))}
-        buttons={[
-          {
-            text: "OK",
-            onPress: () => setAlertConfig((prev) => ({ ...prev, visible: false })),
-            style: "default",
-          },
-        ]}
+        buttons={
+          alertConfig.buttons || [
+            {
+              text: "OK",
+              onPress: () => setAlertConfig((prev) => ({ ...prev, visible: false })),
+              style: "default",
+            },
+          ]
+        }
       />
     </View>
   );
@@ -1394,6 +1476,46 @@ function getStyles(theme: any) { return StyleSheet.create({
     fontSize: 14,
     fontWeight: "600",
     color: theme.colors.secondary,
+  },
+  missedAlertBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: "#DC2626",
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    marginTop: 8,
+    marginBottom: 8,
+  },
+  missedAlertLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  missedAlertText: {
+    color: "#FFFFFF",
+    fontSize: 12,
+    fontWeight: "800",
+  },
+  missedAlertSubtext: {
+    color: "#FEE2E2",
+    fontSize: 11,
+    fontWeight: "700",
+  },
+  missedCornerPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: "#DC2626",
+    borderRadius: 99,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  missedCornerPillText: {
+    color: "#FFFFFF",
+    fontSize: 10,
+    fontWeight: "800",
   },
 }) }
 

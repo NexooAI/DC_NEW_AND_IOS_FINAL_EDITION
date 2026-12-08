@@ -16,6 +16,7 @@ import {
   LayoutAnimation,
   ImageBackground,
   TextInput,
+  Switch,
 } from "react-native";
 import {
   SafeAreaView,
@@ -36,6 +37,12 @@ import { checkIsDepositScheme } from "@/utils/schemeUtils";
 import Icon from "react-native-vector-icons/AntDesign";
 import Svg, { Path, Circle } from "react-native-svg";
 import { resolveInstallmentInfo } from "@/utils/schemeInstallments";
+import {
+  resolveAllowedMissedLimit,
+  buildMissedPaymentSummary,
+  toggleSequentialPayment,
+  MissedInstallmentItem,
+} from "@/utils/missedPayments";
 import { LinearGradient } from "expo-linear-gradient";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Clipboard from "expo-clipboard";
@@ -159,8 +166,11 @@ const SavingsDetail = () => {
   const [alertType, setAlertType] = useState<"success" | "error" | "info">(
     "info"
   );
-  const [selectedPayments, setSelectedPayments] = useState<any[]>([]);
+  const [selectedPayments, setSelectedPayments] = useState<MissedInstallmentItem[]>([]);
   const [showAdvancePayment, setShowAdvancePayment] = useState(false);
+  const [showPayAllModal, setShowPayAllModal] = useState(false);
+  const [missedSelectionHint, setMissedSelectionHint] = useState<string | null>(null);
+  const [apiResponseMeta, setApiResponseMeta] = useState<any>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "SUCCESS" | "PENDING" | "FAILED">("ALL");
   const [showAllTransactions, setShowAllTransactions] = useState(false);
@@ -285,13 +295,28 @@ const SavingsDetail = () => {
     [language]
   );
   const [advancePayments, setAdvancePayments] = useState<any[]>([]);
+  const [missedApiData, setMissedApiData] = useState<any | null>(null);
+  const [showPayChoiceModal, setShowPayChoiceModal] = useState(false);
+  const [includeTodayWithMissed, setIncludeTodayWithMissed] = useState(false);
+  const [showLockedDates, setShowLockedDates] = useState(false);
+  const [expandedMonths, setExpandedMonths] = useState<Record<string, boolean>>({});
 
   const totalSelectedAmount = useMemo(() => {
     if (selectedPayments.length === 0) return 0;
-    const rawEmi = params.emiAmount ?? inversement?.chits?.monthlyInstallment ?? inversement?.installmentAmount ?? 0;
+    const rawEmi =
+      missedApiData?.installmentAmount ??
+      (Number(selectedPayments[0]?.amount) > 0 ? selectedPayments[0].amount : null) ??
+      params.emiAmount ??
+      inversement?.chits?.monthlyInstallment ??
+      inversement?.installmentAmount ??
+      0;
     const emi = Number(rawEmi) || 0;
-    return selectedPayments.length * emi;
-  }, [selectedPayments, params.emiAmount, inversement]);
+    const missedSum = selectedPayments.reduce(
+      (sum, item) => sum + (Number(item?.amount) > 0 ? Number(item.amount) : emi),
+      0
+    );
+    return missedSum + (includeTodayWithMissed ? emi : 0);
+  }, [selectedPayments, includeTodayWithMissed, missedApiData?.installmentAmount, params.emiAmount, inversement]);
 
 
 
@@ -736,6 +761,31 @@ const SavingsDetail = () => {
       txnWeight = Number((Number(transaction.amountPaid) / txnRate).toFixed(3));
     }
 
+    const txAny: any = transaction;
+    const instStart = Number(txAny.installmentStart || txAny.monthNumber || 0);
+    const instEnd = Number(txAny.installmentEnd || instStart);
+    const instCount = Number(txAny.installmentCount || 1);
+    const txMissedDates: string[] = Array.isArray(txAny.missedDates) ? txAny.missedDates : [];
+    const txIncludeToday = Boolean(txAny.includeToday);
+    const freqWord =
+      installmentInfo.frequencyType === "daily"
+        ? "Day"
+        : installmentInfo.frequencyType === "weekly"
+        ? "Week"
+        : "Month";
+    const installmentLabel =
+      instStart > 0
+        ? instCount > 1
+          ? `${freqWord} #${instStart} – #${instEnd} (${instCount} Installments)`
+          : `${freqWord} #${instStart}`
+        : undefined;
+    const paymentCategory =
+      txMissedDates.length > 0
+        ? txIncludeToday
+          ? "Missed Catch-Up + Today"
+          : "Missed Payment Catch-Up"
+        : "Regular Installment";
+
     return {
       transactionId: transaction.transactionId,
       paymentId: String(transaction.paymentId),
@@ -746,6 +796,10 @@ const SavingsDetail = () => {
       orderId: transaction.orderId,
       utrReference: transaction.utrReference,
       status: transaction.status,
+      installmentLabel,
+      missedDates: txMissedDates,
+      includeToday: txIncludeToday,
+      paymentCategory,
       rate: txnRate,
       weight: txnWeight,
       goldRate: isSilver ? 0 : txnRate,
@@ -855,6 +909,14 @@ const SavingsDetail = () => {
   );
 
   const PaymentNow = async () => {
+    if (isFixed && !isSchemeMatured && missedPaymentSummary.allowedCount > 0) {
+      setShowPayChoiceModal(true);
+      return;
+    }
+    await proceedCurrentPaymentNow();
+  };
+
+  const proceedCurrentPaymentNow = async () => {
     if (!user) {
       setAlertMessage("User not found. Please log in again.");
       setAlertType("error");
@@ -1117,14 +1179,32 @@ const SavingsDetail = () => {
         setPaymentHistrory([syntheticTxn]);
       }
 
+      if (response?.data?.data) {
+        setApiResponseMeta(response.data.data);
+      }
       if (response?.data?.data?.paymentStatus) {
         setAdvancePayments(response.data.data.paymentStatus);
+      } else {
+        setAdvancePayments([]);
       }
+      setSelectedPayments([]);
       if (response?.data?.data?.investmentList) {
         setInversement(response.data.data.investmentList);
       }
       if (response?.data?.data?.giftDetails || response?.data?.data?.gift) {
         setGiftDetails(response.data.data.giftDetails || response.data.data.gift);
+      }
+
+      // Fetch backend-driven missed payments (Daily 30 / Weekly 4 / Monthly 2 + DB overrides)
+      try {
+        const missedRes = await api.get(`missed-payments/${invId}`, { skipLoading: true } as any);
+        if (missedRes?.data?.success && missedRes?.data?.data) {
+          setMissedApiData(missedRes.data.data);
+        } else {
+          setMissedApiData(null);
+        }
+      } catch (missedErr) {
+        setMissedApiData(null);
       }
     } catch (error) {
       logger.error("Error fetching transactions:", error);
@@ -1159,49 +1239,219 @@ const SavingsDetail = () => {
     return resolveInstallmentInfo(freqText, rawTotal, rawPaid, translations.months || "Months");
   }, [params.monthsPaid, params.noOfIns, params.paymentFrequency, params.schemeName, inversement, schemesData?.paymentFrequencyName, schemesData?.paymentFrequencyId, translations.months]);
 
+  const missedPaymentSummary = useMemo(() => {
+    const rawEmi =
+      params.emiAmount ??
+      inversement?.chits?.monthlyInstallment ??
+      inversement?.installmentAmount ??
+      0;
+    const defaultEmiAmount = Number(rawEmi) || 0;
+
+    if (missedApiData) {
+      if (missedApiData.eligible === false) {
+        return {
+          items: [],
+          totalPendingCount: 0,
+          allowedCount: 0,
+          unallowedCount: 0,
+          allowedLimit: missedApiData.maxAllowedMissed ?? null,
+          allowedTotalAmount: 0,
+        };
+      }
+
+      const lockedMapped = (missedApiData.lockedInstallments || []).map((item: any, idx: number) => ({
+        monthNumber: idx + 1,
+        installmentNumber: idx + 1,
+        dueDate: item.missedDate,
+        amount: Number(item.amount ?? missedApiData.installmentAmount ?? defaultEmiAmount) || 0,
+        status: "LOCKED",
+        isAllowed: false,
+        missedPaymentId: item.missedPaymentId,
+        lockReason: item.lockReason,
+      }));
+
+      const payableOffset = lockedMapped.length;
+      const payableMapped = (missedApiData.payableInstallments || []).map((item: any, idx: number) => ({
+        monthNumber: payableOffset + idx + 1,
+        installmentNumber: payableOffset + idx + 1,
+        dueDate: item.missedDate,
+        amount: Number(item.amount ?? missedApiData.installmentAmount ?? defaultEmiAmount) || 0,
+        status: "PENDING",
+        isAllowed: true,
+        missedPaymentId: item.missedPaymentId,
+        stepIndex: item.stepIndex ?? idx + 1,
+      }));
+
+      return buildMissedPaymentSummary([...lockedMapped, ...payableMapped], {
+        defaultEmiAmount: Number(missedApiData.installmentAmount ?? defaultEmiAmount) || 0,
+        allowedLimit: missedApiData.maxAllowedMissed ?? null,
+      });
+    }
+
+    const allowedLimit = resolveAllowedMissedLimit(
+      installmentInfo.frequencyType,
+      apiResponseMeta,
+      inversement,
+      inversement?.scheme,
+      inversement?.chits,
+      schemesData
+    );
+    // Fallback: only include genuinely past-due items (never future schedule dates)
+    const todayIso = new Date().toISOString().split("T")[0];
+    const pastDueOnly = (Array.isArray(advancePayments) ? advancePayments : []).filter((item: any) => {
+      const rawDate = item?.dueDate || item?.due_date || item?.date;
+      if (!rawDate) return false;
+      const itemDate = String(rawDate).split("T")[0];
+      return itemDate < todayIso;
+    });
+    return buildMissedPaymentSummary(pastDueOnly, {
+      defaultEmiAmount,
+      allowedLimit,
+    });
+  }, [missedApiData, advancePayments, installmentInfo.frequencyType, apiResponseMeta, inversement, schemesData, params.emiAmount]);
+
   const getProgressPercentage = () => {
     const total = installmentInfo.total || 1;
     return Math.min(Math.max((installmentInfo.paid / total) * 100, 0), 100);
   };
 
-  const handleSelectPayment = (payment: any) => {
+  const handleSelectPayment = (payment: MissedInstallmentItem) => {
     setSelectedPayments((prev) => {
-      const isSelected = prev.some(
-        (p) => p.monthNumber === payment.monthNumber
-      );
-      if (isSelected) {
-        return prev.filter((p) => p.monthNumber !== payment.monthNumber);
+      const result = toggleSequentialPayment(prev, payment, missedPaymentSummary.items);
+      if (result.blockedReason === "sequential") {
+        setMissedSelectionHint(t("missedSelectInOrder"));
+      } else if (result.blockedReason === "disabled") {
+        setMissedSelectionHint(t("missedOutsideWindow"));
       } else {
-        return [...prev, payment];
+        setMissedSelectionHint(null);
       }
+      if (result.nextSelected.length < missedPaymentSummary.allowedCount) {
+        setIncludeTodayWithMissed(false);
+      }
+      return result.nextSelected;
     });
   };
 
-  const handleBulkPayment = async () => {
-    if (!user || selectedPayments.length === 0) {
-      setAlertMessage("Please select at least one installment to pay.");
+  const isDailyOrWeeklyHistory =
+    installmentInfo.frequencyType === "daily" || installmentInfo.frequencyType === "weekly";
+
+  const groupedHistoryMonths = useMemo(() => {
+    const groups: {
+      key: string;
+      label: string;
+      totalAmount: number;
+      items: Transaction[];
+    }[] = [];
+    const idxMap = new Map<string, number>();
+
+    filteredHistory.forEach((tx) => {
+      const d = new Date(tx.paymentDate);
+      if (isNaN(d.getTime())) return;
+      const year = d.getFullYear();
+      const month = d.getMonth();
+      const key = `${year}-${String(month + 1).padStart(2, "0")}`;
+      const label = d.toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+      if (!idxMap.has(key)) {
+        idxMap.set(key, groups.length);
+        groups.push({ key, label, totalAmount: 0, items: [] });
+      }
+      const grp = groups[idxMap.get(key)!];
+      grp.items.push(tx);
+      grp.totalAmount += Number(tx.amountPaid || 0);
+    });
+    return groups;
+  }, [filteredHistory]);
+
+  const handleBulkPayment = async (overridePayments?: MissedInstallmentItem[]) => {
+    const paymentsToProcess =
+      Array.isArray(overridePayments) && overridePayments.length > 0
+        ? overridePayments
+        : selectedPayments;
+
+    if (!user || paymentsToProcess.length === 0) {
+      setAlertMessage(t("missedSelectAtLeastOne"));
       setAlertType("error");
       setAlertVisible(true);
       return;
     }
 
+    const rawEmi =
+      missedApiData?.installmentAmount ??
+      (Number(paymentsToProcess[0]?.amount) > 0 ? paymentsToProcess[0].amount : null) ??
+      params.emiAmount ??
+      inversement?.chits?.monthlyInstallment ??
+      inversement?.installmentAmount ??
+      0;
+    const emi = Number(rawEmi) || 0;
+    const effectiveIncludeToday = Boolean(
+      includeTodayWithMissed &&
+      (!overridePayments || overridePayments.length === 0) &&
+      paymentsToProcess.length > 0 &&
+      paymentsToProcess.length === missedPaymentSummary.allowedCount
+    );
+    let amountToPay =
+      paymentsToProcess.reduce(
+        (sum, item) => sum + (Number(item?.amount) > 0 ? Number(item.amount) : emi),
+        0
+      ) + (effectiveIncludeToday ? emi : 0);
+
     setIsLoading(true);
 
-    let payload = {
-      userId: user.id,
-      investmentId: params.id || params.investmentId || inversement?.id,
-      isAdvance: true,
-      amount: totalSelectedAmount,
-    };
+    const invIdValue = params.id || params.investmentId || inversement?.id;
+    const missedPaymentIds = paymentsToProcess
+      .map((item) => item?.raw?.missedPaymentId)
+      .filter((id) => id !== undefined && id !== null)
+      .map((id) => Number(id));
 
-    try {
-      let responce = await api.post("investments/check-payment", payload);
-      logger.log(responce.data);
-      if (responce?.data?.success === false) {
-        setAlertMessage(responce?.data.message || "Something went wrong");
+    let missedPaymentOrderId: string | null = null;
+    if (missedPaymentIds.length > 0) {
+      try {
+        const initRes = await api.post("missed-payments/initiate", {
+          investmentId: Number(invIdValue),
+          userId: user.id,
+          missedPaymentIds,
+          payAll: Boolean(overridePayments && overridePayments.length > 0),
+          includeToday: effectiveIncludeToday,
+          paymentMethod: "UPI",
+          platform: Platform.OS,
+        });
+        if (initRes?.data?.success && initRes?.data?.data?.orderId) {
+          missedPaymentOrderId = initRes.data.data.orderId;
+          if (Number(initRes.data.data.totalAmount) > 0) {
+            amountToPay = Number(initRes.data.data.totalAmount);
+          }
+        }
+      } catch (initErr: any) {
+        setIsLoading(false);
+        setAlertMessage(
+          initErr?.response?.data?.message ||
+            initErr?.message ||
+            t("unableToInitiateMissedPayment")
+        );
         setAlertType("error");
         setAlertVisible(true);
         return;
+      }
+    }
+
+    let payload = {
+      userId: user.id,
+      investmentId: invIdValue,
+      isAdvance: true,
+      amount: amountToPay,
+    };
+
+    try {
+      let responce: any = { data: { success: true, data: { investmentId: invIdValue, schemeId: params.schemeCode, chitId: params.chitId } } };
+      if (!missedPaymentOrderId) {
+        responce = await api.post("investments/check-payment", payload);
+        logger.log(responce.data);
+        if (responce?.data?.success === false) {
+          setAlertMessage(responce?.data.message || "Something went wrong");
+          setAlertType("error");
+          setAlertVisible(true);
+          return;
+        }
       }
 
       // Safely parse schemes data
@@ -1240,7 +1490,7 @@ const SavingsDetail = () => {
       router.push({
         pathname: "/(tabs)/home/paymentNewOverView",
         params: {
-          amount: totalSelectedAmount,
+          amount: amountToPay,
           schemeName: params.schemeName,
           schemeId: responce?.data.data.schemeId,
           chitId: responce?.data.data?.chitId,
@@ -1254,7 +1504,7 @@ const SavingsDetail = () => {
           isSilver: String(isSilver),
           hybridStatus: hybridStatus ? JSON.stringify(hybridStatus) : "",
           userDetails: JSON.stringify({
-            amount: totalSelectedAmount,
+            amount: amountToPay,
             accountname: params.accountHolder,
             accNo: params.accNo,
             associated_branch: 1,
@@ -1268,10 +1518,12 @@ const SavingsDetail = () => {
             paymentFrequency:
               parseSchemes.paymentFrequencyName || params.paymentFrequency,
             chitId: responce?.data.data?.chitId,
-            selectedMonths: selectedPayments.map((p) => p.monthNumber).join(","),
+            selectedMonths: paymentsToProcess.map((p) => p.monthNumber).join(","),
+            missedPaymentOrderId: missedPaymentOrderId || undefined,
+            selectedMissedPaymentIds: missedPaymentIds.length > 0 ? missedPaymentIds : undefined,
           }),
           paidPaymentCount: String(
-            (paymentHistrory?.length || 0) + selectedPayments.length
+            (paymentHistrory?.length || 0) + paymentsToProcess.length
           ),
           maturityDate: params.maturityDate,
           joiningDate: params.joiningDate || inversement?.joiningDate || (inversement as any)?.created_at || (inversement as any)?.joiningdate,
@@ -1302,14 +1554,22 @@ const SavingsDetail = () => {
   };
 
   const handleSelectAll = () => {
-    const pendingPayments = advancePayments.filter(
-      (p) => p.status === "PENDING"
-    );
-    setSelectedPayments(pendingPayments);
+    const allowedPayments = missedPaymentSummary.items.filter((p) => p.isAllowed);
+    setSelectedPayments(allowedPayments);
+    setMissedSelectionHint(null);
   };
 
   const handleUnselectAll = () => {
     setSelectedPayments([]);
+    setIncludeTodayWithMissed(false);
+    setMissedSelectionHint(null);
+  };
+
+  const handlePayAllPress = () => {
+    const allowedPayments = missedPaymentSummary.items.filter((p) => p.isAllowed);
+    setSelectedPayments(allowedPayments);
+    setMissedSelectionHint(null);
+    setShowPayAllModal(true);
   };
 
   // New Component Renderers
@@ -1596,6 +1856,261 @@ const SavingsDetail = () => {
     );
   };
 
+  const renderMissedPaymentsSection = () => {
+    if (!isFixed || isSchemeMatured || missedPaymentSummary.totalPendingCount === 0) {
+      return null;
+    }
+
+    const unitSingular =
+      installmentInfo.frequencyType === "daily"
+        ? t("day")
+        : installmentInfo.frequencyType === "weekly"
+        ? t("week")
+        : t("month");
+    const unitPlural =
+      installmentInfo.frequencyType === "daily"
+        ? t("days")
+        : installmentInfo.frequencyType === "weekly"
+        ? t("weeks")
+        : t("months");
+
+    const selectedSet = new Set(selectedPayments.map((p) => p.monthNumber));
+    const enabledItems = missedPaymentSummary.items.filter((i) => i.isAllowed);
+    const nextSequentialItem = enabledItems.find((i) => !selectedSet.has(i.monthNumber));
+
+    return (
+      <View style={styles.missedSectionCard}>
+        <View style={styles.missedHeaderRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.missedSectionTitle}>
+              {t("missedPendingPayments")} ({missedPaymentSummary.totalPendingCount})
+            </Text>
+            {missedPaymentSummary.allowedLimit !== null && (
+              <Text style={styles.missedLimitSubtext}>
+                {t("allowedWindowLast", {
+                  limit: missedPaymentSummary.allowedLimit,
+                  unit: unitPlural,
+                })}
+              </Text>
+            )}
+          </View>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            {selectedPayments.length > 0 && (
+              <TouchableOpacity
+                onPress={handleUnselectAll}
+                style={styles.missedClearBtn}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.missedClearBtnText}>{t("clear")}</Text>
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity
+              onPress={handlePayAllPress}
+              style={[
+                styles.payAllBtn,
+                missedPaymentSummary.allowedCount === 0 && styles.payAllBtnDisabled,
+              ]}
+              disabled={missedPaymentSummary.allowedCount === 0 || isLoading}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.payAllBtnText}>{t("payAll")}</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* Summary Pills (Tappable Allowed vs Unallowed/Locked Filter) */}
+        <View style={styles.missedPillsRow}>
+          <View style={[styles.missedPill, { backgroundColor: "#FEF3C7" }]}>
+            <Text style={[styles.missedPillText, { color: "#92400E" }]}>
+              {t("pending")}: {missedPaymentSummary.totalPendingCount}
+            </Text>
+          </View>
+          <TouchableOpacity
+            onPress={() => setShowLockedDates(false)}
+            activeOpacity={0.75}
+            style={[
+              styles.missedPill,
+              { backgroundColor: "#DCFCE7" },
+              !showLockedDates && { borderWidth: 1.5, borderColor: "#166534" },
+            ]}
+          >
+            <Text style={[styles.missedPillText, { color: "#166534" }]}>
+              {t("allowedLabel")}: {missedPaymentSummary.allowedCount}
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => setShowLockedDates((prev) => !prev)}
+            activeOpacity={0.75}
+            disabled={missedPaymentSummary.unallowedCount === 0}
+            style={[
+              styles.missedPill,
+              { backgroundColor: "#FEE2E2", flexDirection: "row", alignItems: "center", gap: 4 },
+              showLockedDates && { borderWidth: 1.5, borderColor: "#991B1B" },
+            ]}
+          >
+            <Ionicons name="lock-closed" size={11} color="#991B1B" />
+            <Text style={[styles.missedPillText, { color: "#991B1B" }]}>
+              {t("unallowedLabel")}: {missedPaymentSummary.unallowedCount}
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        {missedSelectionHint && (
+          <View style={styles.missedHintBanner}>
+            <Ionicons name="information-circle-outline" size={16} color="#92400E" />
+            <Text style={styles.missedHintText}>{missedSelectionHint}</Text>
+          </View>
+        )}
+
+        {/* Allowed / Payable Missed Installment Rows (Shown when !showLockedDates) */}
+        {!showLockedDates && (
+          <View style={{ gap: 8, marginTop: 10 }}>
+            {missedPaymentSummary.items
+              .filter((item) => item.isAllowed)
+              .map((item) => {
+                const isChecked = selectedSet.has(item.monthNumber);
+
+                return (
+                  <TouchableOpacity
+                    key={`missed-${item.monthNumber}`}
+                    style={[
+                      styles.missedRow,
+                      isChecked && styles.missedRowSelected,
+                    ]}
+                    onPress={() => handleSelectPayment(item)}
+                    activeOpacity={0.75}
+                  >
+                    <View style={styles.missedCheckboxWrap}>
+                      <View
+                        style={[
+                          styles.missedCheckbox,
+                          isChecked && styles.missedCheckboxChecked,
+                        ]}
+                      >
+                        {isChecked && <Ionicons name="checkmark" size={14} color="#FFF" />}
+                      </View>
+                    </View>
+
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.missedRowTitle}>
+                        {unitSingular} {item.labelNumber}
+                      </Text>
+                      {item.dueDate ? (
+                        <Text style={styles.missedRowDate}>
+                          {t("due")}: {formatDate(item.dueDate)}
+                        </Text>
+                      ) : null}
+                    </View>
+
+                    <View style={{ alignItems: "flex-end", gap: 4 }}>
+                      <Text style={styles.missedRowAmount}>
+                        ₹{Number(item.amount).toLocaleString("en-IN")}
+                      </Text>
+                      <View style={[styles.missedStatusBadge, { backgroundColor: "#FEF3C7" }]}>
+                        <Text style={[styles.missedStatusBadgeText, { color: "#92400E" }]}>
+                          {t("pending")}
+                        </Text>
+                      </View>
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+          </View>
+        )}
+
+        {/* Include Today's Payment Checkbox (Only enabled when ALL allowed missed installments are selected) */}
+        {missedPaymentSummary.allowedCount > 0 && (
+          <TouchableOpacity
+            style={[
+              styles.includeTodayBox,
+              selectedPayments.length < missedPaymentSummary.allowedCount && { opacity: 0.55 },
+            ]}
+            disabled={selectedPayments.length < missedPaymentSummary.allowedCount}
+            onPress={() => setIncludeTodayWithMissed((prev) => !prev)}
+            activeOpacity={0.75}
+          >
+            <View
+              style={[
+                styles.missedCheckbox,
+                includeTodayWithMissed && { backgroundColor: "#15803D", borderColor: "#15803D" },
+              ]}
+            >
+              {includeTodayWithMissed && <Ionicons name="checkmark" size={14} color="#FFF" />}
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.includeTodayTitle}>
+                Include {installmentInfo.frequencyType === "daily" ? "Today's" : installmentInfo.frequencyType === "weekly" ? "This Week's" : "This Month's"} Payment
+              </Text>
+              <Text style={styles.includeTodaySub}>
+                {selectedPayments.length < missedPaymentSummary.allowedCount
+                  ? `Select all ${missedPaymentSummary.allowedCount} allowed missed installments above to include today's payment.`
+                  : `Adds 1 current installment (+₹${Number(missedApiData?.installmentAmount ?? (Number(selectedPayments[0]?.amount) > 0 ? selectedPayments[0].amount : null) ?? params.emiAmount ?? inversement?.installmentAmount ?? 0).toLocaleString("en-IN")})`}
+              </Text>
+            </View>
+          </TouchableOpacity>
+        )}
+
+        {/* Toggle Switch for Unallowed / Locked Dates */}
+        {missedPaymentSummary.unallowedCount > 0 && (
+          <View style={styles.lockedToggleContainer}>
+            <View style={styles.lockedToggleRow}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flex: 1 }}>
+                <Ionicons name="lock-closed" size={15} color="#991B1B" />
+                <Text style={styles.lockedToggleLabel}>
+                  Show Unallowed / Locked Dates ({missedPaymentSummary.unallowedCount})
+                </Text>
+              </View>
+              <Switch
+                value={showLockedDates}
+                onValueChange={setShowLockedDates}
+                trackColor={{ false: "#E5E7EB", true: "#FCA5A5" }}
+                thumbColor={showLockedDates ? "#DC2626" : "#9CA3AF"}
+              />
+            </View>
+            {showLockedDates && (
+              <View style={{ gap: 6, marginTop: 8 }}>
+                {missedPaymentSummary.items
+                  .filter((item) => !item.isAllowed)
+                  .map((item) => (
+                    <View
+                      key={`locked-${item.monthNumber}`}
+                      style={[styles.missedRow, styles.missedRowDisabled]}
+                    >
+                      <View style={styles.missedCheckboxWrap}>
+                        <View style={[styles.missedCheckbox, styles.missedCheckboxDisabled]}>
+                          <Ionicons name="lock-closed" size={12} color="#9CA3AF" />
+                        </View>
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.missedRowTitle, styles.missedRowTextDisabled]}>
+                          {unitSingular} {item.labelNumber}
+                        </Text>
+                        {item.dueDate ? (
+                          <Text style={styles.missedRowDate}>
+                            {t("due")}: {formatDate(item.dueDate)}
+                          </Text>
+                        ) : null}
+                      </View>
+                      <View style={{ alignItems: "flex-end", gap: 4 }}>
+                        <Text style={[styles.missedRowAmount, styles.missedRowTextDisabled]}>
+                          ₹{Number(item.amount).toLocaleString("en-IN")}
+                        </Text>
+                        <View style={[styles.missedStatusBadge, { backgroundColor: "#FEE2E2" }]}>
+                          <Text style={[styles.missedStatusBadgeText, { color: "#991B1B" }]}>
+                            {t("notAllowed")}
+                          </Text>
+                        </View>
+                      </View>
+                    </View>
+                  ))}
+              </View>
+            )}
+          </View>
+        )}
+      </View>
+    );
+  };
+
   const renderTransactionHistory = () => {
     const displayList = showAllTransactions
       ? filteredHistory
@@ -1664,7 +2179,7 @@ const SavingsDetail = () => {
           })}
         </View> */}
 
-        {/* Transaction Cards List */}
+        {/* Transaction Cards List (Monthly) OR Month-wise Collapsed Accordion Cards + Table (Daily/Weekly) */}
         {filteredHistory.length === 0 ? (
           <View style={styles.emptyState}>
             <Ionicons name="receipt-outline" size={48} color="#CCC" />
@@ -1673,6 +2188,94 @@ const SavingsDetail = () => {
                 ? "No transactions match your search/filters"
                 : translations.noTransactionsFound}
             </Text>
+          </View>
+        ) : isDailyOrWeeklyHistory ? (
+          <View style={{ gap: 10 }}>
+            {groupedHistoryMonths.map((grp) => {
+              const isExpanded = Boolean(expandedMonths[grp.key]);
+              return (
+                <View key={grp.key} style={styles.monthAccordionCard}>
+                  <TouchableOpacity
+                    style={styles.monthAccordionHeader}
+                    onPress={() =>
+                      setExpandedMonths((prev) => ({ ...prev, [grp.key]: !prev[grp.key] }))
+                    }
+                    activeOpacity={0.75}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.monthAccordionTitle}>{grp.label}</Text>
+                      <Text style={styles.monthAccordionSub}>
+                        {grp.items.length} payment{grp.items.length > 1 ? "s" : ""} • Total ₹{grp.totalAmount.toLocaleString("en-IN")}
+                      </Text>
+                    </View>
+                    <View style={styles.monthTotalBadge}>
+                      <Text style={styles.monthTotalBadgeText}>
+                        ₹{grp.totalAmount.toLocaleString("en-IN")}
+                      </Text>
+                      <Ionicons
+                        name={isExpanded ? "chevron-up" : "chevron-down"}
+                        size={18}
+                        color={theme.colors.primary}
+                      />
+                    </View>
+                  </TouchableOpacity>
+
+                  {isExpanded && (
+                    <View style={styles.txTableContainer}>
+                      <View style={styles.txTableHeader}>
+                        <Text style={[styles.txTableHeaderText, { width: 52 }]}>Inst #</Text>
+                        <Text style={[styles.txTableHeaderText, { flex: 1 }]}>Date</Text>
+                        <Text style={[styles.txTableHeaderText, { width: 76, textAlign: "right" }]}>Amount</Text>
+                        <Text style={[styles.txTableHeaderText, { width: 60, textAlign: "center" }]}>View</Text>
+                      </View>
+                      {grp.items.map((txn: any, idx) => {
+                        const instStart = Number(txn.installmentStart || txn.monthNumber || idx + 1);
+                        const instEnd = Number(txn.installmentEnd || instStart);
+                        const instCount = Number(txn.installmentCount || 1);
+                        const missedDates: string[] = Array.isArray(txn.missedDates) ? txn.missedDates : [];
+                        const instLabel = instCount > 1 ? `#${instStart}-${instEnd}` : `#${instStart}`;
+                        return (
+                          <TouchableOpacity
+                            key={txn.transactionId || `${grp.key}-${idx}`}
+                            style={[
+                              styles.txTableRow,
+                              idx % 2 === 1 && { backgroundColor: "#F9FAFB" },
+                            ]}
+                            onPress={() => setSelectedTransaction(txn)}
+                            activeOpacity={0.7}
+                          >
+                            <View style={{ width: 52 }}>
+                              <Text style={[styles.txTableCell, { fontWeight: "700" }]}>{instLabel}</Text>
+                              {instCount > 1 && (
+                                <Text style={{ fontSize: 9.5, color: "#B45309", fontWeight: "700" }}>
+                                  {instCount}x
+                                </Text>
+                              )}
+                            </View>
+                            <View style={{ flex: 1 }}>
+                              <Text style={styles.txTableCell}>{formatDate(txn.paymentDate)}</Text>
+                              {missedDates.length > 0 && (
+                                <Text style={{ fontSize: 10, color: "#6B7280", marginTop: 2 }} numberOfLines={1}>
+                                  Missed: {missedDates.slice(0, 2).map((d) => formatDate(d)).join(", ")}
+                                  {missedDates.length > 2 ? ` +${missedDates.length - 2}` : ""}
+                                </Text>
+                              )}
+                            </View>
+                            <Text style={[styles.txTableCell, { width: 76, textAlign: "right", fontWeight: "700", color: "#15803D" }]}>
+                              ₹{Number(txn.amountPaid || 0).toLocaleString("en-IN")}
+                            </Text>
+                            <View style={{ width: 60, flexDirection: "row", justifyContent: "center", gap: 10 }}>
+                              <Ionicons name="eye-outline" size={18} color={theme.colors.primary} />
+                              <Ionicons name="download-outline" size={18} color="#B45309" />
+                            </View>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  )}
+                </View>
+              );
+            })}
           </View>
         ) : (
           displayList.map((txn, index) => {
@@ -1804,6 +2407,7 @@ const SavingsDetail = () => {
             {renderHeroCard()}
             {isVisible('showGifts') && renderGiftBanner()}
             {renderInfoGrid()}
+            {renderMissedPaymentsSection()}
             {renderTransactionHistory()}
             <View style={{ height: bottomPadding + 60 }} />
           </ScrollView>
@@ -1886,6 +2490,24 @@ const SavingsDetail = () => {
                 </View>
               </View>
             </View>
+          ) : selectedPayments.length > 0 ? (
+            <TouchableOpacity
+              style={[styles.payButton, isLoading && styles.payButtonDisabled]}
+              onPress={() => handleBulkPayment()}
+              disabled={isLoading}
+            >
+              {isLoading ? (
+                <ActivityIndicator color="#FFF" />
+              ) : (
+                <>
+                  <Text style={styles.payButtonText}>
+                    {translations.paySelected || "Pay Selected"} ({selectedPayments.length}) • ₹
+                    {totalSelectedAmount.toLocaleString("en-IN")}
+                  </Text>
+                  <Ionicons name="arrow-forward" size={20} color="#FFF" />
+                </>
+              )}
+            </TouchableOpacity>
           ) : (
             <TouchableOpacity
               style={[styles.payButton, isLoading && styles.payButtonDisabled]}
@@ -1913,6 +2535,147 @@ const SavingsDetail = () => {
         onClose={() => setAlertVisible(false)}
       />
 
+      {/* Pay All Summary Modal */}
+      <Modal
+        visible={showPayAllModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowPayAllModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>{t("payAllMissedPayments")}</Text>
+              <TouchableOpacity onPress={() => setShowPayAllModal(false)}>
+                <Ionicons name="close" size={24} color="#333" />
+              </TouchableOpacity>
+            </View>
+            <View style={styles.modalBody}>
+              <View style={styles.receiptRow}>
+                <Text style={styles.receiptLabel}>{t("totalPending")}</Text>
+                <Text style={styles.receiptValue}>{missedPaymentSummary.totalPendingCount}</Text>
+              </View>
+              {missedPaymentSummary.allowedLimit !== null && (
+                <View style={styles.receiptRow}>
+                  <Text style={styles.receiptLabel}>{t("allowedWindow")}</Text>
+                  <Text style={styles.receiptValue}>
+                    {t("lastUnit", {
+                      limit: missedPaymentSummary.allowedLimit,
+                      unit:
+                        installmentInfo.frequencyType === "daily"
+                          ? t("days")
+                          : installmentInfo.frequencyType === "weekly"
+                          ? t("weeks")
+                          : t("months"),
+                    })}
+                  </Text>
+                </View>
+              )}
+              <View style={styles.receiptRow}>
+                <Text style={styles.receiptLabel}>{t("allowedToPay")}</Text>
+                <Text style={[styles.receiptValue, { color: "#166534" }]}>
+                  {missedPaymentSummary.allowedCount}
+                </Text>
+              </View>
+              <View style={styles.receiptRow}>
+                <Text style={styles.receiptLabel}>{t("unallowedExpired")}</Text>
+                <Text style={[styles.receiptValue, { color: "#991B1B" }]}>
+                  {missedPaymentSummary.unallowedCount}
+                </Text>
+              </View>
+              <View style={[styles.receiptRow, { borderTopWidth: 1, borderTopColor: "#EEE", paddingTop: 12, marginTop: 4 }]}>
+                <Text style={[styles.receiptLabel, { fontWeight: "700", color: "#111827" }]}>{t("totalPayable")}</Text>
+                <Text style={[styles.receiptValue, { fontSize: 16, fontWeight: "700", color: theme.colors.primary }]}>
+                  ₹{missedPaymentSummary.allowedTotalAmount.toLocaleString("en-IN")}
+                </Text>
+              </View>
+
+              <View style={{ flexDirection: "row", gap: 10, marginTop: 16 }}>
+                <TouchableOpacity
+                  style={[styles.missedClearBtn, { flex: 1, paddingVertical: 12, alignItems: "center" }]}
+                  onPress={() => setShowPayAllModal(false)}
+                >
+                  <Text style={[styles.missedClearBtnText, { fontSize: 14 }]}>{t("cancel")}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.payAllBtn, { flex: 2, paddingVertical: 12, alignItems: "center" }, missedPaymentSummary.allowedCount === 0 && styles.payAllBtnDisabled]}
+                  disabled={missedPaymentSummary.allowedCount === 0 || isLoading}
+                  onPress={() => {
+                    const allowed = missedPaymentSummary.items.filter((i) => i.isAllowed);
+                    setShowPayAllModal(false);
+                    handleBulkPayment(allowed);
+                  }}
+                >
+                  <Text style={[styles.payAllBtnText, { fontSize: 14 }]}>
+                    {t("proceedToPayAmount", {
+                      amount: missedPaymentSummary.allowedTotalAmount.toLocaleString("en-IN"),
+                    })}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Pay Now Choice Modal when missed payments exist */}
+      <Modal
+        visible={showPayChoiceModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowPayChoiceModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>{t("pendingMissedPayments")}</Text>
+              <TouchableOpacity onPress={() => setShowPayChoiceModal(false)}>
+                <Ionicons name="close" size={24} color="#333" />
+              </TouchableOpacity>
+            </View>
+            <View style={styles.modalBody}>
+              <Text style={{ fontSize: 13, color: "#4B5563", marginBottom: 14, lineHeight: 19 }}>
+                {t("missedPayChoiceDesc", {
+                  count: missedPaymentSummary.allowedCount,
+                  unit:
+                    installmentInfo.frequencyType === "daily"
+                      ? t("dayUnit")
+                      : installmentInfo.frequencyType === "weekly"
+                      ? t("weekUnit")
+                      : t("monthUnit"),
+                  amount: missedPaymentSummary.allowedTotalAmount.toLocaleString("en-IN"),
+                })}
+              </Text>
+
+              <TouchableOpacity
+                style={[styles.payAllBtn, { paddingVertical: 13, alignItems: "center", marginBottom: 10 }]}
+                onPress={() => {
+                  const allowed = missedPaymentSummary.items.filter((i) => i.isAllowed);
+                  setShowPayChoiceModal(false);
+                  handleBulkPayment(allowed);
+                }}
+              >
+                <Text style={[styles.payAllBtnText, { fontSize: 14 }]}>
+                  {t("payFullMissed", {
+                    count: missedPaymentSummary.allowedCount,
+                    amount: missedPaymentSummary.allowedTotalAmount.toLocaleString("en-IN"),
+                  })}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={{ paddingVertical: 10, alignItems: "center" }}
+                onPress={() => setShowPayChoiceModal(false)}
+              >
+                <Text style={{ fontSize: 13, color: theme.colors.primary, fontWeight: "700" }}>
+                  {t("cancelSelectManually")}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
       {/* Transaction Modal (Optional if you want to show detailed receipt view on tap) */}
       {selectedTransaction && (
         <Modal
@@ -1939,12 +2702,78 @@ const SavingsDetail = () => {
                   <Text style={styles.receiptLabel}>Transaction ID</Text>
                   <Text style={styles.receiptValue}>{selectedTransaction.transactionId}</Text>
                 </View>
-                {selectedTransaction.monthNumber && (
-                  <View style={styles.receiptRow}>
-                    <Text style={styles.receiptLabel}>Installment Month</Text>
-                    <Text style={styles.receiptValue}>Month {selectedTransaction.monthNumber}</Text>
-                  </View>
-                )}
+                {(() => {
+                  const stx: any = selectedTransaction;
+                  const instStart = Number(stx.installmentStart || stx.monthNumber || 0);
+                  const instEnd = Number(stx.installmentEnd || instStart);
+                  const instCount = Number(stx.installmentCount || 1);
+                  const missedDates: string[] = Array.isArray(stx.missedDates) ? stx.missedDates : [];
+                  const incToday = Boolean(stx.includeToday);
+                  const freqWord =
+                    installmentInfo.frequencyType === "daily"
+                      ? "Day"
+                      : installmentInfo.frequencyType === "weekly"
+                      ? "Week"
+                      : "Month";
+                  return (
+                    <>
+                      {instStart > 0 && (
+                        <View style={styles.receiptRow}>
+                          <Text style={styles.receiptLabel}>Installment ({freqWord})</Text>
+                          <Text style={styles.receiptValue}>
+                            {instCount > 1
+                              ? `#${instStart} – #${instEnd} (${instCount} Installments)`
+                              : `${freqWord} #${instStart}`}
+                          </Text>
+                        </View>
+                      )}
+                      {missedDates.length > 0 && (
+                        <View style={{ paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: "#F3F4F6" }}>
+                          <Text style={[styles.receiptLabel, { marginBottom: 6 }]}>
+                            Paid Missed Dates ({missedDates.length}){incToday ? " + Today" : ""}
+                          </Text>
+                          <ScrollView style={{ maxHeight: 110 }} nestedScrollEnabled>
+                            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                              {missedDates.map((dStr, i) => (
+                                <View
+                                  key={`${dStr}-${i}`}
+                                  style={{
+                                    backgroundColor: "#FEF3C7",
+                                    borderWidth: 1,
+                                    borderColor: "#FDE68A",
+                                    borderRadius: 6,
+                                    paddingHorizontal: 8,
+                                    paddingVertical: 3,
+                                  }}
+                                >
+                                  <Text style={{ fontSize: 11, fontWeight: "700", color: "#92400E" }}>
+                                    {formatDate(dStr)}
+                                  </Text>
+                                </View>
+                              ))}
+                              {incToday && (
+                                <View
+                                  style={{
+                                    backgroundColor: "#DCFCE7",
+                                    borderWidth: 1,
+                                    borderColor: "#86EFAC",
+                                    borderRadius: 6,
+                                    paddingHorizontal: 8,
+                                    paddingVertical: 3,
+                                  }}
+                                >
+                                  <Text style={{ fontSize: 11, fontWeight: "700", color: "#166534" }}>
+                                    + Today
+                                  </Text>
+                                </View>
+                              )}
+                            </View>
+                          </ScrollView>
+                        </View>
+                      )}
+                    </>
+                  );
+                })()}
                 <View style={styles.receiptRow}>
                   <Text style={styles.receiptLabel}>Date</Text>
                   <Text style={styles.receiptValue}>
@@ -2680,6 +3509,277 @@ function getStyles(theme: any) { return StyleSheet.create({
     marginTop: 10,
     color: '#999',
     fontSize: 14,
+  },
+  missedSectionCard: {
+    backgroundColor: theme.colors.white,
+    borderRadius: 16,
+    padding: 16,
+    marginHorizontal: 16,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+  },
+  missedHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  missedSectionTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#111827',
+  },
+  missedLimitSubtext: {
+    fontSize: 12,
+    color: '#6B7280',
+    marginTop: 2,
+  },
+  missedPillsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 10,
+  },
+  missedPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  missedPillText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  missedHintBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#FEF3C7',
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 8,
+    marginTop: 10,
+  },
+  missedHintText: {
+    flex: 1,
+    fontSize: 12,
+    color: '#92400E',
+    fontWeight: '500',
+  },
+  missedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    backgroundColor: '#FFFFFF',
+    gap: 10,
+  },
+  missedRowSelected: {
+    borderColor: theme.colors.primary,
+    backgroundColor: '#FFFBEB',
+  },
+  missedRowDisabled: {
+    backgroundColor: '#F9FAFB',
+    borderColor: '#E5E7EB',
+    opacity: 0.65,
+  },
+  missedCheckboxWrap: {
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  missedCheckbox: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: theme.colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FFFFFF',
+  },
+  missedCheckboxChecked: {
+    backgroundColor: theme.colors.primary,
+    borderColor: theme.colors.primary,
+  },
+  missedCheckboxWaiting: {
+    borderColor: '#D1D5DB',
+  },
+  missedCheckboxDisabled: {
+    backgroundColor: '#F3F4F6',
+    borderColor: '#D1D5DB',
+  },
+  missedRowTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#111827',
+  },
+  missedRowDate: {
+    fontSize: 12,
+    color: '#6B7280',
+    marginTop: 2,
+  },
+  missedRowAmount: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#111827',
+  },
+  missedRowTextDisabled: {
+    color: '#9CA3AF',
+  },
+  missedStatusBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  missedStatusBadgeText: {
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  payAllBtn: {
+    backgroundColor: theme.colors.primary,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 8,
+  },
+  payAllBtnDisabled: {
+    backgroundColor: '#D1D5DB',
+  },
+  payAllBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  missedClearBtn: {
+    backgroundColor: '#F3F4F6',
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 8,
+  },
+  missedClearBtnText: {
+    color: '#374151',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  paySelectedBtn: {
+    marginTop: 12,
+    backgroundColor: theme.colors.primary,
+    borderRadius: 12,
+    paddingVertical: 13,
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  paySelectedBtnText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  includeTodayBox: {
+    marginTop: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    borderRadius: 10,
+    padding: 10,
+  },
+  includeTodayTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#065F46',
+  },
+  includeTodaySub: {
+    fontSize: 11,
+    color: '#047857',
+    marginTop: 2,
+  },
+  lockedToggleContainer: {
+    marginTop: 12,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: '#F3F4F6',
+  },
+  lockedToggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  lockedToggleLabel: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#991B1B',
+  },
+  monthAccordionCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    overflow: 'hidden',
+  },
+  monthAccordionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    backgroundColor: '#FFFBEB',
+  },
+  monthAccordionTitle: {
+    fontSize: 14.5,
+    fontWeight: '700',
+    color: '#111827',
+  },
+  monthAccordionSub: {
+    fontSize: 11.5,
+    color: '#6B7280',
+    marginTop: 2,
+  },
+  monthTotalBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  monthTotalBadgeText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#15803D',
+  },
+  txTableContainer: {
+    borderTopWidth: 1,
+    borderTopColor: '#F3F4F6',
+  },
+  txTableHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F9FAFB',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E5E7EB',
+  },
+  txTableHeaderText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#4B5563',
+  },
+  txTableRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F3F4F6',
+    backgroundColor: '#FFFFFF',
+  },
+  txTableCell: {
+    fontSize: 12.5,
+    color: '#1F2937',
   },
 }) }
 

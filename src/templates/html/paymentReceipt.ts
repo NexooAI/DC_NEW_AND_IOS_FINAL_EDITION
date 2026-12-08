@@ -34,6 +34,10 @@ export interface PaymentReceiptData {
     schemeType?: string | number;
     metal?: string;
     schemeName?: string;
+    installmentLabel?: string;
+    missedDates?: string[];
+    includeToday?: boolean;
+    paymentCategory?: string;
     inversement?: {
         accountName: string;
         accountNo: string;
@@ -404,6 +408,9 @@ export const generatePaymentReceiptHTML = (data: PaymentReceiptData): string => 
                     <th>Payment Date & Time</th>
                     <td>${formattedDate(paymentDate)}</td>
                 </tr>
+                ${data.installmentLabel ? `<tr><th>Installment</th><td><strong>${data.installmentLabel}</strong></td></tr>` : ""}
+                ${data.paymentCategory ? `<tr><th>Payment Type</th><td><strong>${data.paymentCategory}</strong></td></tr>` : ""}
+                ${Array.isArray(data.missedDates) && data.missedDates.length > 0 ? `<tr><th>Paid Missed Dates (${data.missedDates.length})${data.includeToday ? " + Today" : ""}</th><td>${data.missedDates.map((d) => new Date(d).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })).join(", ")}${data.includeToday ? ", + Today" : ""}</td></tr>` : ""}
                 <tr>
                     <th>Payment Method</th>
                     <td>${(paymentMode || "UPI / NetBanking").toUpperCase()}${paymentModeType ? ` (${paymentModeType.toUpperCase()})` : ""}</td>

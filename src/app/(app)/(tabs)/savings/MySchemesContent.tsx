@@ -142,6 +142,8 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
   const [selectedType, setSelectedType] = useState<"Active" | "Matured" | "Claimed" | "Drop">("Active");
   // Flexi vs Fixed filter (default to All)
   const [subFilter, setSubFilter] = useState<"All" | "Flexi" | "Fixed">("All");
+  // Category filter: All / Gold / Silver / Diamond / One-Time
+  const [categoryFilter, setCategoryFilter] = useState<"All" | "Gold" | "Silver" | "Diamond" | "One-Time">("All");
 
   const { top } = useSafeAreaInsets();
   // Reduced bottomPadding to prevent massive blank gap above menu tab bar
@@ -752,11 +754,28 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
 
       if (!statusMatch) return false;
 
-      // 2. SubFilter (Flexi vs Fixed) - only if we show sub-filters (both present)
-      if (!showSubFilter) return true;
-
+      // 1b. Category filter (All / Gold / Silver / Diamond / One-Time)
       const nameStr = item.schemeName?.toLowerCase() || "";
       const freqStr = item.paymentFrequency?.toLowerCase() || "";
+      const metalStr = (item.metalType || item.metal || item.schemesData?.metal || item.schemesData?.metalType || "").toLowerCase();
+      const planTypeStr = (item.schemesData?.schemeType || item.schemesData?.type || "").toLowerCase();
+      const isOneTime =
+        freqStr.includes("one") ||
+        planTypeStr.includes("one") ||
+        nameStr.includes("one-time") ||
+        nameStr.includes("one time") ||
+        nameStr.includes("onetime") ||
+        nameStr.includes("deposit");
+      const isDiamond = metalStr.includes("diamond") || nameStr.includes("diamond");
+      const isSilver = metalStr.includes("silver") || nameStr.includes("silver");
+
+      if (categoryFilter === "One-Time" && !isOneTime) return false;
+      if (categoryFilter === "Diamond" && !isDiamond) return false;
+      if (categoryFilter === "Silver" && !isSilver) return false;
+      if (categoryFilter === "Gold" && (isDiamond || isSilver || isOneTime)) return false;
+
+      // 2. SubFilter (Flexi vs Fixed) - only if we show sub-filters (both present)
+      if (!showSubFilter) return true;
 
       // Flexi schemes have 'flexi' or 'hybrid' in name or payment frequency
       const isFlexi =
@@ -771,7 +790,7 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
 
       return false;
     });
-  }, [savings, selectedType, subFilter, showSubFilter]);
+  }, [savings, selectedType, subFilter, showSubFilter, categoryFilter]);
 
   // Partition filtered savings to render regular schemes first, and then old gold schemes under a separate heading
   const listData = useMemo(() => {
@@ -1148,6 +1167,42 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
           </View>
         </View>
       )}
+
+      {/* Category Filter: All / Gold / Silver / Diamond / One-Time */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 4, gap: 8 }}
+      >
+        {(["All", "Gold", "Silver", "Diamond", "One-Time"] as const).map((cat) => {
+          const isActive = categoryFilter === cat;
+          return (
+            <TouchableOpacity
+              key={cat}
+              onPress={() => setCategoryFilter(cat)}
+              activeOpacity={0.85}
+              style={{
+                paddingHorizontal: 14,
+                paddingVertical: 6,
+                borderRadius: 16,
+                backgroundColor: isActive ? "#850111" : "#F3F4F6",
+                borderWidth: 1,
+                borderColor: isActive ? "#D4AF37" : "#E5E7EB",
+              }}
+            >
+              <Text
+                style={{
+                  fontSize: 12,
+                  fontWeight: isActive ? "700" : "500",
+                  color: isActive ? "#FFFFFF" : "#374151",
+                }}
+              >
+                {cat}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </ScrollView>
     </View>
   );
   };

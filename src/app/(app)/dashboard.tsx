@@ -58,6 +58,8 @@ export default function Dashboard() {
   const [languageSelectorVisible, setLanguageSelectorVisible] = useState(false);
   const [popupVisible, setPopupVisible] = useState(false);
   const [popupData, setPopupData] = useState<any>(null);
+  const [festivalLogoFailed, setFestivalLogoFailed] = useState(false);
+  const activeFestivalLogoUrl = (getAppConfig() as any)?.activeFestivalLogoUrl as string | null | undefined;
 
   const hasDashboard = getAppConfig().constants.enableDashboard;
 
@@ -390,7 +392,12 @@ export default function Dashboard() {
             </View>
 
             <Image
-              source={require("../../../assets/images/logo.png")}
+              source={
+                activeFestivalLogoUrl && !festivalLogoFailed
+                  ? { uri: activeFestivalLogoUrl }
+                  : require("../../../assets/images/logo.png")
+              }
+              onError={() => setFestivalLogoFailed(true)}
               style={styles.logo}
               resizeMode="contain"
             />

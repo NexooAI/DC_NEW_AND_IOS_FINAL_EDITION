@@ -28,6 +28,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { logger } from '@/utils/logger';
+import { resolveInstallmentInfo } from '@/utils/schemeInstallments';
 
 const getFirstValue = (...values: any[]) => values.find((value) => value !== undefined && value !== null && value !== '');
 
@@ -928,6 +929,34 @@ export default function PaymentNewOverView() {
     const monthsPaid = Number(userDetails?.monthsPaid || params.monthsPaid || 0);
     return Math.max(1, monthsPaid + 1);
   }, [params.paidPaymentCount, userDetails?.monthsPaid, params.monthsPaid]);
+
+  // Frequency-aware installment progress (Daily -> Days, Weekly -> Weeks, Monthly -> Months)
+  const installmentProgressInfo = useMemo(() => {
+    const freq =
+      params.paymentFrequency ||
+      userDetails?.paymentFrequency ||
+      params.schemeName ||
+      "";
+    const paid =
+      params.paidPaymentCount ??
+      userDetails?.paidPaymentCount ??
+      userDetails?.monthsPaid ??
+      params.monthsPaid ??
+      0;
+    const total = params.noOfIns ?? userDetails?.noOfIns ?? 0;
+    return resolveInstallmentInfo(String(freq), total as any, paid as any, t("months") || "Months");
+  }, [
+    params.paymentFrequency,
+    userDetails?.paymentFrequency,
+    params.schemeName,
+    params.paidPaymentCount,
+    userDetails?.paidPaymentCount,
+    userDetails?.monthsPaid,
+    params.monthsPaid,
+    params.noOfIns,
+    userDetails?.noOfIns,
+    t,
+  ]);
 
   // Active bonus slab based on current day
   const activeSlab = useMemo(() => {
@@ -2215,12 +2244,12 @@ export default function PaymentNewOverView() {
                 </View>
               )}
 
-              {!isFlexi && !isHybrid && params.noOfIns && (
+              {!isFlexi && !isHybrid && (params.noOfIns || installmentProgressInfo.total > 0) && (
                 <View style={styles.progressRowContainer}>
                   <View style={styles.schemeDetailsRow}>
                     <Text style={styles.schemeDetailLabel}>{t("installmentProgress")}:</Text>
                     <Text style={styles.schemeDetailValue}>
-                      {params.paidPaymentCount || 0}/{params.noOfIns}
+                      {installmentProgressInfo.paid}/{installmentProgressInfo.total} {installmentProgressInfo.unitLabel}
                     </Text>
                   </View>
                   <View style={styles.progressBarBackground}>
@@ -2232,7 +2261,7 @@ export default function PaymentNewOverView() {
                             100,
                             Math.max(
                               0,
-                              (Number(params.paidPaymentCount || 0) / Number(params.noOfIns)) * 100
+                              (installmentProgressInfo.paid / (installmentProgressInfo.total || 1)) * 100
                             )
                           )}%`,
                         },
