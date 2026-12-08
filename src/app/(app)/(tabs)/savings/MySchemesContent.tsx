@@ -18,6 +18,7 @@ import {
   Platform,
   Animated,
   ScrollView,
+  Modal,
 } from "react-native";
 import {
   SafeAreaView,
@@ -144,6 +145,7 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
   const [subFilter, setSubFilter] = useState<"All" | "Flexi" | "Fixed">("All");
   // Category filter: All / Gold / Silver / Diamond / One-Time
   const [categoryFilter, setCategoryFilter] = useState<"All" | "Gold" | "Silver" | "Diamond" | "One-Time">("All");
+  const [openDropdown, setOpenDropdown] = useState<"category" | "sub" | null>(null);
 
   const { top } = useSafeAreaInsets();
   // Reduced bottomPadding to prevent massive blank gap above menu tab bar
@@ -499,6 +501,10 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
                   : "Monthly"),
             rewards: item.rewards || [],
             dueDate: item.dueDate || "",
+            missedCount: Number((item as any).missedCount ?? (item as any).missedSummary?.missedCount ?? 0),
+            payableMissedCount: Number((item as any).payableMissedCount ?? (item as any).missedSummary?.payableCount ?? 0),
+            lockedMissedCount: Number((item as any).lockedMissedCount ?? (item as any).missedSummary?.lockedCount ?? 0),
+            missedSummary: (item as any).missedSummary || null,
           };
         });
 
@@ -701,44 +707,84 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
     }
   }, [availableStatusTabs, selectedType]);
 
-  // Determine if the user has both types (at least one Fixed and at least one Flexi/Hybrid)
-  // of schemes in the currently selected status tab.
-  const showSubFilter = useMemo(() => {
-    const statusMatchedSavings = savings.filter((item: any) => {
+  const getSchemeCategory = useCallback((item: any): "Gold" | "Silver" | "Diamond" | "One-Time" => {
+    const nameStr = item.schemeName?.toLowerCase() || "";
+    const freqStr = item.paymentFrequency?.toLowerCase() || "";
+    const metalStr = (item.metalType || item.metal || item.schemesData?.metal || item.schemesData?.metalType || "").toLowerCase();
+    const planTypeStr = (item.schemesData?.schemeType || item.schemesData?.type || "").toLowerCase();
+    const isOneTime =
+      freqStr.includes("one") ||
+      planTypeStr.includes("one") ||
+      nameStr.includes("one-time") ||
+      nameStr.includes("one time") ||
+      nameStr.includes("onetime") ||
+      nameStr.includes("deposit");
+    if (isOneTime) return "One-Time";
+    if (metalStr.includes("diamond") || nameStr.includes("diamond")) return "Diamond";
+    if (metalStr.includes("silver") || nameStr.includes("silver")) return "Silver";
+    return "Gold";
+  }, []);
+
+  const statusMatchedSavings = useMemo(() => {
+    return savings.filter((item: any) => {
       const status = item.status?.toLowerCase() || "active";
-      if (selectedType === "Active") return (status === "active" || status === "y");
-      if (selectedType === "Matured") return (status === "matured");
-      if (selectedType === "Claimed") return (status.includes("claim") || status === "closed");
-      if (selectedType === "Drop") return (status.includes("drop") || status === "cancelled");
+      if (selectedType === "Active") return status === "active" || status === "y";
+      if (selectedType === "Matured") return status === "matured";
+      if (selectedType === "Claimed") return status.includes("claim") || status === "closed";
+      if (selectedType === "Drop") return status.includes("drop") || status === "cancelled";
       return false;
     });
+  }, [savings, selectedType]);
+
+  // Left Dropdown options: dynamically populated from user's holdings in current status tab
+  const availableCategoryOptions = useMemo(() => {
+    const order: Array<"Gold" | "Silver" | "Diamond" | "One-Time"> = ["Gold", "Silver", "Diamond", "One-Time"];
+    const present = new Set(statusMatchedSavings.map((item: any) => getSchemeCategory(item)));
+    const found = order.filter((cat) => present.has(cat));
+    if (found.length > 1) return ["All", ...found] as Array<"All" | "Gold" | "Silver" | "Diamond" | "One-Time">;
+    if (found.length === 1) return found as Array<"All" | "Gold" | "Silver" | "Diamond" | "One-Time">;
+    return ["All"] as Array<"All" | "Gold" | "Silver" | "Diamond" | "One-Time">;
+  }, [statusMatchedSavings, getSchemeCategory]);
+
+  useEffect(() => {
+    if (!availableCategoryOptions.includes(categoryFilter)) {
+      setCategoryFilter(availableCategoryOptions[0] || "All");
+    }
+  }, [availableCategoryOptions, categoryFilter]);
+
+  // Right Dropdown options: dynamically populated (All/Flexi/Fixed if both exist, else single type)
+  const availableSubFilterOptions = useMemo(() => {
+    const scoped = categoryFilter === "All"
+      ? statusMatchedSavings
+      : statusMatchedSavings.filter((item: any) => getSchemeCategory(item) === categoryFilter);
 
     let hasFixed = false;
     let hasFlexi = false;
-
-    for (const item of statusMatchedSavings) {
+    for (const item of scoped) {
       const nameStr = item.schemeName?.toLowerCase() || "";
       const freqStr = item.paymentFrequency?.toLowerCase() || "";
-      // Flexi/Hybrid schemes have 'flexi' or 'hybrid' in name or payment frequency
       const isFlexi =
         freqStr.includes("flexi") ||
         nameStr.includes("flexi") ||
         freqStr.includes("hybrid") ||
         nameStr.includes("hybrid");
-
-      if (isFlexi) {
-        hasFlexi = true;
-      } else {
-        hasFixed = true;
-      }
-
-      if (hasFixed && hasFlexi) {
-        return true;
-      }
+      if (isFlexi) hasFlexi = true;
+      else hasFixed = true;
     }
 
-    return false;
-  }, [savings, selectedType]);
+    if (hasFixed && hasFlexi) return ["All", "Flexi", "Fixed"] as Array<"All" | "Flexi" | "Fixed">;
+    if (hasFlexi) return ["Flexi"] as Array<"All" | "Flexi" | "Fixed">;
+    if (hasFixed) return ["Fixed"] as Array<"All" | "Flexi" | "Fixed">;
+    return ["All"] as Array<"All" | "Flexi" | "Fixed">;
+  }, [statusMatchedSavings, categoryFilter, getSchemeCategory]);
+
+  useEffect(() => {
+    if (!availableSubFilterOptions.includes(subFilter)) {
+      setSubFilter(availableSubFilterOptions[0] || "All");
+    }
+  }, [availableSubFilterOptions, subFilter]);
+
+  const showSubFilter = availableSubFilterOptions.length > 1;
 
   // Filtered savings based on selectedType, subFilter and showSubFilter presence
   const filteredSavings = useMemo(() => {
@@ -1087,7 +1133,8 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
     (availableStatusTabs.length === 1 && availableStatusTabs[0] !== "Active");
 
   const FilterToggle = () => {
-    if (!showStatusTabsRow && !showSubFilter) return null;
+    const showDropdownsRow = statusMatchedSavings.length > 0;
+    if (!showStatusTabsRow && !showDropdownsRow) return null;
 
     return (
       <View style={styles.topTabBarContainer}>
@@ -1127,84 +1174,234 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
           </View>
         )}
 
-      {/* Sub Filter: Flexi vs Fixed Pill Tabs */}
-      {showSubFilter && (
-        <View style={styles.subPillContainer}>
-          <View style={styles.subPillBg}>
-            {["All", "Flexi", "Fixed"].map((filterOpt) => (
-              <TouchableOpacity
-                key={filterOpt}
-                style={[
-                  styles.subPillItem,
-                  subFilter === filterOpt && styles.pillTabActive
-                ]}
-                onPress={() => setSubFilter(filterOpt as any)}
-                activeOpacity={0.9}
+        {/* Side-by-Side Dynamic Dropdowns: Left = Category, Right = Plan Type (Flexi/Fixed) + Conditional Reset */}
+        {showDropdownsRow && (
+          <View
+            style={{
+              flexDirection: "row",
+              justifyContent: "space-between",
+              alignItems: "flex-end",
+              paddingHorizontal: 16,
+              paddingTop: 10,
+              paddingBottom: 4,
+              gap: 8,
+            }}
+          >
+            {/* Left Dropdown: Category (All / Gold / Silver / Diamond / One-Time) */}
+            <View style={{ flex: 1 }}>
+              <Text
+                style={{
+                  fontSize: 10.5,
+                  fontWeight: "600",
+                  color: isDark ? "rgba(255,255,255,0.65)" : "#6B7280",
+                  marginBottom: 4,
+                  marginLeft: 2,
+                }}
               >
-                {subFilter === filterOpt && (
-                  <LinearGradient
-                    colors={['#FFD700', '#DAA520']}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 0 }}
-                    style={StyleSheet.absoluteFill}
+                Category
+              </Text>
+              <TouchableOpacity
+                onPress={() => availableCategoryOptions.length > 1 && setOpenDropdown("category")}
+                activeOpacity={availableCategoryOptions.length > 1 ? 0.8 : 1}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  paddingHorizontal: 12,
+                  paddingVertical: 9,
+                  borderRadius: 10,
+                  backgroundColor: isDark ? "rgba(255,255,255,0.08)" : "#FFFFFF",
+                  borderWidth: 1,
+                  borderColor: categoryFilter !== availableCategoryOptions[0]
+                    ? (isDark ? "#FFD700" : "#850111")
+                    : (isDark ? "rgba(212,175,55,0.35)" : "#E5E7EB"),
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: 12.5,
+                    fontWeight: "600",
+                    color: isDark ? "#FFFFFF" : "#1F2937",
+                  }}
+                  numberOfLines={1}
+                >
+                  {categoryFilter}
+                </Text>
+                {availableCategoryOptions.length > 1 && (
+                  <Ionicons
+                    name="chevron-down"
+                    size={15}
+                    color={isDark ? "#FFD700" : "#850111"}
                   />
                 )}
+              </TouchableOpacity>
+            </View>
+
+            {/* Right Dropdown: Plan Type (All / Flexi / Fixed) */}
+            <View style={{ flex: 1 }}>
+              <Text
+                style={{
+                  fontSize: 10.5,
+                  fontWeight: "600",
+                  color: isDark ? "rgba(255,255,255,0.65)" : "#6B7280",
+                  marginBottom: 4,
+                  marginLeft: 2,
+                }}
+              >
+                Plan Type
+              </Text>
+              <TouchableOpacity
+                onPress={() => availableSubFilterOptions.length > 1 && setOpenDropdown("sub")}
+                activeOpacity={availableSubFilterOptions.length > 1 ? 0.8 : 1}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  paddingHorizontal: 12,
+                  paddingVertical: 9,
+                  borderRadius: 10,
+                  backgroundColor: isDark ? "rgba(255,255,255,0.08)" : "#FFFFFF",
+                  borderWidth: 1,
+                  borderColor: subFilter !== availableSubFilterOptions[0]
+                    ? (isDark ? "#FFD700" : "#850111")
+                    : (isDark ? "rgba(212,175,55,0.35)" : "#E5E7EB"),
+                }}
+              >
                 <Text
-                  style={[
-                    styles.pillTabText,
-                    { fontSize: 11.5, fontWeight: subFilter === filterOpt ? "700" : "500" },
-                    subFilter === filterOpt && styles.pillTabActiveText,
-                  ]}
+                  style={{
+                    fontSize: 12.5,
+                    fontWeight: "600",
+                    color: isDark ? "#FFFFFF" : "#1F2937",
+                  }}
+                  numberOfLines={1}
                 >
-                  {filterOpt === "All"
+                  {subFilter === "All"
                     ? (translations.filterAll || "All")
-                    : filterOpt === "Flexi"
+                    : subFilter === "Flexi"
                       ? (translations.flexi || "Flexi")
                       : (translations.fixed || "Fixed")}
                 </Text>
+                {availableSubFilterOptions.length > 1 && (
+                  <Ionicons
+                    name="chevron-down"
+                    size={15}
+                    color={isDark ? "#FFD700" : "#850111"}
+                  />
+                )}
               </TouchableOpacity>
-            ))}
-          </View>
-        </View>
-      )}
+            </View>
 
-      {/* Category Filter: All / Gold / Silver / Diamond / One-Time */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 4, gap: 8 }}
-      >
-        {(["All", "Gold", "Silver", "Diamond", "One-Time"] as const).map((cat) => {
-          const isActive = categoryFilter === cat;
-          return (
-            <TouchableOpacity
-              key={cat}
-              onPress={() => setCategoryFilter(cat)}
-              activeOpacity={0.85}
+            {/* Small Reset Icon Button: Enabled only when any filter is active */}
+            {(categoryFilter !== (availableCategoryOptions[0] || "All") ||
+              subFilter !== (availableSubFilterOptions[0] || "All")) && (
+              <TouchableOpacity
+                onPress={() => {
+                  setCategoryFilter(availableCategoryOptions[0] || "All");
+                  setSubFilter("All");
+                }}
+                activeOpacity={0.8}
+                accessibilityLabel="Reset filters"
+                style={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: 10,
+                  justifyContent: "center",
+                  alignItems: "center",
+                  backgroundColor: isDark ? "rgba(212,175,55,0.18)" : "#FEE2E2",
+                  borderWidth: 1,
+                  borderColor: isDark ? "#FFD700" : "#850111",
+                }}
+              >
+                <Ionicons
+                  name="refresh"
+                  size={17}
+                  color={isDark ? "#FFD700" : "#850111"}
+                />
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
+
+        {/* Dropdown Selection Modal */}
+        <Modal
+          visible={openDropdown !== null}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setOpenDropdown(null)}
+        >
+          <TouchableOpacity
+            activeOpacity={1}
+            onPress={() => setOpenDropdown(null)}
+            style={{
+              flex: 1,
+              backgroundColor: "rgba(0,0,0,0.45)",
+              justifyContent: "center",
+              alignItems: "center",
+              padding: 24,
+            }}
+          >
+            <View
               style={{
-                paddingHorizontal: 14,
-                paddingVertical: 6,
-                borderRadius: 16,
-                backgroundColor: isActive ? "#850111" : "#F3F4F6",
+                width: "100%",
+                maxWidth: 320,
+                borderRadius: 14,
+                backgroundColor: isDark ? "#1F1F24" : "#FFFFFF",
+                padding: 16,
                 borderWidth: 1,
-                borderColor: isActive ? "#D4AF37" : "#E5E7EB",
+                borderColor: isDark ? "rgba(212,175,55,0.3)" : "#E5E7EB",
               }}
             >
               <Text
                 style={{
-                  fontSize: 12,
-                  fontWeight: isActive ? "700" : "500",
-                  color: isActive ? "#FFFFFF" : "#374151",
+                  fontSize: 14,
+                  fontWeight: "700",
+                  color: isDark ? "#FFD700" : "#850111",
+                  marginBottom: 10,
                 }}
               >
-                {cat}
+                {openDropdown === "category" ? "Select Category" : "Select Plan Type"}
               </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </ScrollView>
-    </View>
-  );
+              {(openDropdown === "category" ? availableCategoryOptions : availableSubFilterOptions).map((opt) => {
+                const selected = openDropdown === "category" ? categoryFilter === opt : subFilter === opt;
+                return (
+                  <TouchableOpacity
+                    key={opt}
+                    onPress={() => {
+                      if (openDropdown === "category") setCategoryFilter(opt as any);
+                      else setSubFilter(opt as any);
+                      setOpenDropdown(null);
+                    }}
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      paddingVertical: 11,
+                      paddingHorizontal: 12,
+                      borderRadius: 8,
+                      marginBottom: 4,
+                      backgroundColor: selected ? (isDark ? "rgba(212,175,55,0.16)" : "#FEF2F2") : "transparent",
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 13.5,
+                        fontWeight: selected ? "700" : "500",
+                        color: selected ? (isDark ? "#FFD700" : "#850111") : (isDark ? "#E5E7EB" : "#374151"),
+                      }}
+                    >
+                      {opt}
+                    </Text>
+                    {selected && (
+                      <Ionicons name="checkmark" size={18} color={isDark ? "#FFD700" : "#850111"} />
+                    )}
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </TouchableOpacity>
+        </Modal>
+      </View>
+    );
   };
 
   // Skeleton loading state component
