@@ -1036,7 +1036,7 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
       )}
 
       {/* Top Filter Tabs: Active / Matured / Claimed / Dropped */}
-      <FilterToggle />
+      {FilterToggle()}
     </View>
   );
 
@@ -1483,7 +1483,7 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
             return `${type}_${id}`;
           }}
           renderItem={renderSchemeItem}
-          ListHeaderComponent={<ListHeader />}
+          ListHeaderComponent={ListHeader()}
           ListEmptyComponent={<EmptyState isPageEmpty={savings.length === 0} />}
           contentContainerStyle={{
             paddingBottom: bottomPadding,
