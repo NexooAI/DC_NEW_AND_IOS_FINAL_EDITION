@@ -40,6 +40,19 @@ const DARK = "#2e0406";
 const GOLD = "#D4AF37";
 const CARD = "#3B1F14";
 
+const BUNDLED_FESTIVAL_LOGOS: Record<string, any> = {
+  christmas: require("../../../assets/images/festival-logos/christmas.jpg"),
+  newyear: require("../../../assets/images/festival-logos/newyear.jpg"),
+  pongal: require("../../../assets/images/festival-logos/pongal.jpg"),
+  puthandu: require("../../../assets/images/festival-logos/puthandu.jpg"),
+  akshaya_tritiya: require("../../../assets/images/festival-logos/akshaya_tritiya.jpg"),
+  aadi_perukku: require("../../../assets/images/festival-logos/aadi_perukku.jpg"),
+  vinayagar_chaturthi: require("../../../assets/images/festival-logos/vinayagar_chaturthi.jpg"),
+  navaratri: require("../../../assets/images/festival-logos/navaratri.jpg"),
+  diwali: require("../../../assets/images/festival-logos/diwali.jpg"),
+  karthigai_deepam: require("../../../assets/images/festival-logos/karthigai_deepam.jpg"),
+};
+
 let hasShownPopup = false;
 
 export default function Dashboard() {
@@ -60,6 +73,8 @@ export default function Dashboard() {
   const [popupData, setPopupData] = useState<any>(null);
   const [festivalLogoFailed, setFestivalLogoFailed] = useState(false);
   const activeFestivalLogoUrl = (getAppConfig() as any)?.activeFestivalLogoUrl as string | null | undefined;
+  const activeFestivalId = (getAppConfig() as any)?.activeFestival?.id as string | undefined;
+  const bundledFestivalLogo = activeFestivalId ? BUNDLED_FESTIVAL_LOGOS[activeFestivalId] : null;
 
   const hasDashboard = getAppConfig().constants.enableDashboard;
 
@@ -395,7 +410,7 @@ export default function Dashboard() {
               source={
                 activeFestivalLogoUrl && !festivalLogoFailed
                   ? { uri: activeFestivalLogoUrl }
-                  : require("../../../assets/images/logo.png")
+                  : (bundledFestivalLogo || require("../../../assets/images/logo.png"))
               }
               onError={() => setFestivalLogoFailed(true)}
               style={styles.logo}
