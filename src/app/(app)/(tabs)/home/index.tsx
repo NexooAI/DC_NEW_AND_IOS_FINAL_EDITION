@@ -1369,25 +1369,34 @@ export default function Home() {
         }
       } catch (error) {
         logger.error("Error in fetchHomeData:", error);
-        // Set default data on error
-        setCollectionsData(getDefaultStatusImages(t));
-        setSliderImages(
-          getDummyData(t).sliderImages.map((image, index) => ({
-            id: index,
-            image,
-            title: `Slider ${index + 1}`,
-          }))
-        );
-        Alert.alert(t("error"), t("failedToFetchData"), [
-          {
-            text: t("retry"),
-            onPress: () => fetchHomeData(true),
-          },
-          {
-            text: t("ok"),
-            style: "cancel",
-          },
-        ]);
+        const cachedStoreHome = useGlobalStore.getState().homeBundleData;
+        if (!homeData && !cachedStoreHome) {
+          // Only set fallback default data when no cached home data exists
+          setCollectionsData(getDefaultStatusImages(t));
+          setSliderImages(
+            getDummyData(t).sliderImages.map((image, index) => ({
+              id: index,
+              image,
+              title: `Slider ${index + 1}`,
+            }))
+          );
+        } else if (!homeData && cachedStoreHome) {
+          setHomeData(cachedStoreHome);
+        }
+        // Only show alert if online; when offline, global OfflineBanner indicates offline mode without blocking
+        const netState = await NetInfo.fetch().catch(() => ({ isConnected: false }));
+        if (netState.isConnected !== false && !homeData && !cachedStoreHome) {
+          Alert.alert(t("error"), t("failedToFetchData"), [
+            {
+              text: t("retry"),
+              onPress: () => fetchHomeData(true),
+            },
+            {
+              text: t("ok"),
+              style: "cancel",
+            },
+          ]);
+        }
       } finally {
         isRefreshing ? setRefreshing(false) : setIsLoading(false);
         setIsSliderLoading(false);
@@ -1415,11 +1424,11 @@ export default function Home() {
         return;
       }
 
-      // Check if we should throttle this focus refresh (e.g. 30 seconds)
+      // Check if we should throttle this focus refresh (e.g. 5 minutes cache / 30s throttle)
       const now = Date.now();
       const timeSinceLastRefresh = now - lastFocusRefreshTime.current;
-      if (timeSinceLastRefresh < 30000) {
-        logger.log(`📦 Home: Skipping focus auto-refresh (throttled, last refresh was ${Math.round(timeSinceLastRefresh / 1000)}s ago)`);
+      if (timeSinceLastRefresh < 30000 || useGlobalStore.getState().isHomeBundleValid(5 * 60 * 1000)) {
+        logger.log(`📦 Home: Skipping focus auto-refresh (cache valid / throttled ${Math.round(timeSinceLastRefresh / 1000)}s ago)`);
         return;
       }
 
@@ -1647,34 +1656,7 @@ export default function Home() {
     checkBanner();
   }, []);
 
-  useEffect(() => {
-    const unsubscribe = NetInfo.addEventListener((state: any) => {
-      if (!state.isConnected) {
-        Alert.alert(
-          t("noInternetTitle"),
-          t("noInternetMessage"),
-          [
-            {
-              text: t("retry"),
-              onPress: async () => {
-                const netState = await NetInfo.fetch();
-                if (!netState.isConnected) {
-                  Alert.alert(
-                    t("noInternetTitle"),
-                    t("noInternetMessage"),
-                    [{ text: t("retry") }],
-                    { cancelable: false }
-                  );
-                }
-              },
-            },
-          ],
-          { cancelable: false }
-        );
-      }
-    });
-    return () => unsubscribe();
-  }, []);
+  // Global OfflineBanner handles the single non-blocking offline indicator without stacking alerts.
 
   // Event handlers
   const handleRefresh = useCallback(async () => {

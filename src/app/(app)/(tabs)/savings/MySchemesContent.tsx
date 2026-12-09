@@ -26,7 +26,6 @@ import {
 } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter, useLocalSearchParams, useFocusEffect } from "expo-router";
-import { LinearGradient } from "expo-linear-gradient"; // For gradient background
 // AppHeader is now handled by the layout wrapper
 import { useTranslation } from "@/hooks/useTranslation";
 import useGlobalStore, { useAppTheme, getAppConfig } from "@/store/global.store";
@@ -180,11 +179,20 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
     }
   }, [loading, savings, params.investmentId]);
 
-  // Fetch user investment data
-  const fetchUserData = useCallback(async () => {
+  // Fetch user investment data (cache-first when switching tabs)
+  const fetchUserData = useCallback(async (forceRefresh: boolean = false) => {
     if (!user) return;
 
-    setLoading(true);
+    const store = useGlobalStore.getState();
+    if (!forceRefresh && savings.length > 0 && store.isInvestmentsCacheValid(5 * 60 * 1000)) {
+      logger.log("📦 [MySchemes] Using valid cached investments, skipping redundant API call on focus.");
+      setLoading(false);
+      return;
+    }
+
+    if (savings.length === 0) {
+      setLoading(true);
+    }
     setError(null);
     try {
       //logger.log("=== FETCHING SAVINGS LIST ===");
@@ -583,15 +591,17 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
       setSavings([...transformedSavings, ...oldGoldDeposits]);
     } catch (err: any) {
       logger.error("Error fetching data:", err);
-      setError(err.message || "Failed to fetch savings data");
+      if (savings.length === 0) {
+        setError(err.message || "Failed to fetch savings data");
+      }
     } finally {
       setLoading(false);
     }
-  }, [user]);
+  }, [user, savings.length]);
 
   useFocusEffect(
     useCallback(() => {
-      fetchUserData();
+      fetchUserData(false);
     }, [fetchUserData])
   );
 
@@ -918,10 +928,7 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
   const ListHeader = () => (
     <View style={styles.headerContainer}>
       {savings.length > 0 && (
-        <LinearGradient
-          colors={theme.colors.gradientPrimary || ["#0b162c", "#16315c", "#d4af37"]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
+        <View
           style={[styles.portfolioCard, hasBothWeightMetals && { paddingVertical: 16, paddingHorizontal: 16 }]}
         >
           {hasBothWeightMetals ? (
@@ -959,13 +966,13 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
                 ]}
               >
                 <View style={styles.statItem}>
-                  <View style={[styles.statIconContainer, { width: 38, height: 38 }]}>
+                  <View style={[styles.statIconContainer, styles.goldStatIcon, { width: 38, height: 38 }]}>
                     <CoinDropPotIcon metal="gold" size={32} />
                   </View>
                   <View style={styles.statInfo}>
                     <Text style={styles.statLabel}>{translations.gold || "Gold"}</Text>
                     <AnimatedWeightText weight={totalGoldWeight} style={styles.statValue} />
-                    <Text style={{ fontSize: 11, color: "rgba(255,255,255,0.85)", fontWeight: "600", marginTop: 2 }}>
+                    <Text style={[styles.statAmount, styles.goldStatAmount]}>
                       ₹{goldInvested.toLocaleString("en-IN")}
                     </Text>
                   </View>
@@ -974,13 +981,13 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
                 <View style={styles.statDivider} />
 
                 <View style={styles.statItem}>
-                  <View style={[styles.statIconContainer, { width: 38, height: 38 }]}>
+                  <View style={[styles.statIconContainer, styles.silverStatIcon, { width: 38, height: 38 }]}>
                     <CoinDropPotIcon metal="silver" size={32} />
                   </View>
                   <View style={styles.statInfo}>
                     <Text style={styles.statLabel}>{t("silver") || "Silver"}</Text>
                     <AnimatedWeightText weight={totalSilverWeight} style={styles.statValue} />
-                    <Text style={{ fontSize: 11, color: "rgba(255,255,255,0.85)", fontWeight: "600", marginTop: 2 }}>
+                    <Text style={[styles.statAmount, styles.silverStatAmount]}>
                       ₹{silverInvested.toLocaleString("en-IN")}
                     </Text>
                   </View>
@@ -1032,7 +1039,7 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
               )}
             </View>
           )}
-        </LinearGradient>
+        </View>
       )}
 
       {/* Top Filter Tabs: Active / Matured / Claimed / Dropped */}
@@ -1087,7 +1094,7 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
       </Text>
       <TouchableOpacity
         className="bg-red-600 px-6 py-3 rounded-lg flex-row items-center"
-        onPress={fetchUserData}
+        onPress={() => fetchUserData(true)}
         disabled={loading}
         style={{ opacity: loading ? 0.6 : 1 }}
       >
@@ -1573,8 +1580,11 @@ const getStyles = (theme: any) => {
     },
     portfolioCard: {
       borderRadius: 24,
-      padding: 0,
+      padding: 16,
       marginBottom: 20,
+      backgroundColor: "#FFFFFF",
+      borderWidth: 1,
+      borderColor: "#E2E8F0",
       ...Platform.select({
         ios: {
           shadowColor: "#000",
@@ -1638,12 +1648,12 @@ const getStyles = (theme: any) => {
       flexDirection: "row",
       justifyContent: "space-between",
       alignItems: "center",
-      backgroundColor: theme.colors.primary,
+      backgroundColor: "#F8FAFC",
       borderRadius: 16,
       padding: 16,
       marginBottom: 0,
       borderWidth: 1,
-      borderColor: "rgba(249, 249, 249, 0.95)",
+      borderColor: "#E2E8F0",
     },
     statItem: {
       flex: 1,
@@ -1654,19 +1664,19 @@ const getStyles = (theme: any) => {
       width: 36,
       height: 36,
       borderRadius: 18,
-      backgroundColor: "rgba(255,215,0,0.25)",
+      backgroundColor: "#F1F5F9",
       justifyContent: "center",
       alignItems: "center",
       marginRight: 12,
       borderWidth: 1,
-      borderColor: "rgba(255,215,0,0.3)",
+      borderColor: "#CBD5E1",
     },
     statInfo: {
       flex: 1,
     },
     statLabel: {
       fontSize: 12,
-      color: "rgba(255,255,255,0.8)",
+      color: "#475569",
       marginBottom: 4,
       fontWeight: "500",
       letterSpacing: 0.3,
@@ -1674,14 +1684,33 @@ const getStyles = (theme: any) => {
     statValue: {
       fontSize: 16,
       fontWeight: "800",
-      color: "#fff",
+      color: "#1E293B",
       letterSpacing: 0.5,
     },
     statDivider: {
       width: 1,
       height: 36,
-      backgroundColor: "rgba(255,255,255,0.25)",
+      backgroundColor: "#CBD5E1",
       marginHorizontal: 16,
+    },
+    goldStatIcon: {
+      backgroundColor: "#FFF3D7",
+      borderColor: "#E9C46A",
+    },
+    silverStatIcon: {
+      backgroundColor: "#EEF3F7",
+      borderColor: "#C4CEDA",
+    },
+    statAmount: {
+      fontSize: 11,
+      fontWeight: "600",
+      marginTop: 2,
+    },
+    goldStatAmount: {
+      color: "#7A4E00",
+    },
+    silverStatAmount: {
+      color: "#405469",
     },
     portfolioFooter: {
       flexDirection: "row",

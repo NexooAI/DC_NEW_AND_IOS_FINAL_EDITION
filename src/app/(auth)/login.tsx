@@ -740,12 +740,7 @@ export default function Login() {
     };
   }, []);
 
-  useEffect(() => {
-    const unsubscribe = NetInfo.addEventListener((state) => {
-      if (!state.isConnected) showNetworkAlert();
-    });
-    return () => unsubscribe();
-  }, []);
+  // Offline status is displayed once via global OfflineBanner; avoid blocking Alert on mount.
 
   useFocusEffect(
     React.useCallback(() => {

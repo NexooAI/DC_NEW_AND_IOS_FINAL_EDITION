@@ -2,15 +2,22 @@ import React, { useEffect, useState, useRef } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Animated } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export const OfflineBanner: React.FC = () => {
   const [isOffline, setIsOffline] = useState(false);
   const [isDismissed, setIsDismissed] = useState(false);
   const slideAnim = useRef(new Animated.Value(-50)).current;
+  let topInset = 0;
+  try {
+    topInset = useSafeAreaInsets()?.top || 0;
+  } catch {
+    topInset = 0;
+  }
 
   useEffect(() => {
-    const unsubscribe = NetInfo.addEventListener((state) => {
-      const offline = state.isConnected === false || state.isInternetReachable === false;
+    const handleState = (state: any) => {
+      const offline = state?.isConnected === false || state?.isInternetReachable === false;
       setIsOffline(offline);
 
       if (offline) {
@@ -27,7 +34,10 @@ export const OfflineBanner: React.FC = () => {
           useNativeDriver: true,
         }).start();
       }
-    });
+    };
+
+    NetInfo.fetch().then(handleState).catch(() => {});
+    const unsubscribe = NetInfo.addEventListener(handleState);
 
     return () => unsubscribe();
   }, [slideAnim]);
@@ -41,6 +51,7 @@ export const OfflineBanner: React.FC = () => {
       style={[
         styles.container,
         {
+          paddingTop: Math.max(6, topInset > 0 ? topInset : 6),
           transform: [{ translateY: slideAnim }],
         },
       ]}

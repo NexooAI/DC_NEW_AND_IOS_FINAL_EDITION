@@ -248,16 +248,12 @@ class ApiLogger {
 // ============================================================================
 
 const checkNetworkState = async () => {
-  const netInfo = await NetInfo.fetch();
-  if (!netInfo.isConnected) {
-    Alert.alert(
-      'No Internet Connection',
-      'Please check your internet connection and try again.',
-      [{ text: 'OK' }]
-    );
-    return false;
+  try {
+    const netInfo = await NetInfo.fetch();
+    return netInfo.isConnected !== false;
+  } catch {
+    return true;
   }
-  return true;
 };
 
 const isPublicEndpoint = (url: string | undefined): boolean => {
@@ -637,8 +633,53 @@ apiClient.interceptors.response.use(
   }
 );
 
-// Active request promise tracker for deduplication
+// Active request promise tracker for deduplication & offline GET cache
 const activeRequestsMap = new Map<string, Promise<any>>();
+const memoryGetCache = new Map<string, { data: any; timestamp: number }>();
+const API_CACHE_PREFIX = '@api_get_cache:';
+
+const shouldCacheGetUrl = (url?: string): boolean => {
+  if (!url) return false;
+  const skipPatterns = ['/auth/', '/payments/check', '/payments/status', '/version/verify-version'];
+  return !skipPatterns.some((pattern) => url.includes(pattern));
+};
+
+const getCachedGetResponse = async <T = any>(
+  key: string,
+  config: AxiosRequestConfig
+): Promise<AxiosResponse<T> | null> => {
+  try {
+    let cached = memoryGetCache.get(key);
+    if (!cached) {
+      const raw = await AsyncStorage.getItem(`${API_CACHE_PREFIX}${key}`);
+      if (raw) {
+        cached = JSON.parse(raw);
+        if (cached) memoryGetCache.set(key, cached);
+      }
+    }
+    if (cached && cached.data !== undefined) {
+      logger.log(`📦 [Offline Cache] Serving cached GET response for: ${config.url}`);
+      return {
+        data: cached.data,
+        status: 200,
+        statusText: 'OK (Cached)',
+        headers: {},
+        config: config as InternalAxiosRequestConfig,
+        fromCache: true,
+      } as unknown as AxiosResponse<T>;
+    }
+  } catch {
+    // Ignore cache read failures
+  }
+  return null;
+};
+
+const saveCachedGetResponse = (key: string, url: string | undefined, data: any) => {
+  if (!shouldCacheGetUrl(url) || data === undefined) return;
+  const entry = { data, timestamp: Date.now() };
+  memoryGetCache.set(key, entry);
+  AsyncStorage.setItem(`${API_CACHE_PREFIX}${key}`, JSON.stringify(entry)).catch(() => {});
+};
 
 // Helper to generate a unique key for a request
 const getRequestKey = (config: AxiosRequestConfig): string => {
@@ -649,11 +690,11 @@ const getRequestKey = (config: AxiosRequestConfig): string => {
   return `${method}:${url}:${params}:${data}`;
 };
 
-// Wrap the original request method to implement Request Merging/Deduplication
+// Wrap the original request method to implement Request Merging/Deduplication + Offline Cache Fallback
 const originalRequest = apiClient.request.bind(apiClient);
 apiClient.request = function <T = any, R = AxiosResponse<T>, D = any>(config: AxiosRequestConfig<D>): Promise<R> {
   const method = (config.method || 'get').toLowerCase();
-  // Only merge GET requests to avoid side effects on POST/PUT/DELETE
+  // Only merge/cache GET requests to avoid side effects on POST/PUT/DELETE
   if (method !== 'get') {
     return originalRequest(config) as Promise<R>;
   }
@@ -664,17 +705,37 @@ apiClient.request = function <T = any, R = AxiosResponse<T>, D = any>(config: Ax
     return activeRequestsMap.get(key)! as Promise<R>;
   }
 
-  const promise = (originalRequest(config) as Promise<R>).then(
-    (response) => {
-      activeRequestsMap.delete(key);
-      return response;
-    },
-    (error) => {
-      activeRequestsMap.delete(key);
-      throw error;
-    }
-  ) as any as Promise<R>;
+  const runGet = async (): Promise<R> => {
+    try {
+      // Fast-path: if offline and we have a cached GET response, return it immediately without waiting for timeout
+      if (shouldCacheGetUrl(config.url)) {
+        const netInfo = await NetInfo.fetch().catch(() => null);
+        if (netInfo && netInfo.isConnected === false) {
+          const cached = await getCachedGetResponse<T>(key, config);
+          if (cached) {
+            return cached as unknown as R;
+          }
+        }
+      }
 
+      const response = (await originalRequest(config)) as AxiosResponse<T>;
+      saveCachedGetResponse(key, config.url, response?.data);
+      return response as unknown as R;
+    } catch (error: any) {
+      // Fallback to cached response on network failure (no error.response)
+      if (!error?.response && shouldCacheGetUrl(config.url)) {
+        const cached = await getCachedGetResponse<T>(key, config);
+        if (cached) {
+          return cached as unknown as R;
+        }
+      }
+      throw error;
+    } finally {
+      activeRequestsMap.delete(key);
+    }
+  };
+
+  const promise = runGet();
   activeRequestsMap.set(key, promise);
   return promise;
 };
