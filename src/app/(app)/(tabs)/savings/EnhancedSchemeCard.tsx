@@ -601,10 +601,22 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
         style={styles.cardBackgroundImage}
       >
         <TouchableOpacity activeOpacity={0.9} onPress={toggleExpand}>
-          <View style={styles.cardHeader}>
+          <View
+            style={[
+              styles.cardHeader,
+              {
+                backgroundColor: isFlexiOrHybrid ? "#0F4C5C" : (theme.colors.primary || "#850111"),
+                borderTopLeftRadius: 16,
+                borderTopRightRadius: 16,
+                borderBottomWidth: 1.5,
+                borderBottomColor: "#D4AF37",
+                marginBottom: 12,
+              },
+            ]}
+          >
             <View style={styles.schemeInfo}>
               <View style={styles.schemeTitleContainer}>
-                <Text style={styles.schemeTitle}>
+                <Text style={[styles.schemeTitle, { color: "#FFFFFF" }]}>
                   {(getLocalizedText(item.schemeName) || "").toUpperCase()}
                 </Text>
                 <View style={styles.schemeSubtitleContainer}>
@@ -688,8 +700,8 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
                   {
                     backgroundColor:
                       item.status === "ACTIVE"
-                        ? "rgba(8, 237, 8, 0.56)"
-                        : "rgba(255, 0, 0, 0.2)",
+                        ? "#DCFCE7"
+                        : "#FEE2E2",
                   },
                 ]}
               >
@@ -697,7 +709,7 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
                   style={[
                     styles.statusText,
                     {
-                      color: item.status === "ACTIVE" ? "#000" : "#FF0000",
+                      color: item.status === "ACTIVE" ? "#166534" : "#991B1B",
                     },
                   ]}
                 >
@@ -708,7 +720,7 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
                 <Ionicons
                   name={isExpanded ? "chevron-up" : "chevron-down"}
                   size={20}
-                  color={theme.colors.primary}
+                  color="#FFFFFF"
                 />
               </View>
             </View>
@@ -1002,7 +1014,20 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
           )}
         </Animated.View>
 
-        <View style={styles.actionButtonsContainer}>
+        <View
+          style={[
+            styles.actionButtonsContainer,
+            {
+              backgroundColor: isFlexiOrHybrid ? "#0F4C5C" : (theme.colors.primary || "#850111"),
+              borderBottomLeftRadius: 16,
+              borderBottomRightRadius: 16,
+              borderTopWidth: 1.5,
+              borderTopColor: "#D4AF37",
+              paddingTop: 12,
+              paddingBottom: 14,
+            },
+          ]}
+        >
           <TouchableOpacity
             style={!canPayNow ? [styles.detailsButton, { width: "100%" }] : styles.detailsButton}
             onPress={() => {
