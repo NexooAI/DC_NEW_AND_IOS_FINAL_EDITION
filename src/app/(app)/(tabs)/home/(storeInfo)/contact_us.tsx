@@ -1,4 +1,5 @@
 import { useAppTheme } from "@/store/global.store";
+import { fetchRemoteConfig } from "@/services/configService";
 import React, { useEffect, useState } from "react";
 import {
   StyleSheet,
@@ -107,15 +108,19 @@ const ContactUs = () => {
       }
     };
     fetchAboutData();
+    fetchRemoteConfig().catch(() => {});
   }, []);
 
   const handleCall = () => {
-    Linking.openURL(`tel:${aboutData?.helpline || theme.constants.mobile}`);
+    const remoteBrand = (APP_CONFIG as any)?.brand || {};
+    Linking.openURL(`tel:${remoteBrand.mobile || aboutData?.helpline || theme.constants.mobile}`);
   };
 
   const handleWhatsApp = () => {
+    const remoteBrand = (APP_CONFIG as any)?.brand || {};
     const message = t("contactUsMessage") || "Hello, I would like to know more about your services.";
-    const mobileNum = aboutData?.helpline || theme.constants.whatsapp || theme.constants.mobile;
+    const rawNum = remoteBrand.whatsapp || (APP_CONFIG as any)?.whatsapp || aboutData?.whatsapp_number || aboutData?.whatsapp || aboutData?.helpline || theme.constants.whatsapp || theme.constants.mobile;
+    const mobileNum = String(rawNum || "").replace(/[^\d]/g, "");
     const url = `whatsapp://send?text=${encodeURIComponent(message)}&phone=${mobileNum}`;
     Linking.openURL(url).catch(() => {
       // Fallback for when WhatsApp is not installed
@@ -124,7 +129,8 @@ const ContactUs = () => {
   };
 
   const handleEmail = () => {
-    Linking.openURL(`mailto:${aboutData?.support_email || theme.constants.email}`);
+    const remoteBrand = (APP_CONFIG as any)?.brand || {};
+    Linking.openURL(`mailto:${remoteBrand.email || aboutData?.support_email || theme.constants.email}`);
   };
 
   const openGoogleMaps = () => {

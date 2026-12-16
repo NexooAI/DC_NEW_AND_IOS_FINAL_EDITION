@@ -36,7 +36,7 @@ import CustomAlert from "@/components/Alert";
 import { checkIsDepositScheme } from "@/utils/schemeUtils";
 import Icon from "react-native-vector-icons/AntDesign";
 import Svg, { Path, Circle } from "react-native-svg";
-import { resolveInstallmentInfo } from "@/utils/schemeInstallments";
+import { resolveConfiguredScheduleTotal, resolveInstallmentInfo } from "@/utils/schemeInstallments";
 import {
   resolveAllowedMissedLimit,
   buildMissedPaymentSummary,
@@ -64,8 +64,10 @@ import { SkeletonSavingsDetailPage } from "@/components/SkeletonLoader";
 import { responsiveUtils } from "@/utils/responsiveUtils";
 import JoiningGiftBanner from "@/components/JoiningGiftBanner";
 import { useAppVisibility } from "@/hooks/useAppVisibility";
+import { fetchBranchesWithCache } from "@/utils/apiCache";
 
 import { logger } from "@/utils/logger";
+import { isMaturedOnOrBeforeToday, isTerminalSchemeStatus } from "@/utils/maturity";
 
 type Transaction = {
   paymentId: number;
@@ -102,6 +104,21 @@ type Transaction = {
   rewardGoldGrams?: string | number;
 };
 
+type JourneyUnit = {
+  key: string;
+  label: string;
+  date: Date;
+  phase: "flexi" | "fixed";
+  status: "paid" | "open" | "pending" | "missed" | "future";
+  payments: Transaction[];
+};
+
+type BonusSlab = {
+  from_day: number;
+  to_day: number;
+  percentage: number;
+};
+
 type SchemeParams = {
   accNo: any;
   chitId: any;
@@ -118,6 +135,36 @@ type SchemeParams = {
   id: string;
   noOfIns: string;
   paymentFrequency?: string;
+  paymentDuration?: string;
+};
+
+const getLocalCalendarDate = (value?: string | Date | null): Date | null => {
+  if (!value) return null;
+  // API schedule fields are calendar dates.  Parsing YYYY-MM-DD through UTC
+  // can move it by one day on some devices, so preserve the date portion.
+  if (typeof value === "string") {
+    const match = value.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (match) {
+      return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+    }
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+};
+
+const getCalendarDateKey = (value?: string | Date | null): string | null => {
+  const date = getLocalCalendarDate(value);
+  if (!date) return null;
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+};
+
+const addCalendarMonths = (date: Date, months: number) => {
+  const target = new Date(date.getFullYear(), date.getMonth() + months, 1);
+  const lastDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
+  return new Date(target.getFullYear(), target.getMonth(), Math.min(date.getDate(), lastDay));
 };
 
 interface DetailRowProps {
@@ -142,7 +189,10 @@ const SavingsDetail = () => {
   // Find pre-cached investment data from RAM store
   const invId = params.id || params.investmentId;
   const initialCachedInv = useMemo(() => {
-    if (!customerInvestments || !invId) return null;
+    // The RAM cache can still be null or a stale hydrated value while this
+    // route opens. Never let an optional cache prevent the detail API from
+    // loading the scheme.
+    if (!Array.isArray(customerInvestments) || !invId) return null;
     return customerInvestments.find(
       (item: any) => String(item.id || item.investmentId) === String(invId)
     );
@@ -171,9 +221,17 @@ const SavingsDetail = () => {
   const [showPayAllModal, setShowPayAllModal] = useState(false);
   const [missedSelectionHint, setMissedSelectionHint] = useState<string | null>(null);
   const [apiResponseMeta, setApiResponseMeta] = useState<any>(null);
+  // Cached route data can contain the legacy 11-month value.  Keep only the
+  // schedule visuals pending until the authoritative detail response arrives.
+  const [isScheduleLoading, setIsScheduleLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "SUCCESS" | "PENDING" | "FAILED">("ALL");
   const [showAllTransactions, setShowAllTransactions] = useState(false);
+  const [showRedemptionOptions, setShowRedemptionOptions] = useState(false);
+  const [redemptionBranches, setRedemptionBranches] = useState<any[]>([]);
+  const [isLoadingRedemptionBranches, setIsLoadingRedemptionBranches] = useState(false);
+  const [selectedJourneyUnit, setSelectedJourneyUnit] = useState<JourneyUnit | null>(null);
+  const [expandedFlexiUnitKey, setExpandedFlexiUnitKey] = useState<string | null>(null);
 
   const filteredHistory = useMemo(() => {
     return paymentHistrory.filter((txn) => {
@@ -620,29 +678,43 @@ const SavingsDetail = () => {
   // Date-based expiration check
   const isDateExpired = useMemo(() => {
     const maturityDateStr = params.maturityDate || inversement?.maturity_date || inversement?.maturityDate;
-    if (maturityDateStr && maturityDateStr !== "N/A" && maturityDateStr !== "") {
-      const matDate = new Date(maturityDateStr);
-      if (!isNaN(matDate.getTime())) {
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-        const compareMat = new Date(matDate);
-        compareMat.setHours(23, 59, 59, 999);
-        return today.getTime() > compareMat.getTime();
-      }
-    }
-    return false;
+    return isMaturedOnOrBeforeToday(maturityDateStr);
   }, [params.maturityDate, inversement]);
 
   // Explicit status check from API
   const isExplicitlyMatured = useMemo(() => {
     const status = (inversement?.status || params.status || "").toUpperCase();
-    return ["MATURED", "COMPLETED", "CLOSED", "CLAIMED"].includes(status);
+    return isTerminalSchemeStatus(status);
   }, [inversement?.status, params.status]);
 
   // True scheme maturity when date has expired or status is explicitly matured
   const isSchemeMatured = useMemo(() => {
     return isExplicitlyMatured || isDateExpired;
   }, [isExplicitlyMatured, isDateExpired]);
+
+  const schemeClosureState = useMemo<"matured" | "deactivated" | "purchased">(() => {
+    const status = String(inversement?.status || params.status || "").toUpperCase();
+    if (["DEACTIVE", "DEACTIVATED", "DROPPED", "CANCELLED"].includes(status)) return "deactivated";
+    if (["CLOSED", "COMPLETED", "CLAIMED"].includes(status)) return "purchased";
+    return "matured";
+  }, [inversement?.status, params.status]);
+
+  const openRedemptionOptions = useCallback(async () => {
+    setShowRedemptionOptions(true);
+    setIsLoadingRedemptionBranches(true);
+    try {
+      const response = await fetchBranchesWithCache();
+      const branches = Array.isArray(response) ? response : [];
+      const assignedBranchId = inversement?.associated_branch ?? inversement?.associatedBranch ?? params.associatedBranch ?? user?.branch_id;
+      const assignedBranch = branches.filter((branch: any) => String(branch.id) === String(assignedBranchId));
+      setRedemptionBranches(assignedBranch.length > 0 ? assignedBranch : branches);
+    } catch (error) {
+      logger.warn("Unable to load redemption branch details", error);
+      setRedemptionBranches([]);
+    } finally {
+      setIsLoadingRedemptionBranches(false);
+    }
+  }, [inversement, params.associatedBranch, user?.branch_id]);
 
   // Days remaining until maturity
   const daysToMaturity = useMemo(() => {
@@ -1012,10 +1084,11 @@ const SavingsDetail = () => {
             paymentFrequency: parseSchemes.paymentFrequencyName || params.paymentFrequency,
             chitId: responce?.data.data?.chitId,
           }),
-          paidPaymentCount: String(paymentHistrory?.length + 1 || 0),
+          paidPaymentCount: String(installmentInfo.paid),
           maturityDate: params.maturityDate,
           joiningDate: params.joiningDate || inversement?.joiningDate || (inversement as any)?.created_at || (inversement as any)?.joiningdate,
           totalPaid: params.totalPaid,
+          scheduleTotal: String(installmentInfo.total || apiResponseMeta?.schedule?.totalSlots || (Array.isArray(apiResponseMeta?.schedule?.slots) ? apiResponseMeta.schedule.slots.length : 0) || (Array.isArray(apiResponseMeta?.paymentStatus) ? apiResponseMeta.paymentStatus.length : 0) || 0),
           noOfIns: params.noOfIns,
           goldWeight: !isSilver ? String(accumulatedWeight || params.goldWeight || 0) : "0",
           silverWeight: isSilver ? String(accumulatedWeight || params.silverWeight || 0) : "0",
@@ -1073,8 +1146,10 @@ const SavingsDetail = () => {
     if (!invId || invId === "undefined" || invId === "0") {
       setLoading(false);
       setRefreshing(false);
+      setIsScheduleLoading(false);
       return;
     }
+    setIsScheduleLoading(true);
     try {
       const response = await api.get(`investments/${invId}`, { skipLoading: true } as any);
       const data = response?.data?.data || response?.data;
@@ -1155,7 +1230,10 @@ const SavingsDetail = () => {
         paymentFrequencyName: schemesData?.paymentFrequencyName || currentInv?.chits?.paymentFrequencyName,
       });
 
-      if (historyList.length === 0 && (isOneTime || paidAmount > 0)) {
+      // A recurring scheme must never invent a receipt from joining/created
+      // dates. That fabricated record was the source of start-date and first
+      // payment-date mismatches. A one-time deposit remains the sole safe case.
+      if (historyList.length === 0 && isOneTime) {
         const syntheticTxn: Transaction = {
           paymentId: Number(currentInv?.paymentId || invId) || 1,
           amountPaid: String(paidAmount),
@@ -1182,6 +1260,9 @@ const SavingsDetail = () => {
       if (response?.data?.data) {
         setApiResponseMeta(response.data.data);
       }
+      // From here onward, the progress UI can use the server schedule instead
+      // of briefly presenting the cached generic installment count.
+      setIsScheduleLoading(false);
       if (response?.data?.data?.paymentStatus) {
         setAdvancePayments(response.data.data.paymentStatus);
       } else {
@@ -1189,7 +1270,12 @@ const SavingsDetail = () => {
       }
       setSelectedPayments([]);
       if (response?.data?.data?.investmentList) {
-        setInversement(response.data.data.investmentList);
+        setInversement({
+          ...response.data.data.investmentList,
+          hybridStatus: response.data.data.hybridStatus || response.data.data.investmentList.hybridStatus || null,
+          interest_slabs: response.data.data.interest_slabs || response.data.data.investmentList.interest_slabs || [],
+          is_interest_enabled: response.data.data.is_interest_enabled ?? response.data.data.investmentList.is_interest_enabled,
+        });
       }
       if (response?.data?.data?.giftDetails || response?.data?.data?.gift) {
         setGiftDetails(response.data.data.giftDetails || response.data.data.gift);
@@ -1211,6 +1297,7 @@ const SavingsDetail = () => {
     } finally {
       setLoading(false);
       setRefreshing(false);
+      setIsScheduleLoading(false);
     }
   };
 
@@ -1224,8 +1311,6 @@ const SavingsDetail = () => {
   }, [params.id, params.investmentId]);
 
   const installmentInfo = useMemo(() => {
-    const rawPaid = params.monthsPaid ?? inversement?.lastInstallment ?? inversement?.monthsPaid ?? 0;
-    const rawTotal = params.noOfIns ?? inversement?.chits?.noOfInstallments ?? inversement?.noOfInstallments ?? 11;
     const freqId = Number(schemesData?.paymentFrequencyId || inversement?.scheme?.paymentFrequencyId);
     const freqFromId = freqId === 1 ? "Daily" : freqId === 2 ? "Weekly" : "";
     const freqText =
@@ -1236,8 +1321,30 @@ const SavingsDetail = () => {
       inversement?.chits?.paymentFrequency ||
       params.schemeName ||
       "";
-    return resolveInstallmentInfo(freqText, rawTotal, rawPaid, translations.months || "Months");
-  }, [params.monthsPaid, params.noOfIns, params.paymentFrequency, params.schemeName, inversement, schemesData?.paymentFrequencyName, schemesData?.paymentFrequencyId, translations.months]);
+    const isDailyOrWeekly = /daily|weekly|தினசரி|வார/i.test(freqText) || freqId === 1 || freqId === 2;
+    const serverSchedule = Array.isArray(apiResponseMeta?.schedule?.slots)
+      ? apiResponseMeta.schedule.slots
+      : Array.isArray(apiResponseMeta?.paymentStatus)
+        ? apiResponseMeta.paymentStatus
+      : [];
+    // Daily/weekly counts must come from the API-generated schedule, never
+    // from the generic 11-month chit value carried by a scheme.
+    const rawTotal = Number(apiResponseMeta?.schedule?.totalSlots || 0) ||
+      (serverSchedule.length > 0
+        ? serverSchedule.length
+        : (params.noOfIns ?? inversement?.chits?.noOfInstallments ?? inversement?.noOfInstallments ?? 0));
+    const configuredTotal = resolveConfiguredScheduleTotal({
+      rawFrequency: freqText,
+      apiTotal: rawTotal,
+      tenureMonths: schemesData?.duration_months ?? inversement?.scheme?.duration_months,
+      cyclesPerMonth: schemesData?.frequency_duration ?? inversement?.scheme?.frequency_duration,
+      intervalCount: schemesData?.interval_count ?? inversement?.scheme?.interval_count,
+    });
+    const rawPaid = serverSchedule.length > 0
+      ? serverSchedule.filter((entry: any) => String(entry.status || "").toUpperCase() === "PAID").length
+      : (params.monthsPaid ?? inversement?.lastInstallment ?? inversement?.monthsPaid ?? 0);
+    return resolveInstallmentInfo(freqText, configuredTotal, rawPaid, translations.months || "Months");
+  }, [params.monthsPaid, params.noOfIns, params.paymentFrequency, params.schemeName, inversement, schemesData?.paymentFrequencyName, schemesData?.paymentFrequencyId, schemesData?.duration_months, schemesData?.frequency_duration, schemesData?.interval_count, apiResponseMeta?.schedule, apiResponseMeta?.paymentStatus, translations.months]);
 
   const missedPaymentSummary = useMemo(() => {
     const rawEmi =
@@ -1314,6 +1421,193 @@ const SavingsDetail = () => {
     const total = installmentInfo.total || 1;
     return Math.min(Math.max((installmentInfo.paid / total) * 100, 0), 100);
   };
+
+  const bonusSlabs = useMemo<BonusSlab[]>(() => {
+    const rawSlabs =
+      inversement?.interest_slabs ||
+      inversement?.scheme?.interest_slabs ||
+      schemesData?.interest_slabs ||
+      params.interestSlabs ||
+      [];
+    let parsed = rawSlabs;
+    if (typeof rawSlabs === "string") {
+      try {
+        parsed = JSON.parse(rawSlabs);
+      } catch {
+        parsed = [];
+      }
+    }
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .map((slab: any) => ({
+        from_day: Number(slab.from_day ?? slab.fromDay),
+        to_day: Number(slab.to_day ?? slab.toDay),
+        percentage: Number(slab.percentage ?? slab.rate),
+      }))
+      .filter((slab) => slab.from_day > 0 && slab.to_day >= slab.from_day && slab.percentage > 0)
+      .sort((a, b) => a.from_day - b.from_day);
+  }, [inversement, schemesData, params.interestSlabs]);
+
+  const paymentJourney = useMemo<JourneyUnit[]>(() => {
+    const start = getLocalCalendarDate(
+      inversement?.start_date || inversement?.joiningDate || params.joiningDate || inversement?.createdAt
+    );
+    if (!start) return [];
+
+    const maturity = getLocalCalendarDate(
+      inversement?.end_date || inversement?.maturityDate || params.maturityDate
+    );
+    const today = getLocalCalendarDate(new Date())!;
+    const hybridStatus = inversement?.hybridStatus || apiResponseMeta?.hybridStatus || null;
+    const byDate = new Map<string, Transaction[]>();
+    chronologicalPayments.forEach((payment) => {
+      const key = getCalendarDateKey(payment.paymentDate);
+      if (!key) return;
+      const existing = byDate.get(key) || [];
+      existing.push(payment);
+      byDate.set(key, existing);
+    });
+    const serverSchedule = Array.isArray(apiResponseMeta?.schedule?.slots)
+      ? apiResponseMeta.schedule.slots
+      : Array.isArray(apiResponseMeta?.paymentStatus)
+        ? apiResponseMeta.paymentStatus
+      : [];
+    const paymentById = new Map(
+      chronologicalPayments.map((payment: any) => [Number(payment.paymentId || payment.id), payment])
+    );
+
+    const getStatus = (date: Date, phase: "flexi" | "fixed", payments: Transaction[]): JourneyUnit["status"] => {
+      if (payments.length > 0) return "paid";
+      if (date > today) return "future";
+      return phase === "fixed" ? "pending" : "open";
+    };
+
+    const getScheduledStatus = (scheduled: any, date: Date, payments: Transaction[]): JourneyUnit["status"] => {
+      const backendStatus = String(scheduled?.status || "").toUpperCase();
+      if (backendStatus === "PAID" || payments.length > 0) return "paid";
+      if (backendStatus === "MISSED") return "missed";
+      if (date > today) return "future";
+      return "pending";
+    };
+
+    const buildDailyUnits = (endExclusive: Date, phase: "flexi" | "fixed", offset = 0) => {
+      const units: JourneyUnit[] = [];
+      const cursor = new Date(start);
+      cursor.setDate(cursor.getDate() + offset);
+      let index = offset;
+      while (cursor < endExclusive && units.length < 366) {
+        const date = new Date(cursor);
+        const payments = byDate.get(getCalendarDateKey(date) || "") || [];
+        units.push({
+          key: `${phase}-${index + 1}`,
+          label: `D${index + 1}`,
+          date,
+          phase,
+          status: getStatus(date, phase, payments),
+          payments,
+        });
+        cursor.setDate(cursor.getDate() + 1);
+        index += 1;
+      }
+      return units;
+    };
+
+    if (isFlexi) {
+      // Flexi has a calendar tenure, not a compulsory installment target.
+      // Group its real ledger payments by month and leave unpaid months open.
+      if (!maturity || maturity <= start) return [];
+      const units: JourneyUnit[] = [];
+      let monthStart = new Date(start);
+      let index = 0;
+      while (monthStart < maturity) {
+        const nextMonthStart = addCalendarMonths(start, index + 1);
+        const payments = chronologicalPayments.filter((payment) => {
+          const paymentDate = getLocalCalendarDate(payment.paymentDate);
+          return Boolean(paymentDate && paymentDate >= monthStart && paymentDate < nextMonthStart);
+        });
+        units.push({
+          key: `flexi-month-${index + 1}`,
+          label: `M${index + 1}`,
+          date: new Date(monthStart),
+          phase: "flexi",
+          status: payments.length > 0 ? "paid" : (monthStart > today ? "future" : "open"),
+          payments,
+        });
+        monthStart = nextMonthStart;
+        index += 1;
+      }
+      return units;
+    }
+
+    if (isHybrid) {
+      const flexiMonths = Math.max(1, Number(hybridStatus?.flexiMonths ?? inversement?.hybrid_config?.flexi_phase_duration_months ?? 5));
+      const flexiEnd = addCalendarMonths(start, flexiMonths);
+      const flexiDays = buildDailyUnits(flexiEnd, "flexi");
+      const fixedEnd = maturity && maturity > flexiEnd ? maturity : addCalendarMonths(flexiEnd, Math.max(1, installmentInfo.total - flexiMonths));
+      const fixedMonths = Math.max(1, Math.min(12, Math.round((fixedEnd.getTime() - flexiEnd.getTime()) / (30 * 24 * 60 * 60 * 1000))));
+      const fixedUnits: JourneyUnit[] = Array.from({ length: fixedMonths }, (_, index) => {
+        const date = addCalendarMonths(flexiEnd, index);
+        const nextDate = addCalendarMonths(flexiEnd, index + 1);
+        const payments = chronologicalPayments.filter((payment) => {
+          const paymentDate = getLocalCalendarDate(payment.paymentDate);
+          return Boolean(paymentDate && paymentDate >= date && paymentDate < nextDate);
+        });
+        return {
+          key: `fixed-${index + 1}`,
+          label: `M${flexiMonths + index + 1}`,
+          date,
+          phase: "fixed",
+          status: getStatus(date, "fixed", payments),
+          payments,
+        };
+      });
+      return [...flexiDays, ...fixedUnits];
+    }
+
+    if (serverSchedule.length > 0) {
+      return serverSchedule.map((scheduled: any, index: number) => {
+        const date = getLocalCalendarDate(scheduled?.dueDate) || addCalendarMonths(start, index);
+        const slotPaymentIds = Array.isArray(scheduled?.paymentIds) ? scheduled.paymentIds : [];
+        const mappedPayments = slotPaymentIds
+          .map((id: any) => paymentById.get(Number(id)))
+          .filter(Boolean) as Transaction[];
+        const payments = mappedPayments.length > 0
+          ? mappedPayments
+          : (byDate.get(getCalendarDateKey(date) || "") || []);
+        return {
+          key: `server-schedule-${index + 1}`,
+          label: `${installmentInfo.frequencyType === "daily" ? "D" : installmentInfo.frequencyType === "weekly" ? "W" : "M"}${index + 1}`,
+          date,
+          phase: "fixed",
+          status: getScheduledStatus(scheduled, date, payments),
+          payments,
+        };
+      });
+    }
+
+    return Array.from({ length: Math.max(1, installmentInfo.total) }, (_, index) => {
+      const date = addCalendarMonths(start, index);
+      const nextDate = addCalendarMonths(start, index + 1);
+      const payments = chronologicalPayments.filter((payment) => {
+        const paymentDate = getLocalCalendarDate(payment.paymentDate);
+        return Boolean(paymentDate && paymentDate >= date && paymentDate < nextDate);
+      });
+      return {
+        key: `fixed-${index + 1}`,
+        label: `M${index + 1}`,
+        date,
+        phase: "fixed",
+        status: getStatus(date, "fixed", payments),
+        payments,
+      };
+    });
+  }, [apiResponseMeta?.hybridStatus, apiResponseMeta?.schedule, apiResponseMeta?.paymentStatus, chronologicalPayments, installmentInfo.frequencyType, installmentInfo.total, inversement, isFlexi, isHybrid, params.joiningDate, params.maturityDate]);
+
+  const activeBonusSlab = useMemo(() => {
+    if (bonusSlabs.length === 0 || paymentJourney.length === 0) return null;
+    const elapsedDays = Math.max(1, Math.floor((Date.now() - paymentJourney[0].date.getTime()) / 86400000) + 1);
+    return bonusSlabs.find((slab) => elapsedDays >= slab.from_day && elapsedDays <= slab.to_day) || null;
+  }, [bonusSlabs, paymentJourney]);
 
   const handleSelectPayment = (payment: MissedInstallmentItem) => {
     setSelectedPayments((prev) => {
@@ -1522,12 +1816,11 @@ const SavingsDetail = () => {
             missedPaymentOrderId: missedPaymentOrderId || undefined,
             selectedMissedPaymentIds: missedPaymentIds.length > 0 ? missedPaymentIds : undefined,
           }),
-          paidPaymentCount: String(
-            (paymentHistrory?.length || 0) + paymentsToProcess.length
-          ),
+          paidPaymentCount: String(installmentInfo.paid),
           maturityDate: params.maturityDate,
           joiningDate: params.joiningDate || inversement?.joiningDate || (inversement as any)?.created_at || (inversement as any)?.joiningdate,
           totalPaid: params.totalPaid,
+          scheduleTotal: String(installmentInfo.total || apiResponseMeta?.schedule?.totalSlots || (Array.isArray(apiResponseMeta?.schedule?.slots) ? apiResponseMeta.schedule.slots.length : 0) || (Array.isArray(apiResponseMeta?.paymentStatus) ? apiResponseMeta.paymentStatus.length : 0) || 0),
           noOfIns: params.noOfIns,
           goldWeight: !isSilver ? String(accumulatedWeight || params.goldWeight || 0) : "0",
           silverWeight: isSilver ? String(accumulatedWeight || params.silverWeight || 0) : "0",
@@ -1689,6 +1982,11 @@ const SavingsDetail = () => {
               </View>
             ) : schemesData?.paymentFrequencyName !== "Flexi" && schemesData?.paymentFrequencyName !== "Hybrid" && String(schemesData?.paymentFrequencyName || "").toLowerCase() !== "hybrid" ? (
               <View style={{ flex: 0.8, alignItems: "center", justifyContent: "center" }}>
+                {isScheduleLoading ? (
+                  <View style={{ width: size, height: size - 10, alignItems: "center", justifyContent: "center" }}>
+                    <ActivityIndicator color="#FFFFFF" />
+                  </View>
+                ) : (
                 <View style={{ width: size, height: size - 10, position: "relative", alignItems: "center", justifyContent: "center" }}>
                   <Svg width={size} height={size}>
                     {/* Background Dial Track */}
@@ -1723,10 +2021,201 @@ const SavingsDetail = () => {
                     </Text>
                   </View>
                 </View>
+                )}
               </View>
             ) : null}
           </View>
         </LinearGradient>
+      </View>
+    );
+  };
+
+  const renderPaymentJourney = () => {
+    if (isDeposit) return null;
+    if (isScheduleLoading) {
+      return (
+        <View style={styles.sectionContainer}>
+          <View style={[styles.journeyCard, { minHeight: 126, justifyContent: "center", alignItems: "center" }]}>
+            <ActivityIndicator color={theme.colors.primary} />
+          </View>
+        </View>
+      );
+    }
+    if (paymentJourney.length === 0) return null;
+
+    const paidCount = paymentJourney.filter((unit) => unit.status === "paid").length;
+    const journeyTitle = isHybrid
+      ? "Flexi to Fixed Payment Journey"
+      : isFlexi
+        ? "Flexi Payment Journey"
+        : "Installment Progress";
+    const unitColor = (unit: JourneyUnit) => {
+      if (unit.status === "paid") return "#15803D";
+      if (unit.status === "missed") return "#DC2626";
+      if (unit.status === "pending") return "#C2410C";
+      if (unit.status === "open") return "#CA8A04";
+      return "#D1D5DB";
+    };
+
+    return (
+      <View style={styles.sectionContainer}>
+        <View style={styles.journeyCard}>
+          <View style={styles.sectionHeaderRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.sectionTitle}>{journeyTitle}</Text>
+              <Text style={styles.journeySubtitle}>
+                Tap a day or month to view its payment details.
+              </Text>
+            </View>
+            <View style={styles.journeyCountPill}>
+              <Text style={styles.journeyCountText}>{paidCount} paid</Text>
+            </View>
+          </View>
+
+          {isHybrid && (
+            <View style={styles.journeyPhaseRow}>
+              <View style={[styles.journeyPhasePill, styles.journeyFlexiPill]}>
+                <Text style={styles.journeyFlexiText}>{t("schemeFlexiPhase")}</Text>
+              </View>
+              <Ionicons name="arrow-forward" size={15} color="#64748B" />
+              <View style={[styles.journeyPhasePill, styles.journeyFixedPill]}>
+                <Text style={styles.journeyFixedText}>{t("schemeFixedPhase")}</Text>
+              </View>
+            </View>
+          )}
+
+          {isFlexi && !isHybrid ? (
+            <>
+              <View style={styles.flexiJourneyRow}>
+                {paymentJourney.map((unit) => {
+                  const isExpanded = expandedFlexiUnitKey === unit.key;
+                  const payCount = unit.payments.length;
+                  const monthNum = unit.label.replace("M", "");
+                  return (
+                    <TouchableOpacity
+                      key={unit.key}
+                      activeOpacity={0.75}
+                      onPress={() => setExpandedFlexiUnitKey(isExpanded ? null : unit.key)}
+                      style={styles.flexiMonthNode}
+                      accessibilityLabel={`Month ${monthNum}, ${payCount} payments`}
+                    >
+                      <Text style={[styles.flexiCountBadge, payCount > 0 ? styles.flexiCountBadgeActive : styles.flexiCountBadgeEmpty]}>
+                        {payCount}
+                      </Text>
+                      <View
+                        style={[
+                          styles.flexiDot,
+                          { backgroundColor: unitColor(unit) },
+                          isExpanded && styles.flexiDotSelected,
+                        ]}
+                      />
+                      <Text style={[styles.flexiMonthLabel, isExpanded && styles.flexiMonthLabelSelected]}>
+                        {monthNum}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              {(() => {
+                const activeUnit = paymentJourney.find((u) => u.key === expandedFlexiUnitKey);
+                if (!activeUnit) return null;
+                return (
+                  <View style={styles.flexiDropdownCard}>
+                    <View style={styles.flexiDropdownHeader}>
+                      <Text style={styles.flexiDropdownTitle}>
+                        Month {activeUnit.label.replace("M", "")} ({activeUnit.payments.length} {activeUnit.payments.length === 1 ? "Payment" : "Payments"})
+                      </Text>
+                      <TouchableOpacity onPress={() => setExpandedFlexiUnitKey(null)}>
+                        <Ionicons name="chevron-up" size={18} color="#475569" />
+                      </TouchableOpacity>
+                    </View>
+                    {activeUnit.payments.length > 0 ? (
+                      activeUnit.payments.map((payment, idx) => (
+                        <TouchableOpacity
+                          key={String(payment.paymentId || payment.transactionId || idx)}
+                          style={styles.flexiDropdownRow}
+                          onPress={() => setSelectedTransaction(payment)}
+                        >
+                          <View>
+                            <Text style={styles.flexiDropdownDate}>{formatDate(payment.paymentDate)}</Text>
+                            <Text style={styles.flexiDropdownMode}>{payment.paymentMode || "Online"}</Text>
+                          </View>
+                          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                            <Text style={styles.flexiDropdownAmt}>
+                              ₹{(Number(payment.amountPaid) || 0).toLocaleString("en-IN")}
+                            </Text>
+                            <Ionicons name="chevron-forward" size={14} color="#94A3B8" />
+                          </View>
+                        </TouchableOpacity>
+                      ))
+                    ) : (
+                      <Text style={styles.flexiDropdownEmpty}>
+                        No payments recorded in Month {activeUnit.label.replace("M", "")}.
+                      </Text>
+                    )}
+                  </View>
+                );
+              })()}
+            </>
+          ) : (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.journeyTrackContent}>
+              <View style={styles.journeyTrack}>
+                {paymentJourney.map((unit) => (
+                  <TouchableOpacity
+                    key={unit.key}
+                    activeOpacity={0.75}
+                    onPress={() => setSelectedJourneyUnit(unit)}
+                    style={[
+                      styles.journeyUnit,
+                      unit.phase === "fixed" && styles.journeyFixedUnit,
+                      { backgroundColor: unitColor(unit) },
+                    ]}
+                    accessibilityLabel={`${unit.label}, ${unit.status}`}
+                  >
+                    {unit.phase === "fixed" && (
+                      <Text style={styles.journeyFixedUnitText}>{unit.label.replace("M", "")}</Text>
+                    )}
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </ScrollView>
+          )}
+
+          <View style={styles.journeyDatesRow}>
+            <Text style={styles.journeyDateText}>{formatDate(paymentJourney[0].date)}</Text>
+            <Text style={styles.journeyDateText}>{formatDate(paymentJourney[paymentJourney.length - 1].date)}</Text>
+          </View>
+
+          <View style={styles.journeyLegendRow}>
+            <View style={styles.journeyLegendItem}><View style={[styles.journeyLegendDot, { backgroundColor: "#15803D" }]} /><Text style={styles.journeyLegendText}>Paid</Text></View>
+            {isFlexi || isHybrid ? <View style={styles.journeyLegendItem}><View style={[styles.journeyLegendDot, { backgroundColor: "#CA8A04" }]} /><Text style={styles.journeyLegendText}>Pay anytime</Text></View> : null}
+            {!isFlexi && <View style={styles.journeyLegendItem}><View style={[styles.journeyLegendDot, { backgroundColor: "#DC2626" }]} /><Text style={styles.journeyLegendText}>Missed</Text></View>}
+            <View style={styles.journeyLegendItem}><View style={[styles.journeyLegendDot, { backgroundColor: "#C2410C" }]} /><Text style={styles.journeyLegendText}>Pending</Text></View>
+          </View>
+
+          {bonusSlabs.length > 0 && (
+            <View style={styles.bonusJourneyCard}>
+              <View style={styles.bonusJourneyHeader}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                  <Ionicons name="gift-outline" size={17} color="#A16207" />
+                  <Text style={styles.bonusJourneyTitle}>Day-wise Bonus</Text>
+                </View>
+                {activeBonusSlab && (
+                  <Text style={styles.bonusJourneyCurrent}>{activeBonusSlab.percentage}% active</Text>
+                )}
+              </View>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.bonusSlabRow}>
+                {bonusSlabs.map((slab) => (
+                  <View key={`${slab.from_day}-${slab.to_day}`} style={styles.bonusSlabChip}>
+                    <Text style={styles.bonusSlabRange}>Day {slab.from_day}–{slab.to_day}</Text>
+                    <Text style={styles.bonusSlabRate}>{slab.percentage}% bonus</Text>
+                  </View>
+                ))}
+              </ScrollView>
+            </View>
+          )}
+        </View>
       </View>
     );
   };
@@ -1783,7 +2272,7 @@ const SavingsDetail = () => {
                 <Ionicons name="cash" size={20} color="#388E3C" />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.gridLabel}>{isDeposit ? (translations.depositAmount || "Deposit Amount") : translations.monthlyEMI}</Text>
+                <Text style={styles.gridLabel}>{isDeposit ? (translations.depositAmount || "Deposit Amount") : (t("paymentAmount") || t("installmentAmount") || translations.monthlyEMI)}</Text>
                 <Text style={styles.gridValue} numberOfLines={1}>₹{emiAmount.toLocaleString()}</Text>
               </View>
             </View>
@@ -2236,7 +2725,7 @@ const SavingsDetail = () => {
                         const instLabel = instCount > 1 ? `#${instStart}-${instEnd}` : `#${instStart}`;
                         return (
                           <TouchableOpacity
-                            key={txn.transactionId || `${grp.key}-${idx}`}
+                            key={`${grp.key}-${idx}-${txn.transactionId ?? ""}`}
                             style={[
                               styles.txTableRow,
                               idx % 2 === 1 && { backgroundColor: "#F9FAFB" },
@@ -2282,7 +2771,7 @@ const SavingsDetail = () => {
             const statusConfig = getStatusColor(txn.status);
             return (
               <TouchableOpacity
-                key={txn.transactionId || index}
+                key={`${txn.transactionId ?? "tx"}-${index}`}
                 style={[styles.transactionCard, { borderLeftColor: statusConfig.text }]}
                 onPress={() => setSelectedTransaction(txn)}
                 activeOpacity={0.7}
@@ -2405,7 +2894,7 @@ const SavingsDetail = () => {
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
           >
             {renderHeroCard()}
-            {isVisible('showGifts') && renderGiftBanner()}
+            {renderPaymentJourney()}
             {renderInfoGrid()}
             {renderMissedPaymentsSection()}
             {renderTransactionHistory()}
@@ -2419,38 +2908,35 @@ const SavingsDetail = () => {
             <View style={styles.maturedBottomContainer}>
               <View style={styles.maturedHeaderRow}>
                 <View style={styles.maturedBadge}>
-                  <Ionicons name="ribbon" size={16} color="#B8860B" />
+                  <Ionicons name={schemeClosureState === "deactivated" ? "close-circle" : schemeClosureState === "purchased" ? "checkmark-done-circle" : "ribbon"} size={16} color="#B8860B" />
                   <Text style={styles.maturedBadgeText}>
-                    {translations.schemeMatured || "Scheme Matured"}
+                    {schemeClosureState === "deactivated"
+                      ? "Scheme Deactivated"
+                      : schemeClosureState === "purchased"
+                        ? "Scheme Purchased"
+                        : (translations.schemeMatured || "Scheme Matured")}
                   </Text>
                 </View>
-                {giftDetails && giftDetails.status !== 'DELIVERED' && (
-                  <TouchableOpacity
-                    style={styles.collectGiftBtn}
-                    onPress={() => router.push('/(app)/gifts' as any)}
-                  >
-                    <Text style={{ fontSize: 13 }}>🎁</Text>
-                    <Text style={styles.collectGiftBtnText}>
-                      {translations.collectGiftAtStore || "Gift Ready"}
-                    </Text>
-                  </TouchableOpacity>
-                )}
               </View>
               <Text style={styles.maturedSubText} numberOfLines={2}>
-                {translations.maturedCongratulations || "Congratulations! Your scheme has successfully matured. Visit our nearest branch showroom to purchase your favourite jewellery."}
+                {schemeClosureState === "deactivated"
+                  ? "This scheme has been deactivated. Contact your branch to understand the available settlement options."
+                  : schemeClosureState === "purchased"
+                    ? "This scheme has been settled for jewellery purchase. Visit your branch if you need any assistance."
+                    : (translations.maturedCongratulations || "Congratulations! Your scheme has successfully matured. Visit our nearest branch showroom to purchase your favourite jewellery.")}
               </Text>
-              <TouchableOpacity
-                style={styles.redeemStoreBtn}
-                activeOpacity={0.85}
-                onPress={() => {
-                  Linking.openURL("tel:+918754842999").catch(() => {});
-                }}
-              >
-                <Ionicons name="storefront" size={18} color="#FFF" />
-                <Text style={styles.redeemStoreBtnText}>
-                  {translations.redeemAtStore || "Redeem Jewellery at Showroom"}
-                </Text>
-              </TouchableOpacity>
+              {schemeClosureState !== "purchased" && (
+                <TouchableOpacity
+                  style={styles.redeemStoreBtn}
+                  activeOpacity={0.85}
+                  onPress={openRedemptionOptions}
+                >
+                  <Ionicons name="storefront" size={18} color="#FFF" />
+                  <Text style={styles.redeemStoreBtnText}>
+                    {schemeClosureState === "deactivated" ? "View Settlement Options" : (translations.redeemAtStore || "Redeem Jewellery at Showroom")}
+                  </Text>
+                </TouchableOpacity>
+              )}
             </View>
           ) : (isDeposit && isDepositPaymentCompleted) ? (
             <View style={styles.depositCompletedBottomContainer}>
@@ -2675,6 +3161,148 @@ const SavingsDetail = () => {
           </View>
         </View>
       </Modal>
+
+      {/* Branch-aware redemption / settlement options */}
+      <Modal
+        visible={showRedemptionOptions}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowRedemptionOptions(false)}
+      >
+        <View style={styles.redemptionOverlay}>
+          <View style={styles.redemptionModal}>
+            <View style={styles.redemptionHeader}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.redemptionTitle}>
+                  {schemeClosureState === "deactivated" ? "Settlement Options" : "Showroom Redemption"}
+                </Text>
+                <Text style={styles.redemptionSubtitle}>
+                  {schemeClosureState === "deactivated"
+                    ? "Contact your assigned branch to confirm the available settlement option."
+                    : "Visit your assigned branch to complete jewellery redemption."}
+                </Text>
+              </View>
+              <TouchableOpacity onPress={() => setShowRedemptionOptions(false)} style={styles.redemptionCloseButton}>
+                <Ionicons name="close" size={22} color="#334155" />
+              </TouchableOpacity>
+            </View>
+
+            {isLoadingRedemptionBranches ? (
+              <View style={styles.redemptionLoading}>
+                <ActivityIndicator color={theme.colors.primary} />
+              </View>
+            ) : redemptionBranches.length > 0 ? (
+              <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.redemptionList}>
+                {redemptionBranches.map((branch: any) => {
+                  const branchName = branch.branch_name || branch.branchName || branch.name || "Branch";
+                  const address = branch.address || branch.branchAddress || [branch.city, branch.state].filter(Boolean).join(", ");
+                  const phone = String(branch.phone || branch.branchPhone || branch.mobile || "").replace(/[^0-9+]/g, "");
+                  const whatsappNumber = phone.replace(/\D/g, "");
+                  const whatsappPhone = whatsappNumber.length === 10 ? `91${whatsappNumber}` : whatsappNumber;
+                  const mapUrl = branch.location || branch.location_url || branch.map_url || "";
+
+                  return (
+                    <View key={String(branch.id || branchName)} style={styles.redemptionBranchCard}>
+                      <View style={styles.redemptionBranchHeading}>
+                        <Ionicons name="business" size={20} color={theme.colors.primary} />
+                        <Text style={styles.redemptionBranchName}>{branchName}</Text>
+                      </View>
+                      {!!address && <Text style={styles.redemptionAddress}>{address}</Text>}
+                      <View style={styles.redemptionActions}>
+                        {!!phone && (
+                          <TouchableOpacity style={[styles.redemptionAction, styles.redemptionCallAction]} onPress={() => Linking.openURL(`tel:${phone}`)}>
+                            <Ionicons name="call" size={15} color="#FFF" />
+                            <Text style={styles.redemptionActionText}>Call</Text>
+                          </TouchableOpacity>
+                        )}
+                        {!!whatsappPhone && (
+                          <TouchableOpacity
+                            style={[styles.redemptionAction, styles.redemptionWhatsAppAction]}
+                            onPress={() => Linking.openURL(`https://api.whatsapp.com/send?phone=${whatsappPhone}&text=${encodeURIComponent("Hello, I need help with my jewellery scheme settlement.")}`)}
+                          >
+                            <Ionicons name="logo-whatsapp" size={15} color="#FFF" />
+                            <Text style={styles.redemptionActionText}>WhatsApp</Text>
+                          </TouchableOpacity>
+                        )}
+                        <TouchableOpacity
+                          style={[styles.redemptionAction, styles.redemptionDirectionsAction]}
+                          onPress={() => mapUrl ? Linking.openURL(mapUrl) : router.push("/(app)/(tabs)/home/our_stores" as any)}
+                        >
+                          <Ionicons name="navigate" size={15} color="#1E293B" />
+                          <Text style={styles.redemptionDirectionsText}>Directions</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  );
+                })}
+              </ScrollView>
+            ) : (
+              <View style={styles.redemptionEmptyState}>
+                <Ionicons name="storefront-outline" size={30} color="#64748B" />
+                <Text style={styles.redemptionEmptyText}>Your branch details are unavailable right now. Please try again later.</Text>
+              </View>
+            )}
+          </View>
+        </View>
+      </Modal>
+
+      {/* Day / installment detail from the payment journey */}
+      {selectedJourneyUnit && (
+        <Modal
+          visible={!!selectedJourneyUnit}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setSelectedJourneyUnit(null)}
+        >
+          <View style={styles.modalOverlay}>
+            <View style={styles.modalContent}>
+              <View style={styles.modalHeader}>
+                <View>
+                  <Text style={styles.modalTitle}>
+                    {selectedJourneyUnit.label.startsWith("M")
+                      ? (selectedJourneyUnit.phase === "flexi" ? `Month ${selectedJourneyUnit.label.replace("M", "")}` : `Installment ${selectedJourneyUnit.label.replace("M", "")}`)
+                      : `Day ${selectedJourneyUnit.label.replace("D", "")}`}
+                  </Text>
+                  <Text style={styles.journeyModalDate}>{formatDate(selectedJourneyUnit.date)}</Text>
+                </View>
+                <TouchableOpacity onPress={() => setSelectedJourneyUnit(null)}>
+                  <Ionicons name="close" size={24} color="#334155" />
+                </TouchableOpacity>
+              </View>
+              <View style={styles.modalBody}>
+                {selectedJourneyUnit.payments.length > 0 ? (
+                  <>
+                    <Text style={styles.journeyModalStatus}>Payment successful</Text>
+                    <Text style={styles.journeyModalAmount}>
+                      ₹{selectedJourneyUnit.payments.reduce((total, payment) => total + (Number(payment.amountPaid) || 0), 0).toLocaleString("en-IN")}
+                    </Text>
+                    {selectedJourneyUnit.payments.map((payment, index) => (
+                      <TouchableOpacity
+                        key={String(payment.paymentId || payment.transactionId || index)}
+                        style={styles.journeyViewPaymentButton}
+                        onPress={() => {
+                          setSelectedJourneyUnit(null);
+                          setSelectedTransaction(payment);
+                        }}
+                      >
+                        <Text style={styles.journeyViewPaymentText}>View payment receipt</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </>
+                ) : selectedJourneyUnit.phase === "flexi" ? (
+                  <Text style={styles.journeyModalDescription}>No payment was made on this day. Flexi payments can be made on any available day in this phase.</Text>
+                ) : selectedJourneyUnit.status === "missed" ? (
+                  <Text style={styles.journeyModalDescription}>This scheduled payment was missed. Use the eligible missed-payment options on this screen to clear it.</Text>
+                ) : selectedJourneyUnit.status === "pending" ? (
+                  <Text style={styles.journeyModalDescription}>This fixed installment is pending. Use the payment options on this screen to clear eligible installments.</Text>
+                ) : (
+                  <Text style={styles.journeyModalDescription}>This fixed installment is scheduled for a future date.</Text>
+                )}
+              </View>
+            </View>
+          </View>
+        </Modal>
+      )}
 
       {/* Transaction Modal (Optional if you want to show detailed receipt view on tap) */}
       {selectedTransaction && (
@@ -3000,6 +3628,192 @@ function getStyles(theme: any) { return StyleSheet.create({
     borderRadius: 3,
   },
 
+  journeyCard: {
+    backgroundColor: theme.colors.surface || "#FFFFFF",
+    borderWidth: 1,
+    borderColor: theme.colors.border || "#E5E7EB",
+    borderRadius: 16,
+    padding: 14,
+  },
+  journeySubtitle: {
+    color: theme.colors.textSecondary || "#64748B",
+    fontSize: 12,
+    marginTop: 3,
+  },
+  journeyCountPill: {
+    backgroundColor: "#ECFDF3",
+    borderRadius: 999,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+  },
+  journeyCountText: {
+    color: "#15803D",
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  journeyPhaseRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginTop: 12,
+  },
+  journeyPhasePill: {
+    borderRadius: 999,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+  },
+  journeyFlexiPill: { backgroundColor: "#FEF3C7" },
+  journeyFixedPill: { backgroundColor: "#E0E7FF" },
+  journeyFlexiText: { color: "#A16207", fontSize: 11, fontWeight: "700" },
+  journeyFixedText: { color: "#4338CA", fontSize: 11, fontWeight: "700" },
+  journeyTrackContent: { paddingVertical: 16, paddingRight: 8 },
+  journeyTrack: { flexDirection: "row", alignItems: "center", gap: 3 },
+  journeyUnit: {
+    width: 12,
+    height: 28,
+    borderRadius: 4,
+  },
+  journeyFixedUnit: {
+    width: 34,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 7,
+  },
+  journeyFixedUnitText: { color: "#FFFFFF", fontSize: 10, fontWeight: "700" },
+  flexiJourneyRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: 14,
+    gap: 2,
+  },
+  flexiMonthNode: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  flexiCountBadge: {
+    fontSize: 11,
+    fontWeight: "700",
+    marginBottom: 4,
+  },
+  flexiCountBadgeActive: { color: "#15803D" },
+  flexiCountBadgeEmpty: { color: "#94A3B8" },
+  flexiDot: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+  },
+  flexiDotSelected: {
+    borderWidth: 2,
+    borderColor: "#0F172A",
+    transform: [{ scale: 1.2 }],
+  },
+  flexiMonthLabel: {
+    fontSize: 10,
+    fontWeight: "600",
+    color: "#64748B",
+    marginTop: 4,
+  },
+  flexiMonthLabelSelected: {
+    color: "#0F172A",
+    fontWeight: "800",
+  },
+  flexiDropdownCard: {
+    backgroundColor: "#F8FAFC",
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    padding: 12,
+    marginBottom: 10,
+  },
+  flexiDropdownHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 8,
+  },
+  flexiDropdownTitle: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#0F172A",
+  },
+  flexiDropdownRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingVertical: 8,
+    borderTopWidth: 1,
+    borderTopColor: "#E2E8F0",
+  },
+  flexiDropdownDate: {
+    fontSize: 12.5,
+    fontWeight: "600",
+    color: "#1E293B",
+  },
+  flexiDropdownMode: {
+    fontSize: 11,
+    color: "#64748B",
+  },
+  flexiDropdownAmt: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#15803D",
+  },
+  flexiDropdownEmpty: {
+    fontSize: 12,
+    color: "#64748B",
+    paddingVertical: 4,
+  },
+  journeyDatesRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+  },
+  journeyDateText: { color: theme.colors.textSecondary || "#64748B", fontSize: 11 },
+  journeyLegendRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 12,
+    marginTop: 12,
+  },
+  journeyLegendItem: { flexDirection: "row", alignItems: "center", gap: 5 },
+  journeyLegendDot: { width: 8, height: 8, borderRadius: 4 },
+  journeyLegendText: { color: theme.colors.textSecondary || "#64748B", fontSize: 11 },
+  bonusJourneyCard: {
+    backgroundColor: "#FFFBEB",
+    borderRadius: 12,
+    padding: 10,
+    marginTop: 14,
+  },
+  bonusJourneyHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  bonusJourneyTitle: { color: "#92400E", fontSize: 13, fontWeight: "700" },
+  bonusJourneyCurrent: { color: "#15803D", fontSize: 12, fontWeight: "700" },
+  bonusSlabRow: { gap: 8, paddingTop: 10, paddingRight: 4 },
+  bonusSlabChip: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 9,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  bonusSlabRange: { color: "#6B7280", fontSize: 10 },
+  bonusSlabRate: { color: "#92400E", fontSize: 12, fontWeight: "700", marginTop: 2 },
+  journeyModalDate: { color: "#64748B", fontSize: 12, marginTop: 2 },
+  journeyModalStatus: { color: "#15803D", fontSize: 14, fontWeight: "700" },
+  journeyModalAmount: { color: theme.colors.textDark || "#111827", fontSize: 24, fontWeight: "800", marginTop: 6 },
+  journeyModalDescription: { color: "#475569", fontSize: 14, lineHeight: 21 },
+  journeyViewPaymentButton: {
+    backgroundColor: theme.colors.primary,
+    borderRadius: 10,
+    alignItems: "center",
+    paddingVertical: 11,
+    marginTop: 16,
+  },
+  journeyViewPaymentText: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
+
   // Section Styles
   sectionContainer: {
     paddingHorizontal: 20,
@@ -3320,6 +4134,118 @@ function getStyles(theme: any) { return StyleSheet.create({
     color: '#FFF',
     fontSize: 13,
     fontWeight: '700',
+  },
+  redemptionOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.48)',
+    justifyContent: 'flex-end',
+  },
+  redemptionModal: {
+    backgroundColor: '#F8FAFC',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 18,
+    maxHeight: '78%',
+  },
+  redemptionHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    marginBottom: 14,
+  },
+  redemptionTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  redemptionSubtitle: {
+    marginTop: 4,
+    fontSize: 13,
+    lineHeight: 18,
+    color: '#475569',
+  },
+  redemptionCloseButton: {
+    padding: 6,
+    borderRadius: 18,
+    backgroundColor: '#E2E8F0',
+  },
+  redemptionLoading: {
+    minHeight: 140,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  redemptionList: {
+    gap: 10,
+    paddingBottom: 8,
+  },
+  redemptionBranchCard: {
+    backgroundColor: '#FFF',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 14,
+  },
+  redemptionBranchHeading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  redemptionBranchName: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  redemptionAddress: {
+    marginTop: 7,
+    fontSize: 12,
+    lineHeight: 17,
+    color: '#64748B',
+  },
+  redemptionActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 12,
+  },
+  redemptionAction: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    borderRadius: 18,
+  },
+  redemptionCallAction: {
+    backgroundColor: theme.colors.primary || '#850111',
+  },
+  redemptionWhatsAppAction: {
+    backgroundColor: '#25D366',
+  },
+  redemptionDirectionsAction: {
+    backgroundColor: '#E2E8F0',
+  },
+  redemptionActionText: {
+    color: '#FFF',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  redemptionDirectionsText: {
+    color: '#1E293B',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  redemptionEmptyState: {
+    minHeight: 140,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
+  redemptionEmptyText: {
+    color: '#64748B',
+    fontSize: 13,
+    textAlign: 'center',
+    lineHeight: 19,
   },
   depositCompletedBottomContainer: {
     backgroundColor: '#F8FAF9',

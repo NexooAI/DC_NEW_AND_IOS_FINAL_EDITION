@@ -47,6 +47,7 @@ import {
 } from "@/components/SkeletonLoader";
 
 import { logger } from "@/utils/logger";
+import { isMaturedOnOrBeforeToday } from "@/utils/maturity";
 type Transaction = {
   id: string;
   date: string;
@@ -66,6 +67,7 @@ type Scheme = {
   monthsPaid: number;
   emiAmount: number;
   maturityDate: string; // parsed date string
+  maturityDateRaw?: string;
   goldWeight: number;
   silverWeight?: number;
   metal?: string;
@@ -79,6 +81,11 @@ type Scheme = {
   chitData: any;
   paymentFrequency: string; // Add payment frequency
   dueDate?: string;
+  flexiMonthlyPayments?: Array<{
+    month: string;
+    totalAmount: number;
+    paymentCount: number;
+  }>;
 };
 
 interface InvestmentResponse {
@@ -136,6 +143,7 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
 
   const [savings, setSavings] = useState<Scheme[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Set initial tab based on params (default Active)
@@ -196,7 +204,7 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
     setError(null);
     try {
       //logger.log("=== FETCHING SAVINGS LIST ===");
-      const response = await api.get(`investments/user_investments/${user.id}`, { skipLoading: true } as any);
+      const response = await api.get(`investments/user_investments/${user.id}?includeAll=true`, { skipLoading: true } as any);
       // Fetch rewards data
       let rewardsResponse: any = null;
       try {
@@ -342,8 +350,9 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
             })
             : "N/A";
 
-          const dom = item.end_date
-            ? new Date(item.end_date).toLocaleDateString("en-US", {
+          const maturityDateRaw = item.end_date || (item as any).maturity_date || (item as any).maturityDate || "";
+          const dom = maturityDateRaw
+            ? new Date(maturityDateRaw).toLocaleDateString("en-US", {
               month: "short",
               day: "numeric",
               year: "numeric",
@@ -482,11 +491,20 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
             savingType: schemeObj.schemeType
               ? schemeObj.schemeType.toLowerCase()
               : "weight",
-            status: item.status || "active",
+            status: Boolean((item as any).is_settled) && /move to purchase/i.test(String((item as any).deactivation_reason || ""))
+              ? "claimed"
+              : /move to purchase/i.test(String((item as any).deactivation_reason || ""))
+                ? "settlement-pending"
+                : /^(deactive|deactivated|closed)$/i.test(item.status || "")
+                ? "dropped"
+                : isMaturedOnOrBeforeToday(maturityDateRaw) && /^(active|pending|y)$/i.test(item.status || "active")
+                  ? "matured"
+                  : (item.status || "active"),
             totalPaid,
             monthsPaid,
             emiAmount: installmentAmount,
             maturityDate: dom,
+            maturityDateRaw,
             goldWeight: isSilverScheme ? (silverWeight || goldWeight) : goldWeight,
             silverWeight: silverWeight,
             accountHolder: item.accountName || "",
@@ -513,6 +531,16 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
             payableMissedCount: Number((item as any).payableMissedCount ?? (item as any).missedSummary?.payableCount ?? 0),
             lockedMissedCount: Number((item as any).lockedMissedCount ?? (item as any).missedSummary?.lockedCount ?? 0),
             missedSummary: (item as any).missedSummary || null,
+            flexiMonthlyPayments: Array.isArray((item as any).flexi_monthly_payments)
+              ? (item as any).flexi_monthly_payments
+              : [],
+            schedule: (item as any).schedule || {
+              totalSlots: Number((schemeObj as any).schedule_total_slots || chit.noOfInstallments || 0),
+              frequency: (schemeObj as any).paymentFrequencyName || item.paymentFrequency || "",
+            },
+            hybridStatus: (item as any).hybridStatus || null,
+            closureReason: (item as any).deactivation_reason || "",
+            settlementStatus: (item as any).settlement_status || "",
           };
         });
 
@@ -545,11 +573,14 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
               schemeName: dep.schemeName || "Old Gold Chit Scheme",
               metalType: "gold",
               savingType: "old_gold",
-              status: dep.status || "active",
+              status: isMaturedOnOrBeforeToday(dep.maturityDate) && /^(active|pending|y)$/i.test(dep.status || "active")
+                ? "matured"
+                : (dep.status || "active"),
               totalPaid: dep.valuationAmount || 0,
               monthsPaid: 11 - Math.ceil(dep.daysToMaturity / 30) > 0 ? 11 - Math.ceil(dep.daysToMaturity / 30) : 0,
               emiAmount: 0,
               maturityDate: dom,
+              maturityDateRaw: dep.maturityDate || "",
               goldWeight: dep.netGoldWeight || dep.net_gold_weight || 0,
               accountHolder: user.name || "",
               accNo: String(dep.id),
@@ -604,6 +635,17 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
       fetchUserData(false);
     }, [fetchUserData])
   );
+
+  const handleRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      // Pull-to-refresh must bypass the five-minute list cache so newly paid
+      // installments and current schedule data appear immediately.
+      await fetchUserData(true);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [fetchUserData]);
 
   const translations = useMemo(
     () => ({
@@ -667,6 +709,12 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
     return savings.reduce(
       (acc, curr) => {
         const paid = Number(curr.totalPaid) || 0;
+        const status = String(curr.status || "").toLowerCase();
+        acc.lifetimeInvested += paid;
+        if (status === "claimed") {
+          acc.purchasedValue += paid;
+          return acc;
+        }
         const metal = String(curr.metalType || "").toLowerCase();
         const nameLower = String(curr.schemeName || "").toLowerCase();
         const isSilver = metal.includes("silver") || nameLower.includes("silver");
@@ -690,6 +738,8 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
         totalSilverWeight: 0,
         goldInvested: 0,
         silverInvested: 0,
+        lifetimeInvested: 0,
+        purchasedValue: 0,
         hasWeightGoldScheme: false,
         hasWeightSilverScheme: false,
       }
@@ -705,7 +755,7 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
       const status = item.status?.toLowerCase() || "active";
       if (status === "active" || status === "y") counts.Active += 1;
       else if (status === "matured") counts.Matured += 1;
-      else if (status.includes("claim") || status === "closed") counts.Claimed += 1;
+      else if (status.includes("claim") || status === "closed" || status === "settlement-pending") counts.Claimed += 1;
       else if (status.includes("drop") || status.includes("cancel")) counts.Drop += 1;
     });
     return (["Active", "Matured", "Claimed", "Drop"] as const).filter((tab) => counts[tab] > 0);
@@ -740,7 +790,7 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
       const status = item.status?.toLowerCase() || "active";
       if (selectedType === "Active") return status === "active" || status === "y";
       if (selectedType === "Matured") return status === "matured";
-      if (selectedType === "Claimed") return status.includes("claim") || status === "closed";
+      if (selectedType === "Claimed") return status.includes("claim") || status === "closed" || status === "settlement-pending";
       if (selectedType === "Drop") return status.includes("drop") || status === "cancelled";
       return false;
     });
@@ -805,7 +855,7 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
       let statusMatch = false;
       if (selectedType === "Active") statusMatch = (status === "active" || status === "y");
       else if (selectedType === "Matured") statusMatch = (status === "matured");
-      else if (selectedType === "Claimed") statusMatch = (status.includes("claim") || status === "closed");
+      else if (selectedType === "Claimed") statusMatch = (status.includes("claim") || status === "closed" || status === "settlement-pending");
       else if (selectedType === "Drop") statusMatch = (status.includes("drop") || status === "cancelled");
 
       if (!statusMatch) return false;
@@ -944,7 +994,7 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
                   </View>
                   <View>
                     <Text style={styles.statLabel}>
-                      {translations.totalInvested}
+                      Current Balance
                     </Text>
                     <RollingAmountText
                       amount={totalInvested}
@@ -1006,7 +1056,7 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
                 </View>
                 <View style={styles.statInfo}>
                   <Text style={styles.statLabel}>
-                    {translations.totalInvested}
+                    Current Balance
                   </Text>
                   <RollingAmountText
                     amount={totalInvested}
@@ -1128,7 +1178,7 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
     switch (tab) {
       case "Active": return t("active") || "Active";
       case "Matured": return t("matured") || "Matured";
-      case "Claimed": return t("claimed") || "Claimed";
+      case "Claimed": return t("purchase") || "Purchase";
       case "Drop": return t("dropped") || "Dropped";
       default: return tab;
     }
@@ -1501,6 +1551,8 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
           maxToRenderPerBatch={10}
           windowSize={5}
           initialNumToRender={10}
+          refreshing={refreshing}
+          onRefresh={handleRefresh}
           onScrollToIndexFailed={(info) => {
             const wait = new Promise(resolve => setTimeout(resolve, 500));
             wait.then(() => {

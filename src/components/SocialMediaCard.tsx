@@ -161,6 +161,8 @@ const SocialMediaOption: React.FC<SocialMediaOptionProps> = ({
 };
 
 import { fetchAboutPageWithCache } from "@/utils/apiCache";
+import APP_CONFIG from "@/constants/appConfig";
+import { fetchRemoteConfig } from "@/services/configService";
 
 const SocialMediaCard = ({
   socialMediaUrls,
@@ -188,6 +190,7 @@ const SocialMediaCard = ({
       }
     };
     loadSocialData();
+    fetchRemoteConfig().catch(() => {});
     return () => {
       isMounted = false;
     };
@@ -222,7 +225,9 @@ const SocialMediaCard = ({
   }, []);
 
   const handleFacebook = () => {
+    const remoteBrand = (APP_CONFIG as any)?.brand || {};
     let facebookUrl =
+      remoteBrand.facebook ||
       socialMediaUrls?.[0]?.facebook_url ||
       videos?.[0]?.facebook_url ||
       aboutData?.facebook_url ||
@@ -235,7 +240,9 @@ const SocialMediaCard = ({
   };
 
   const handleInstagram = () => {
+    const remoteBrand = (APP_CONFIG as any)?.brand || {};
     let instagramUrl =
+      remoteBrand.instagram ||
       socialMediaUrls?.[0]?.intsa_url ||
       socialMediaUrls?.[0]?.insta_url ||
       videos?.[0]?.insta_url ||
@@ -250,7 +257,9 @@ const SocialMediaCard = ({
   };
 
   const handleYouTube = () => {
+    const remoteBrand = (APP_CONFIG as any)?.brand || {};
     let youtubeUrl =
+      remoteBrand.youtubeUrl ||
       socialMediaUrls?.[0]?.youtube_url ||
       videos?.[0]?.youtube_url ||
       videos?.[0]?.video_url ||

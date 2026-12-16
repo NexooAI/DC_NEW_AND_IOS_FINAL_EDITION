@@ -28,7 +28,8 @@ import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { logger } from '@/utils/logger';
-import { resolveInstallmentInfo } from '@/utils/schemeInstallments';
+import { resolveConfiguredScheduleTotal, resolveInstallmentInfo } from '@/utils/schemeInstallments';
+import { isMaturedOnOrBeforeToday } from '@/utils/maturity';
 
 const getFirstValue = (...values: any[]) => values.find((value) => value !== undefined && value !== null && value !== '');
 
@@ -144,6 +145,7 @@ export default function PaymentNewOverView() {
     Number(params.silverRate) || 0
   );
   const [fetchedSlabs, setFetchedSlabs] = useState<any[]>([]);
+  const [serverDate, setServerDate] = useState("");
   const [showAllSlabs, setShowAllSlabs] = useState(true);
   const [weightPerGram, setWeightPerGram] = useState(
     Number(params.goldWeight) || 0
@@ -266,69 +268,9 @@ export default function PaymentNewOverView() {
       const source = (params.source || userDetails?.source || "").toString();
       const invId = params.investmentId || userDetails?.investmentId || params.id;
 
-      logger.log("Exiting payment overview with source:", { source, invId });
-
-      if (source === "savings_detail" || source === "savings_detail_bulk") {
-        if (invId) {
-          router.replace({
-            pathname: "/(tabs)/savings/SavingsDetail",
-            params: {
-              id: String(invId),
-              investmentId: String(invId),
-              schemeName: params.schemeName || userDetails?.schemeName || "",
-              schemeId: params.schemeId || userDetails?.schemeId || "",
-              schemeCode: params.schemeCode || userDetails?.schemeCode || "",
-              emiAmount: params.amount || userDetails?.amount || "",
-              accountHolder: userDetails?.accountname || userDetails?.name || "",
-              accNo: userDetails?.accNo || params.accNo || "",
-              schemesData: typeof params.schemesData === "object" ? JSON.stringify(params.schemesData) : (params.schemesData || ""),
-              joiningDate: params.joiningDate || userDetails?.joiningDate || "",
-              maturityDate: params.maturityDate || userDetails?.maturityDate || "",
-              totalPaid: params.totalPaid || userDetails?.totalPaid || "",
-              noOfIns: params.noOfIns || userDetails?.noOfIns || "",
-              goldWeight: params.goldWeight || userDetails?.goldWeight || "",
-              chitId: params.chitId || userDetails?.chitId || "",
-              paymentFrequency: params.paymentFrequency || userDetails?.paymentFrequency || "",
-              schemeType: params.schemeType || userDetails?.schemeType || "",
-            },
-          });
-          return;
-        } else {
-          router.replace("/(tabs)/savings");
-          return;
-        }
-      }
-
-      if (source === "savings_index" || source === "savings" || source === "my_schemes") {
-        router.replace("/(tabs)/savings");
-        return;
-      }
-
-      if (source === "bill_payment") {
-        router.replace("/(app)/bill_payment");
-        return;
-      }
-
-      if (source === "advance_booking") {
-        router.replace("/(tabs)/joinAdvGold");
-        return;
-      }
-
-      if (source === "join_savings") {
-        if (router.canGoBack()) {
-          router.back();
-        } else {
-          router.replace("/(tabs)/home/schemes");
-        }
-        return;
-      }
-
-      // Default fallback
-      if (router.canGoBack()) {
-        router.back();
-      } else {
-        router.replace("/(tabs)/home");
-      }
+      logger.log("Exiting payment overview to home:", { source, invId });
+      router.replace("/(tabs)/home");
+      return;
     } catch (error) {
       logger.error("Error navigating back:", error);
       try {
@@ -787,6 +729,7 @@ export default function PaymentNewOverView() {
       try {
         const res = await api.get(`/schemes/${schemeId}`);
         const data = res?.data?.data || res?.data;
+        if (data?.serverDate) setServerDate(String(data.serverDate));
         const metal = data?.metal || data?.metal_type || data?.metalType || "";
         if (metal) setSchemeMetal(metal);
         if (rawSlabs.length === 0) {
@@ -813,7 +756,11 @@ export default function PaymentNewOverView() {
       from_day: Number(s.from_day ?? s.fromDay ?? s.from ?? 0),
       to_day: Number(s.to_day ?? s.toDay ?? s.to ?? 0),
       percentage: Number(s.percentage ?? s.bonus_percentage ?? s.bonusPercentage ?? s.interest_percentage ?? 0),
-    })).filter((s: any) => s.to_day > 0 || s.percentage > 0);
+    })).filter((s: any) => (
+      Number.isInteger(s.from_day) && s.from_day >= 1 &&
+      Number.isInteger(s.to_day) && s.to_day >= s.from_day &&
+      Number.isFinite(s.percentage) && s.percentage > 0 && s.percentage <= 100
+    )).sort((a: any, b: any) => a.from_day - b.from_day);
   }, [rawSlabs]);
 
   // Metal type detection
@@ -907,7 +854,7 @@ export default function PaymentNewOverView() {
         joinDate = new Date(rawDate);
       }
       if (isNaN(joinDate.getTime())) return 1;
-      const today = new Date();
+      const today = serverDate ? new Date(`${serverDate}T00:00:00`) : new Date();
       const todayMidnight = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
       const joinMidnight = new Date(joinDate.getFullYear(), joinDate.getMonth(), joinDate.getDate()).getTime();
       const diffTime = todayMidnight - joinMidnight;
@@ -916,7 +863,7 @@ export default function PaymentNewOverView() {
     } catch {
       return 1;
     }
-  }, [params.joiningDate, userDetails?.joiningDate, (userDetails as any)?.created_at, (userDetails as any)?.joiningdate]);
+  }, [params.joiningDate, userDetails?.joiningDate, (userDetails as any)?.created_at, (userDetails as any)?.joiningdate, serverDate]);
 
   // Payment installment number
   const paymentNumber = useMemo(() => {
@@ -932,7 +879,19 @@ export default function PaymentNewOverView() {
 
   // Frequency-aware installment progress (Daily -> Days, Weekly -> Weeks, Monthly -> Months)
   const installmentProgressInfo = useMemo(() => {
+    let parsedSchemesData: any = null;
+    try {
+      if (typeof params.schemesData === "string" && params.schemesData.trim()) {
+        parsedSchemesData = JSON.parse(params.schemesData);
+      } else if (params.schemesData && typeof params.schemesData === "object") {
+        parsedSchemesData = params.schemesData;
+      }
+    } catch {
+      parsedSchemesData = null;
+    }
+
     const freq =
+      parsedSchemesData?.paymentFrequencyName ||
       params.paymentFrequency ||
       userDetails?.paymentFrequency ||
       params.schemeName ||
@@ -943,9 +902,38 @@ export default function PaymentNewOverView() {
       userDetails?.monthsPaid ??
       params.monthsPaid ??
       0;
-    const total = params.noOfIns ?? userDetails?.noOfIns ?? 0;
+
+    const rawTotal = Number(
+      params.scheduleTotal ||
+      parsedSchemesData?.schedule_total_slots ||
+      params.noOfIns ||
+      userDetails?.noOfIns ||
+      0
+    );
+    const tenureMonths = Number(parsedSchemesData?.duration_months || 0);
+    const cyclesPerMonth = Number(parsedSchemesData?.frequency_duration || 0);
+    const intervalCount = Number(parsedSchemesData?.interval_count || 1);
+
+    let total = resolveConfiguredScheduleTotal({
+      rawFrequency: String(freq),
+      apiTotal: rawTotal,
+      tenureMonths,
+      cyclesPerMonth,
+      intervalCount,
+    });
+
+    const isDaily = /daily|தினசரி/i.test(String(freq));
+    const isWeekly = /week|வார/i.test(String(freq));
+    // Never show legacy 11/12 month NOINS as "11 Days" or "11 Weeks" when cyclesPerMonth wasn't supplied
+    if (isDaily && total > 0 && total <= Math.max(tenureMonths, 12) && cyclesPerMonth <= 0) {
+      total = 0;
+    } else if (isWeekly && total > 0 && total <= Math.max(tenureMonths, 12) && cyclesPerMonth <= 0) {
+      total = 0;
+    }
+
     return resolveInstallmentInfo(String(freq), total as any, paid as any, t("months") || "Months");
   }, [
+    params.schemesData,
     params.paymentFrequency,
     userDetails?.paymentFrequency,
     params.schemeName,
@@ -954,6 +942,7 @@ export default function PaymentNewOverView() {
     userDetails?.monthsPaid,
     params.monthsPaid,
     params.noOfIns,
+    params.scheduleTotal,
     userDetails?.noOfIns,
     t,
   ]);
@@ -1146,6 +1135,10 @@ export default function PaymentNewOverView() {
   const handlePayment = async () => {
     // Immediate UX feedback and guards
     if (isProcessing || isProcessingRef.current) return;
+    if (!paymentType && isMaturedOnOrBeforeToday(params.maturityDate || userDetails?.maturityDate)) {
+      Alert.alert("Scheme Matured", "This scheme has matured. New payments are no longer allowed.");
+      return;
+    }
     isProcessingRef.current = true;
     if (!currentAmount || currentAmount <= 0) {
       if (isMountedRef.current) {
@@ -2244,7 +2237,7 @@ export default function PaymentNewOverView() {
                 </View>
               )}
 
-              {!isFlexi && !isHybrid && (params.noOfIns || installmentProgressInfo.total > 0) && (
+              {!isFlexi && !isHybrid && installmentProgressInfo.total > 0 && (
                 <View style={styles.progressRowContainer}>
                   <View style={styles.schemeDetailsRow}>
                     <Text style={styles.schemeDetailLabel}>{t("installmentProgress")}:</Text>

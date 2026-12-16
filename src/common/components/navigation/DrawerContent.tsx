@@ -292,11 +292,14 @@ export function CustomDrawerContent(props: CustomDrawerContentProps) {
     };
   }, []);
 
-  const rawWhatsapp = aboutData?.whatsapp_number || aboutData?.whatsapp || aboutData?.helpline || theme.constants.whatsapp || theme.constants.mobile;
+  const remoteBrand = (theme?.constants as any) || {};
+  const rawWhatsapp = remoteBrand.whatsapp || aboutData?.whatsapp_number || aboutData?.whatsapp || aboutData?.helpline || remoteBrand.mobile;
   const whatsappNumber = String(rawWhatsapp || "").replace(/[^\d]/g, "");
-  const youtubeLink = aboutData?.youtube_url || theme.youtubeUrl || "https://youtube.com";
-  const websiteLink = aboutData?.website_url || aboutData?.website || theme.constants.website;
-  const mobileNumber = aboutData?.helpline || aboutData?.mobile || aboutData?.phone || theme.constants.mobile;
+  const youtubeLink = theme.youtubeUrl || aboutData?.youtube_url || "https://youtube.com";
+  const websiteLink = remoteBrand.website || aboutData?.website_url || aboutData?.website;
+  const mobileNumber = remoteBrand.mobile || aboutData?.helpline || aboutData?.mobile || aboutData?.phone;
+  const instagramLink = remoteBrand.instagram || aboutData?.instagram_url;
+  const facebookLink = remoteBrand.facebook || aboutData?.facebook_url;
 
   const socialLinks = [
     {
@@ -304,6 +307,16 @@ export function CustomDrawerContent(props: CustomDrawerContentProps) {
       url: `https://wa.me/${whatsappNumber}`,
       color: theme.colors.success
     },
+    ...(instagramLink ? [{
+      name: "instagram",
+      url: instagramLink,
+      color: "#E1306C"
+    }] : []),
+    ...(facebookLink ? [{
+      name: "facebook",
+      url: facebookLink,
+      color: "#1877F2"
+    }] : []),
     {
       name: "youtube",
       url: youtubeLink,

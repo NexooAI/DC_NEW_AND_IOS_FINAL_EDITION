@@ -277,8 +277,6 @@ export default function Register() {
       let message = t("anErrorOccurred");
       if (error.response?.data?.message) {
         message = error.response.data.message;
-      } else if (error.message) {
-        message = error.message;
       }
       if (message.toLowerCase().includes(t("alreadyRegistered"))) {
         Alert.alert(t("accountExists"), t("accountExistsMessage"), [
@@ -318,8 +316,6 @@ export default function Register() {
       let message = t("anErrorOccurred");
       if (error.response?.data?.message) {
         message = error.response.data.message;
-      } else if (error.message) {
-        message = error.message;
       }
       Alert.alert(t("resendOtpFailed"), message);
     } finally {

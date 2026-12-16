@@ -50,7 +50,7 @@ export default function SchemesHub() {
         if (activeTab === "Join Schemes") {
             navigateTab("My Schemes");
         } else {
-            router.push("/(app)/(tabs)/home");
+            router.replace("/(app)/(tabs)/home");
         }
     };
 

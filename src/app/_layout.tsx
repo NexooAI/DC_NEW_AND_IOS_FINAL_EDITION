@@ -139,55 +139,13 @@ export default function RootLayout() {
         return;
       }
 
-      const targetScreen = data?.screen || "notifications";
-      const notificationType = data?.type || "general";
-
       try {
-        switch (targetScreen) {
-          case "notifications":
-            router.push("/(app)/(tabs)/notifications");
-            break;
-          case "home":
-            router.push("/(app)/(tabs)/home");
-            break;
-          case "transactions":
-            router.push("/(app)/(tabs)/transactions");
-            break;
-          case "savings":
-            router.push("/(app)/(tabs)/savings");
-            break;
-          case "profile":
-            router.push("/(app)/(tabs)/profile");
-            break;
-          case "schemes":
-            router.push("/(app)/(tabs)/home/schemes");
-            break;
-          case "gold-rate":
-          case "ratechart":
-          case "rate-chart":
-            router.push("/(app)/(tabs)/home/ratechart");
-            break;
-          default:
-            switch (notificationType) {
-              case "offer":
-              case "offers":
-                router.push("/(app)/(tabs)/home/schemes");
-                break;
-              case "transaction":
-                router.push("/(app)/(tabs)/transactions");
-                break;
-              case "rate":
-              case "gold_rate":
-              case "ratechart":
-              case "rate_chart":
-                router.push("/(app)/(tabs)/home/ratechart");
-                break;
-              default:
-                router.push("/(app)/(tabs)/notifications");
-                break;
-            }
-            break;
-        }
+        // A push notification is an inbox entry. Show the list first and, when
+        // the server provides an inbox ID, open that notification's detail popup.
+        router.push({
+          pathname: "/(app)/(tabs)/notifications",
+          params: data?.notificationId ? { notificationId: String(data.notificationId) } : undefined,
+        });
 
         logger.log("✅ Navigated to screen based on notification");
       } catch (error) {

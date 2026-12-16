@@ -541,7 +541,7 @@ export default function BasicDetailsForm() {
 
   const validateBranch = (value: number | null, shouldSetError = true) => {
     if (!value) {
-      if (shouldSetError) setBranchError("Please select a branch");
+      if (shouldSetError) setBranchError(t("selectBranch"));
       return false;
     }
     if (shouldSetError) setBranchError("");
@@ -920,7 +920,7 @@ export default function BasicDetailsForm() {
 
     if (!mobileNumber || mobileNumber.length !== 10) {
       logger.log("🔍 Error: Invalid mobile number for API call");
-      setOtpErrorMessage("Invalid mobile number");
+      setOtpErrorMessage(t("invalidMobile"));
       setOtpErrorModalVisible(true);
       setAutoOtpLoading(false);
       return;
@@ -967,7 +967,7 @@ export default function BasicDetailsForm() {
 
     if (!mobileToUse || mobileToUse.length !== 10) {
       logger.log("🔍 Error: Invalid mobile number for API call");
-      setOtpErrorMessage("Invalid mobile number");
+      setOtpErrorMessage(t("invalidMobile"));
       setOtpErrorModalVisible(true);
       setAutoOtpLoading(false);
       return false;
@@ -1654,9 +1654,9 @@ export default function BasicDetailsForm() {
                               fontSize: getResponsiveSize(14, 16),
                             }}>
                               {(() => {
-                                if (branches.length === 0) return "No branches available";
+                                if (branches.length === 0) return t("noBranchesAvailable");
                                 const b = branches.find((br) => Number(br.id) === Number(selectedBranchId));
-                                return b ? b.branch_name : "Please Select Branch";
+                                return b ? b.branch_name : t("selectBranch");
                               })()}
                             </Text>
                             <Ionicons

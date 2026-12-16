@@ -108,6 +108,7 @@ const DebugModal = ({
   onRefreshToken: () => void;
   isRefreshing: boolean;
 }) => {
+  const { t } = useTranslation();
   const {
     screenWidth,
     screenHeight,
@@ -148,7 +149,7 @@ const DebugModal = ({
               color={COLORS.dark}
               style={{ flex: 1 }}
             >
-              🔍 Debug - Local Storage
+              🔍 {t("authDebugStorage")}
             </ResponsiveText>
             <TouchableOpacity
               onPress={onClose}
@@ -169,7 +170,7 @@ const DebugModal = ({
             style={[styles.debugActionButtons, { marginBottom: spacing.md }]}
           >
             <ResponsiveButton
-              title={isRefreshing ? "Refreshing..." : "Refresh Token"}
+              title={isRefreshing ? t("authRefreshingToken") : t("authRefreshToken")}
               variant="outline"
               size="sm"
               loading={isRefreshing}
@@ -187,7 +188,7 @@ const DebugModal = ({
                 color={COLORS.grey}
                 style={{ padding: spacing.xl }}
               >
-                No storage data found
+                {t("authNoStorageData")}
               </ResponsiveText>
             ) : (
               Object.entries(storageData).map(([key, value]) => (
@@ -1210,7 +1211,7 @@ export default function Login() {
       setShowDebugModal(true);
     } catch (error) {
       logger.error("Error getting debug data:", error);
-      Alert.alert("Debug Error", "Failed to get storage data");
+      Alert.alert(t("error"), t("authStorageReadFailed"));
     }
   };
 
@@ -1219,7 +1220,7 @@ export default function Login() {
     try {
       const refreshToken = await getSecureItemWithTimeout("refreshToken");
       if (!refreshToken) {
-        Alert.alert("Error", "No refresh token available");
+        Alert.alert(t("error"), t("authRefreshTokenMissing"));
         return;
       }
 
@@ -1245,16 +1246,16 @@ export default function Login() {
         const globalState = useGlobalStore.getState();
         globalState.login(data.token, globalState.user || {});
 
-        Alert.alert("Success", "Token refreshed successfully!");
+        Alert.alert(t("success"), t("authTokenRefreshSuccess"));
 
         // Refresh debug data
         handleDebugButton();
       } else {
-        Alert.alert("Error", data.message || "Failed to refresh token");
+        Alert.alert(t("error"), data.message || t("authTokenRefreshFailed"));
       }
     } catch (error) {
       logger.error("Token refresh error:", error);
-      Alert.alert("Error", "Failed to refresh token. Please try again.");
+      Alert.alert(t("error"), t("authTokenRefreshFailed"));
     } finally {
       setIsRefreshingToken(false);
     }
@@ -1908,7 +1909,7 @@ export default function Login() {
                 fontWeight: "500",
                 textDecorationLine: "underline",
               }}>
-                Powered by {theme?.constants?.providerName || "Sakscode IT Solutions Pvt Ltd"}
+                {t("poweredBy")} {theme?.constants?.providerName || "Sakscode IT Solutions Pvt Ltd"}
               </Text>
             </TouchableOpacity>
           )}

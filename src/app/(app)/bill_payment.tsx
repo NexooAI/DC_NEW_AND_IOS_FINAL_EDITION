@@ -31,6 +31,7 @@ import useGlobalStore, { useAppTheme, getAppConfig } from "@/store/global.store"
 import { logAppEvent } from '@/services/appEventService';
 import { saveFileToPublicDirectory, getPdfFileUri } from '@/utils/fileUtils';
 import { loadLogoAsBase64 } from '@/utils/imageUtils';
+import { useTranslation } from '@/hooks/useTranslation';
 
 const { wp, hp, rf } = responsiveUtils;
 
@@ -98,32 +99,32 @@ const normalizeBill = (bill: BillApiItem): BillItem => {
 
 const canPayBill = (bill: BillItem) => bill.status === 'PARTIAL' && bill.pendingAmount > 0;
 
-const getStatusMeta = (status: BillStatus) => {
+const getStatusMeta = (status: BillStatus, t: (key: string) => string) => {
   switch (String(status).toUpperCase()) {
     case 'PAID':
       return {
-        label: 'Paid',
+        label: t('paid'),
         icon: 'checkmark-done-circle-outline' as const,
         color: '#2E7D32',
         backgroundColor: 'rgba(46,125,50,0.1)',
       };
     case 'EXPIRED':
       return {
-        label: 'Expired',
+        label: t('expired'),
         icon: 'time-outline' as const,
         color: '#9E5A00',
         backgroundColor: 'rgba(158,90,0,0.12)',
       };
     case 'PARTIAL':
       return {
-        label: 'Partial',
+        label: t('billPartial'),
         icon: 'receipt-outline' as const,
         color: theme.colors.textDark,
         backgroundColor: 'rgba(133,1,17,0.1)',
       };
     default:
       return {
-        label: String(status || 'Pending'),
+        label: status ? String(status) : t('pending'),
         icon: 'receipt-outline' as const,
         color: '#555',
         backgroundColor: 'rgba(0,0,0,0.08)',
@@ -162,6 +163,7 @@ const getApiErrorMessage = (error: any) => {
 };
 
 export default function BillPayment() {
+  const { t } = useTranslation();
   const theme = useAppTheme();
   styles = getStyles(theme);
   const router = useRouter();
@@ -265,7 +267,7 @@ export default function BillPayment() {
       }
     } catch (e) {
       console.error('Bill receipt generation failed', e);
-      Alert.alert('Error', 'Failed to generate bill receipt');
+      Alert.alert(t('error'), t('billReceiptGenerateFailed'));
     }
   };
 
@@ -296,7 +298,7 @@ export default function BillPayment() {
       await saveFileToPublicDirectory(targetUri, fileName, 'Bill receipt saved to your chosen folder successfully!');
     } catch (e) {
       console.error('Bill receipt download failed', e);
-      Alert.alert('Error', 'Failed to download bill receipt');
+      Alert.alert(t('error'), t('billReceiptDownloadFailed'));
     }
   };
 
@@ -304,7 +306,7 @@ export default function BillPayment() {
     if (!userId) {
       setBills([]);
       setLoading(false);
-      Alert.alert('Bill Payment', 'Bill ID and User ID are required');
+      Alert.alert(t('billPayments'), t('billMissingIdentifiers'));
       return;
     }
 
@@ -343,19 +345,19 @@ export default function BillPayment() {
   const validatePayable = (bill: BillItem) => {
     const billId = getBillId(bill.raw);
     if (!billId || !userId) {
-      Alert.alert('Bill Payment', 'Bill ID and User ID are required');
+      Alert.alert(t('billPayments'), t('billMissingIdentifiers'));
       return null;
     }
     if (bill.status === 'PAID') {
-      Alert.alert('Bill Payment', 'Bill already paid');
+      Alert.alert(t('billPayments'), t('billAlreadyPaid'));
       return null;
     }
     if (bill.pendingAmount <= 0) {
-      Alert.alert('Bill Payment', 'No pending amount to pay');
+      Alert.alert(t('billPayments'), t('billNoPendingAmount'));
       return null;
     }
     if (bill.status !== 'PARTIAL') {
-      Alert.alert('Bill Payment', bill.status === 'EXPIRED' ? 'This bill has expired' : 'Payment is not available for this bill');
+      Alert.alert(t('billPayments'), bill.status === 'EXPIRED' ? t('billExpiredMessage') : t('billPaymentUnavailable'));
       return null;
     }
     return billId;
@@ -376,7 +378,7 @@ export default function BillPayment() {
 
     try {
       setSelectedBill(bill);
-      setProcessingMessage('Checking KYC status...');
+      setProcessingMessage(t('checkingKycStatus'));
       setPayingBillId(bill.id);
 
       // Verify KYC status before proceeding to pay
@@ -386,12 +388,12 @@ export default function BillPayment() {
         setPayingBillId(null);
         setProcessingMessage('');
         Alert.alert(
-          'KYC Required',
-          'Please complete your KYC details to continue with this payment.',
+          t('kycRequired'),
+          t('billKycRequiredMessage'),
           [
-            { text: 'Cancel', style: 'cancel' },
+            { text: t('cancel'), style: 'cancel' },
             {
-              text: 'Complete KYC',
+              text: t('completeKyc'),
               onPress: () => {
                 router.push('/home/kyc');
               }
@@ -424,7 +426,7 @@ export default function BillPayment() {
       });
     } catch (error) {
       console.error("[DEBUG Payment Flow] Error in handlePay:", error);
-      Alert.alert('Payment Failed', getApiErrorMessage(error));
+      Alert.alert(t('paymentFailed'), getApiErrorMessage(error));
     } finally {
       setPayingBillId(null);
       setProcessingMessage('');
@@ -445,7 +447,7 @@ export default function BillPayment() {
   );
 
   const renderBillItem = ({ item }: { item: BillItem }) => {
-    const statusMeta = getStatusMeta(item.status);
+    const statusMeta = getStatusMeta(item.status, t);
     const isPaying = payingBillId === item.id;
 
     return (
@@ -460,9 +462,9 @@ export default function BillPayment() {
           <Text style={styles.billDate}>{item.billDate}</Text>
 
           <View style={styles.inlineAmounts}>
-            <Text style={styles.inlineAmountText}>Paid {formatCurrency(item.paidAmount)}</Text>
+            <Text style={styles.inlineAmountText}>{t('paid')} {formatCurrency(item.paidAmount)}</Text>
             <Text style={styles.inlineDot}>•</Text>
-            <Text style={styles.inlineAmountText}>Pending {formatCurrency(item.pendingAmount)}</Text>
+            <Text style={styles.inlineAmountText}>{t('pending')} {formatCurrency(item.pendingAmount)}</Text>
           </View>
         </View>
 
@@ -482,7 +484,7 @@ export default function BillPayment() {
               {isPaying ? (
                 <ActivityIndicator size="small" color={COLORS.white} />
               ) : (
-                <Text style={styles.paySmallButtonText}>Pay Now</Text>
+                <Text style={styles.paySmallButtonText}>{t('payNow')}</Text>
               )}
             </TouchableOpacity>
           ) : (
@@ -515,11 +517,11 @@ export default function BillPayment() {
 
       <View style={styles.tabContainer}>
         <TouchableOpacity style={[styles.tab, activeTab === 'all' && styles.activeTab]} onPress={() => setActiveTab('all')}>
-          <Text style={[styles.tabText, activeTab === 'all' && styles.activeTabText]}>All Bills</Text>
+          <Text style={[styles.tabText, activeTab === 'all' && styles.activeTabText]}>{t('billAllBills')}</Text>
           {activeTab === 'all' && <View style={styles.activeIndicator} />}
         </TouchableOpacity>
         <TouchableOpacity style={[styles.tab, activeTab === 'closed' && styles.activeTab]} onPress={() => setActiveTab('closed')}>
-          <Text style={[styles.tabText, activeTab === 'closed' && styles.activeTabText]}>Paid / Expired</Text>
+          <Text style={[styles.tabText, activeTab === 'closed' && styles.activeTabText]}>{t('billPaidExpired')}</Text>
           {activeTab === 'closed' && <View style={styles.activeIndicator} />}
         </TouchableOpacity>
       </View>
@@ -527,7 +529,7 @@ export default function BillPayment() {
       {loading ? (
         <View style={styles.loaderContainer}>
           <ActivityIndicator size="large" color={theme.colors.secondary} />
-          <Text style={styles.loaderText}>Loading bills...</Text>
+          <Text style={styles.loaderText}>{t('loading')}</Text>
         </View>
       ) : (
         <FlatList
@@ -540,7 +542,7 @@ export default function BillPayment() {
           ListEmptyComponent={
             <View style={styles.emptyContainer}>
               <Ionicons name="receipt-outline" size={rf(50)} color="rgba(0,0,0,0.14)" />
-              <Text style={styles.emptyText}>No bills found.</Text>
+              <Text style={styles.emptyText}>{t('billNoneFound')}</Text>
             </View>
           }
         />
@@ -552,7 +554,7 @@ export default function BillPayment() {
           <View style={styles.detailModalContent}>
             <View style={styles.modalHandle} />
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Bill Details</Text>
+              <Text style={styles.modalTitle}>{t('billDetailsTitle')}</Text>
               <TouchableOpacity onPress={() => setDetailModalVisible(false)} style={styles.closeButton}>
                 <Ionicons name="close-circle" size={32} color={theme.colors.textDark} />
               </TouchableOpacity>
@@ -562,30 +564,30 @@ export default function BillPayment() {
               <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.detailScroll}>
                 <View style={styles.detailCard}>
                   <View style={styles.detailRow}>
-                    <Text style={styles.detailLabel}>Bill Number</Text>
+                    <Text style={styles.detailLabel}>{t('billNumberLabel')}</Text>
                     <Text style={styles.detailValue}>{selectedBill.billNumber}</Text>
                   </View>
                   <View style={styles.detailRow}>
-                    <Text style={styles.detailLabel}>Description</Text>
+                    <Text style={styles.detailLabel}>{t('description')}</Text>
                     <Text style={styles.detailValue}>{selectedBill.description}</Text>
                   </View>
                   <View style={styles.detailRow}>
-                    <Text style={styles.detailLabel}>Bill Date</Text>
+                    <Text style={styles.detailLabel}>{t('billDateLabel')}</Text>
                     <Text style={styles.detailValue}>{selectedBill.billDate}</Text>
                   </View>
                   <View style={styles.detailRow}>
-                    <Text style={styles.detailLabel}>Status</Text>
-                    <View style={[styles.statusBadge, { backgroundColor: getStatusMeta(selectedBill.status).backgroundColor, borderColor: getStatusMeta(selectedBill.status).color }]}>
-                      <Text style={[styles.statusText, { color: getStatusMeta(selectedBill.status).color }]}>
-                        {getStatusMeta(selectedBill.status).label}
+                    <Text style={styles.detailLabel}>{t('statusLabel')}</Text>
+                    <View style={[styles.statusBadge, { backgroundColor: getStatusMeta(selectedBill.status, t).backgroundColor, borderColor: getStatusMeta(selectedBill.status, t).color }]}>
+                      <Text style={[styles.statusText, { color: getStatusMeta(selectedBill.status, t).color }]}>
+                        {getStatusMeta(selectedBill.status, t).label}
                       </Text>
                     </View>
                   </View>
 
                   <View style={styles.detailDivider} />
-                  {renderAmountLine('Total Amount', selectedBill.totalAmount)}
-                  {renderAmountLine('Paid Amount', selectedBill.paidAmount)}
-                  {renderAmountLine('Pending Amount', selectedBill.pendingAmount, true)}
+                  {renderAmountLine(t('totalAmount'), selectedBill.totalAmount)}
+                  {renderAmountLine(t('billPaidAmount'), selectedBill.paidAmount)}
+                  {renderAmountLine(t('billPendingAmount'), selectedBill.pendingAmount, true)}
                 </View>
 
                 {canPayBill(selectedBill) && (
@@ -594,7 +596,7 @@ export default function BillPayment() {
                     onPress={fetchBillPaymentTerms}
                   >
                     <Ionicons name="document-text-outline" size={16} color={theme.colors.textDark} />
-                    <Text style={styles.termsLinkText}>View Bill Payment Terms & Conditions</Text>
+                    <Text style={styles.termsLinkText}>{t('billViewTerms')}</Text>
                   </TouchableOpacity>
                 )}
 
@@ -608,7 +610,7 @@ export default function BillPayment() {
                       {payingBillId === selectedBill.id ? (
                         <ActivityIndicator size="small" color={COLORS.white} />
                       ) : (
-                        <Text style={styles.modalPayText}>PAY NOW</Text>
+                        <Text style={styles.modalPayText}>{t('payNow')}</Text>
                       )}
                     </LinearGradient>
                   </TouchableOpacity>
@@ -616,10 +618,10 @@ export default function BillPayment() {
                   <View style={styles.unavailableBox}>
                     <Text style={styles.unavailableText}>
                       {selectedBill.status === 'PAID'
-                        ? 'This bill is already paid.'
+                        ? t('billAlreadyPaid')
                         : selectedBill.status === 'EXPIRED'
-                          ? 'This bill has expired.'
-                          : 'No pending amount to pay.'}
+                          ? t('billExpiredMessage')
+                          : t('billNoPendingAmount')}
                     </Text>
                   </View>
                 )}
@@ -631,7 +633,7 @@ export default function BillPayment() {
                       onPress={() => handleDownloadBillReceipt(selectedBill)}
                     >
                       <Ionicons name="download-outline" size={18} color={theme.colors.textDark} style={{ marginRight: 6 }} />
-                      <Text style={styles.downloadBtnText}>Download</Text>
+                      <Text style={styles.downloadBtnText}>{t('billDownload')}</Text>
                     </TouchableOpacity>
 
                     <TouchableOpacity
@@ -639,7 +641,7 @@ export default function BillPayment() {
                       onPress={() => handleShareBillReceipt(selectedBill)}
                     >
                       <Ionicons name="share-social-outline" size={18} color="white" style={{ marginRight: 6 }} />
-                      <Text style={styles.shareBtnText}>Share</Text>
+                      <Text style={styles.shareBtnText}>{t('share')}</Text>
                     </TouchableOpacity>
                   </View>
                 )}
@@ -661,7 +663,7 @@ export default function BillPayment() {
           <View style={styles.detailModalContent}>
             <View style={styles.modalHandle} />
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Terms & Conditions</Text>
+              <Text style={styles.modalTitle}>{t('termsAndConditions')}</Text>
               <TouchableOpacity
                 onPress={closeTermsModal}
                 style={styles.closeButton}
@@ -690,8 +692,8 @@ export default function BillPayment() {
         <View style={styles.processingOverlay}>
           <View style={styles.processingCard}>
             <ActivityIndicator size="large" color={theme.colors.secondary} />
-            <Text style={styles.processingTitle}>Payment Processing</Text>
-            <Text style={styles.processingMessage}>{processingMessage || 'Please wait...'}</Text>
+            <Text style={styles.processingTitle}>{t('billPaymentProcessing')}</Text>
+            <Text style={styles.processingMessage}>{processingMessage || t('pleaseWait')}</Text>
           </View>
         </View>
       </Modal>

@@ -1,4 +1,5 @@
 import { useAppTheme } from "@/store/global.store";
+import { theme as defaultTheme } from "@/constants/theme";
 import React, { useEffect, useRef } from "react";
 import {
   View,
@@ -889,7 +890,7 @@ function getStyles(theme: any) { return StyleSheet.create({
   },
 }) }
 
-var styles: any;
+var styles: any = getStyles(defaultTheme);
 
 // Skeleton Savings Card (for My Schemes page)
 export const SkeletonSavingsCard: React.FC<{ style?: ViewStyle }> = ({

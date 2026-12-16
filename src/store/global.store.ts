@@ -5,6 +5,7 @@ import { AppLocale, changeLocale } from '@/i18n'; // Import changeLocale functio
 import * as SecureStore from 'expo-secure-store';
 import { router } from 'expo-router';
 import { logger } from '@/utils/logger';
+import APP_CONFIG from '@/constants/appConfig';
 
 // Payment retry data interface
 interface PaymentRetryData {
@@ -672,9 +673,11 @@ export const getAppConfig = () => {
       ? false
       : undefined;
 
+  const remoteBrand = (APP_CONFIG as any)?.brand || {};
   const mergedConstants = {
     ...theme.constants,
     ...(storeConfig?.brand || {}),
+    ...remoteBrand,
     ...(storeConfig?.features || {}),
     ...(dynamicDashboard !== undefined ? { enableDashboard: dynamicDashboard } : {}),
     ...(dynamicHomeVersion !== undefined ? { homeVersion: dynamicHomeVersion } : {}),
@@ -693,7 +696,7 @@ export const getAppConfig = () => {
         ...basePalette,
         ...storeConfig.gradients,
       },
-      youtubeUrl: storeConfig.brand?.youtubeUrl || theme.youtubeUrl,
+      youtubeUrl: remoteBrand.youtubeUrl || storeConfig.brand?.youtubeUrl || theme.youtubeUrl,
       baseUrl: storeConfig.brand?.baseUrl || theme.baseUrl,
     };
   }
@@ -754,9 +757,11 @@ export const useAppTheme = () => {
         ? false
         : undefined;
 
+    const remoteBrand = (APP_CONFIG as any)?.brand || {};
     const mergedConstants = {
       ...theme.constants,
       ...(appConfig?.brand || {}),
+      ...remoteBrand,
       ...(appConfig?.features || {}),
       ...(dynamicDashboard !== undefined ? { enableDashboard: dynamicDashboard } : {}),
       ...(dynamicHomeVersion !== undefined ? { homeVersion: dynamicHomeVersion } : {}),
@@ -774,7 +779,7 @@ export const useAppTheme = () => {
           ...basePalette,
           ...appConfig.gradients,
         },
-        youtubeUrl: appConfig.brand?.youtubeUrl || theme.youtubeUrl,
+        youtubeUrl: remoteBrand.youtubeUrl || appConfig.brand?.youtubeUrl || theme.youtubeUrl,
         baseUrl: appConfig.brand?.baseUrl || theme.baseUrl,
       };
     }

@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import {
   View,
   Text,
@@ -12,6 +12,8 @@ import { useRouter } from "expo-router";
 import { moderateScale } from "react-native-size-matters";
 import useGlobalStore, { useAppTheme } from "@/store/global.store";
 import { useTranslation } from "@/hooks/useTranslation";
+import APP_CONFIG from "@/constants/appConfig";
+import { fetchRemoteConfig } from "@/services/configService";
 
 interface SupportCardV2Props {
   onPress?: () => void;
@@ -21,12 +23,26 @@ export const SupportCardV2: React.FC<SupportCardV2Props> = ({ onPress }) => {
   const router = useRouter();
   const theme = useAppTheme();
   const { t } = useTranslation();
+  const [, setConfigTick] = useState(0);
+
+  useEffect(() => {
+    let mounted = true;
+    fetchRemoteConfig()
+      .then(() => {
+        if (mounted) setConfigTick((n) => n + 1);
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   const handleSupportPress = () => {
     if (onPress) {
       onPress();
     } else {
-      const mobile = (theme.constants as any)?.mobile || "919876543210";
+      const remoteBrand = (APP_CONFIG as any)?.brand || {};
+      const mobile = remoteBrand.mobile || (theme.constants as any)?.mobile || "919876543210";
       Linking.openURL(`tel:${mobile}`).catch(() => {
         router.push("/(app)/(tabs)/home/faq" as any);
       });

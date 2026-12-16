@@ -6,12 +6,13 @@ import {
   StyleSheet,
   Animated,
   ActivityIndicator,
+  ScrollView,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { formatGoldWeight } from "@/utils/imageUtils";
-import { resolveInstallmentInfo } from "@/utils/schemeInstallments";
+import { resolveConfiguredScheduleTotal, resolveInstallmentInfo } from "@/utils/schemeInstallments";
 import { useTranslation } from "@/hooks/useTranslation";
 import { theme } from "@/constants/theme";
 import api from "@/services/api";
@@ -19,6 +20,7 @@ import useGlobalStore, { useAppTheme, getAppConfig } from "@/store/global.store"
 import { logger } from "@/utils/logger";
 import CustomAlert from "@/components/Alert";
 import { checkIsDepositScheme } from "@/utils/schemeUtils";
+import { isSchemeMatured } from "@/utils/maturity";
 
 type Scheme = {
   rewards?: Array<{
@@ -39,6 +41,7 @@ type Scheme = {
   monthsPaid: number;
   emiAmount: number;
   maturityDate: string;
+  maturityDateRaw?: string;
   goldWeight: number;
   silverWeight?: number;
   metal?: string;
@@ -52,6 +55,11 @@ type Scheme = {
   chitData: any;
   paymentFrequency: string | { en: string; ta: string };
   dueDate?: string;
+  flexiMonthlyPayments?: Array<{
+    month: string;
+    totalAmount: number;
+    paymentCount: number;
+  }>;
 };
 
 interface EnhancedSchemeCardProps {
@@ -159,8 +167,24 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
       getLocalizedText(item.paymentFrequency) ||
       getLocalizedText(item.schemeName) ||
       "";
-    return resolveInstallmentInfo(freqText, item.noOfIns, item.monthsPaid, translations.monthsLabel);
-  }, [item.paymentFrequency, item.schemesData?.paymentFrequencyName, item.schemesData?.paymentFrequencyId, item.schemeName, item.noOfIns, item.monthsPaid, translations.monthsLabel]);
+    // `payment_duration` is a frequency interval (normally 1), not the
+    // configured number of payments. The API now sends the actual chit total
+    // explicitly, e.g. 330 days / 48 weeks / 11 months.
+    const apiScheduleTotal = Number(
+      item.schemesData?.schedule_total_slots ??
+      (item as any).schedule?.totalSlots ??
+      item.noOfIns ??
+      0
+    );
+    const scheduleTotal = resolveConfiguredScheduleTotal({
+      rawFrequency: freqText,
+      apiTotal: apiScheduleTotal,
+      tenureMonths: item.schemesData?.duration_months,
+      cyclesPerMonth: item.schemesData?.frequency_duration,
+      intervalCount: item.schemesData?.interval_count,
+    });
+    return resolveInstallmentInfo(freqText, scheduleTotal, item.monthsPaid, translations.monthsLabel);
+  }, [item.paymentFrequency, item.schemesData?.paymentFrequencyName, item.schemesData?.paymentFrequencyId, item.schemesData?.schedule_total_slots, item.schemesData?.duration_months, item.schemesData?.frequency_duration, item.schemesData?.interval_count, (item as any).schedule?.totalSlots, item.schemeName, item.noOfIns, item.monthsPaid, translations.monthsLabel]);
 
   const progressPercentage = useMemo(() => {
     const total = installmentInfo.total || 1;
@@ -168,19 +192,22 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
   }, [installmentInfo]);
 
   const isHybrid = useMemo(() => {
+    if (Number(item.schemesData?.scheme_plan_type_id) === 3) return true;
     const frequency = (getLocalizedText(item.paymentFrequency) || "").toLowerCase();
     const name = (getLocalizedText(item.schemeName) || "").toLowerCase();
     const freqName = (getLocalizedText(item.schemesData?.paymentFrequencyName) || "").toLowerCase();
     return frequency.includes("hybrid") || name.includes("hybrid") || freqName.includes("hybrid");
-  }, [item.paymentFrequency, item.schemeName, item.schemesData?.paymentFrequencyName]);
+  }, [item.paymentFrequency, item.schemeName, item.schemesData?.paymentFrequencyName, item.schemesData?.scheme_plan_type_id]);
 
   const isFlexiOrHybrid = useMemo(() => {
+    const planTypeId = Number(item.schemesData?.scheme_plan_type_id);
+    if (planTypeId === 2 || planTypeId === 3) return true;
     const frequency = (getLocalizedText(item.paymentFrequency) || "").toLowerCase();
     const name = (getLocalizedText(item.schemeName) || "").toLowerCase();
     const freqName = (getLocalizedText(item.schemesData?.paymentFrequencyName) || "").toLowerCase();
     return frequency.includes("flexi") || name.includes("flexi") || freqName.includes("flexi") ||
       frequency.includes("hybrid") || name.includes("hybrid") || freqName.includes("hybrid");
-  }, [item.paymentFrequency, item.schemeName, item.schemesData?.paymentFrequencyName]);
+  }, [item.paymentFrequency, item.schemeName, item.schemesData?.paymentFrequencyName, item.schemesData?.scheme_plan_type_id]);
 
   const isDepositScheme = useMemo(() => {
     return checkIsDepositScheme({
@@ -201,22 +228,16 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
   }, [isDepositScheme, item.totalPaid, item.monthsPaid]);
 
   const isMaturedOrClosed = useMemo(() => {
-    const status = (item.status || "").toUpperCase();
-    if (["MATURED", "COMPLETED", "CLOSED", "CLAIMED"].includes(status)) {
-      return true;
-    }
-    if (item.maturityDate && item.maturityDate !== "N/A" && item.maturityDate !== "") {
-      const mat = new Date(item.maturityDate);
-      if (!isNaN(mat.getTime())) {
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-        const compareMat = new Date(mat);
-        compareMat.setHours(23, 59, 59, 999);
-        return today.getTime() > compareMat.getTime();
-      }
-    }
-    return false;
-  }, [item.status, item.maturityDate]);
+    return isSchemeMatured(item.status, item.maturityDateRaw || item.maturityDate);
+  }, [item.status, item.maturityDate, item.maturityDateRaw]);
+
+  const displayStatus = useMemo(() => {
+    const status = String(item.status || "").toUpperCase();
+    if (["DEACTIVE", "DEACTIVATED", "DROPPED", "CANCELLED"].includes(status)) return "DEACTIVATED";
+    if (status === "SETTLEMENT-PENDING") return "PURCHASE PENDING";
+    if (["CLOSED", "COMPLETED", "CLAIMED"].includes(status)) return "PURCHASED";
+    return isMaturedOrClosed ? "MATURED" : (status || "INACTIVE");
+  }, [item.status, isMaturedOrClosed]);
 
   const canPayNow = useMemo(() => {
     // 1. Old gold schemes cannot be paid via Pay Now
@@ -303,7 +324,7 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
         totalPaid: item.totalPaid?.toString() || "0",
         monthsPaid: item.monthsPaid?.toString() || "0",
         emiAmount: item.emiAmount?.toString() || "0",
-        maturityDate: item.maturityDate || "",
+        maturityDate: item.maturityDateRaw || item.maturityDate || "",
         goldWeight: !isSilver ? (item.goldWeight?.toString() || "0.00") : "0.00",
         silverWeight: silverWt,
         metalType: isSilver ? "silver" : (getLocalizedText(item.metalType).toLowerCase() || "gold"),
@@ -315,12 +336,15 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
         schemeCode: item.schemeCode || "",
         id: item.id || "",
         noOfIns: item.noOfIns || 0,
+        paymentDuration: String(item.schemesData?.payment_duration || ""),
         chitId: item?.chitData?.chitId || "",
         schemesData: JSON.stringify(item.schemesData || {}),
         transactions: JSON.stringify(item.transactions || []),
         paymentFrequency: getLocalizedText(item.paymentFrequency),
         rewards: JSON.stringify(item?.rewards || []),
         dueDate: item.dueDate || "",
+        status: item.status || "",
+        associatedBranch: String((item as any).associated_branch || (item as any).associatedBranch || ""),
       },
     });
   };
@@ -477,6 +501,7 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
           metal: getLocalizedText(item.metalType).toLowerCase(),
           isSilver: String(getLocalizedText(item.metalType).toLowerCase() === "silver"),
           hybridStatus: hybridStatus ? JSON.stringify(hybridStatus) : "",
+          scheduleTotal: String(installmentInfo.total || item.schemesData?.schedule_total_slots || (item as any).schedule?.totalSlots || 0),
           userDetails: JSON.stringify({
             amount: item.emiAmount?.toString() || "0",
             accountname: item.accountHolder || "N/A",
@@ -495,7 +520,7 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
               "Monthly",
             chitId: response?.data?.data?.chitId || item?.chitData?.chitId || "",
           }),
-          paidPaymentCount: String(paymentHistoryLength + 1 || 0),
+          paidPaymentCount: String(installmentInfo.paid),
           joiningDate: item.joiningDate || (item as any)?.created_at || (item as any)?.joiningdate || "",
           interestSlabs: JSON.stringify(
             (item as any)?.interest_slabs ||
@@ -531,7 +556,96 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
   const missedCount = Number((item as any).missedCount ?? (item as any).missedSummary?.missedCount ?? 0);
   const payableMissedCount = Number((item as any).payableMissedCount ?? (item as any).missedSummary?.payableCount ?? 0);
   const lockedMissedCount = Number((item as any).lockedMissedCount ?? (item as any).missedSummary?.lockedCount ?? 0);
+  const isPureFlexi = isFlexiOrHybrid && !isHybrid;
+  const flexiMonthlyPayments = useMemo(() => {
+    const rows = Array.isArray(item.flexiMonthlyPayments) ? item.flexiMonthlyPayments : [];
+    return rows
+      .map((row) => ({
+        month: String(row.month || ""),
+        totalAmount: Number(row.totalAmount || 0),
+        paymentCount: Number(row.paymentCount || 0),
+      }))
+      .filter((row) => row.month);
+  }, [item.flexiMonthlyPayments]);
+
+  const paymentSnapshot = useMemo(() => {
+    const flexiMonthCount = flexiMonthlyPayments.length;
+    const flexiPaymentCount = flexiMonthlyPayments.reduce((total, row) => total + row.paymentCount, 0);
+    const flexiTotalAmount = flexiMonthlyPayments.reduce((total, row) => total + row.totalAmount, 0);
+    const paid = isPureFlexi
+      ? flexiMonthCount
+      : Math.max(0, Number(installmentInfo.paid || item.monthsPaid || 0));
+    // Flexi tenure is a calendar window, not a required installment count.
+    // It must never become a green completion percentage.
+    const total = isPureFlexi ? 0 : Math.max(0, Number(installmentInfo.total || 0));
+    const missed = Math.max(0, missedCount);
+    const upcoming = total > 0 ? Math.max(0, total - paid - missed) : 0;
+    const isFlexible = isPureFlexi;
+    const hybridStatus = (item as any).hybridStatus || null;
+    const phase = isHybrid
+      ? (hybridStatus?.isFixedPhase ? t("schemeFixedPhase") : t("schemeFlexiPhase"))
+      : isFlexible
+        ? t("schemeFlexiblePayments")
+        : `${installmentInfo.frequencyType[0].toUpperCase()}${installmentInfo.frequencyType.slice(1)} schedule`;
+
+    return {
+      paid,
+      total,
+      missed,
+      upcoming,
+      phase,
+      isFlexible,
+      hasSchedule: total > 0,
+      paidPercent: total > 0 ? Math.min(100, (paid / total) * 100) : 0,
+      missedPercent: total > 0 ? Math.min(100, (missed / total) * 100) : 0,
+      hybridFlexiMonths: Number(hybridStatus?.flexiMonths || 0),
+      flexiMonthCount,
+      flexiPaymentCount,
+      flexiTotalAmount,
+    };
+  }, [flexiMonthlyPayments, installmentInfo, item.monthsPaid, isPureFlexi, isHybrid, item, missedCount]);
+
+  const activeBonus = useMemo(() => {
+    const slabs = Array.isArray(item.schemesData?.interest_slabs)
+      ? item.schemesData.interest_slabs
+      : [];
+    if (slabs.length === 0) return null;
+
+    const startDate = new Date(item.joiningDate);
+    const today = new Date();
+    const elapsedDays = !Number.isNaN(startDate.getTime())
+      ? Math.max(1, Math.floor((today.getTime() - startDate.getTime()) / 86400000) + 1)
+      : null;
+    const currentSlab = elapsedDays === null
+      ? null
+      : slabs.find((slab: any) => elapsedDays >= Number(slab.from_day) && elapsedDays <= Number(slab.to_day));
+
+    return {
+      slabCount: slabs.length,
+      currentSlab,
+    };
+  }, [item.joiningDate, item.schemesData?.interest_slabs]);
   const blinkAnim = useRef(new Animated.Value(1)).current;
+  const isWeightScheme = item.savingType === "old_gold" || String(item.schemesData?.schemeType || (item as any).schemeType || item.savingType || "").toLowerCase() === "weight";
+  const isSilverScheme = getLocalizedText(item.metalType).toLowerCase().includes("silver");
+  const schemePalette = isSilverScheme
+    ? {
+        surface: "#F5F7FA",
+        border: "#C4CEDA",
+        accent: "#8A9AAE",
+        text: "#324154",
+        metricSurface: "#EEF3F7",
+        metricBorder: "#AEBBC9",
+      }
+    : {
+        surface: "#FFF9EF",
+        border: "#E9C46A",
+        accent: "#C8911B",
+        text: "#4A3212",
+        metricSurface: "#FFF3D7",
+        metricBorder: "#D29A24",
+      };
+  const primaryActionColor = theme.colors.primary || "#850111";
 
   useEffect(() => {
     if (missedCount <= 0) {
@@ -569,9 +683,7 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
   }, []);
 
   const getLeftAccentColor = () => {
-    if (getLocalizedText(item.metalType).toLowerCase() === "silver") {
-      return "#94A3B8"; // Silver slate
-    }
+    if (isSilverScheme) return schemePalette.accent;
     if (item.savingType === "old_gold") {
       return "#D97706"; // Warm dark gold
     }
@@ -581,7 +693,7 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
     if (isFlexiOrHybrid) {
       return "#06B6D4"; // Cyan
     }
-    return "#EAB308"; // Gold
+    return schemePalette.accent;
   };
 
   return (
@@ -593,7 +705,7 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
           borderLeftWidth: 6,
           borderLeftColor: getLeftAccentColor(),
           borderWidth: isExpanded ? 1.5 : 1,
-          borderColor: isExpanded ? (theme.colors.gold || "#D97706") : "rgba(0, 0, 0, 0.08)",
+          borderColor: isExpanded ? schemePalette.border : "rgba(0, 0, 0, 0.08)",
         }
       ]}
     >
@@ -605,28 +717,28 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
             style={[
               styles.cardHeader,
               {
-                backgroundColor: isFlexiOrHybrid ? "#0F4C5C" : (theme.colors.primary || "#850111"),
+                backgroundColor: schemePalette.surface,
                 borderTopLeftRadius: 16,
                 borderTopRightRadius: 16,
                 borderBottomWidth: 1.5,
-                borderBottomColor: "#D4AF37",
-                marginBottom: 12,
+                borderBottomColor: schemePalette.border,
+                marginBottom: 8,
               },
             ]}
           >
             <View style={styles.schemeInfo}>
               <View style={styles.schemeTitleContainer}>
-                <Text style={[styles.schemeTitle, { color: "#FFFFFF" }]}>
+                <Text style={[styles.schemeTitle, { color: schemePalette.text }]}>
                   {(getLocalizedText(item.schemeName) || "").toUpperCase()}
                 </Text>
                 <View style={styles.schemeSubtitleContainer}>
                   <View
                     style={[
                       styles.metalTypeBadge,
-                      { backgroundColor: theme.colors.secondary },
+                      { backgroundColor: schemePalette.metricSurface, borderColor: schemePalette.metricBorder },
                     ]}
                   >
-                    <Text style={styles.metalTypeText}>
+                    <Text style={[styles.metalTypeText, { color: schemePalette.text }]}>
                       {getLocalizedText(item.metalType).charAt(0).toUpperCase() +
                         getLocalizedText(item.metalType).slice(1)}
                     </Text>
@@ -645,10 +757,13 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
                       <View
                         style={[
                           styles.savingTypeBadge,
-                          { backgroundColor: theme.colors.backgroundSecondary },
+                          {
+                            backgroundColor: isFlexiOrHybrid ? "#E9F7F0" : "#EEF2F7",
+                            borderColor: isFlexiOrHybrid ? "#9ED6B8" : "#C9D3DF",
+                          },
                         ]}
                       >
-                        <Text style={styles.savingTypeText}>
+                        <Text style={[styles.savingTypeText, { color: isFlexiOrHybrid ? "#247A55" : "#3D5067" }]}>
                           {isDepositScheme
                             ? (translations?.oneTimeDeposit || t("oneTimeDeposit") || "One-Time Deposit")
                             : isHybrid
@@ -662,10 +777,10 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
                         <View
                           style={[
                             styles.savingTypeBadge,
-                            { backgroundColor: theme.colors.bgGoldHeavy },
+                          { backgroundColor: schemePalette.metricSurface, borderColor: schemePalette.metricBorder },
                           ]}
                         >
-                          <Text style={styles.savingTypeText}>
+                        <Text style={[styles.savingTypeText, { color: schemePalette.text }]}>
                             {getLocalizedText(item.schemesData.paymentFrequencyName)}
                           </Text>
                         </View>
@@ -675,10 +790,10 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
                   <View
                     style={[
                       styles.savingTypeBadge,
-                      { backgroundColor: theme.colors.bgErrorMedium },
+                      { backgroundColor: schemePalette.metricSurface, borderColor: schemePalette.metricBorder },
                     ]}
                   >
-                    <Text style={styles.savingTypeText}>
+                    <Text style={[styles.savingTypeText, { color: schemePalette.text }]}>
                       {item.savingType === "old_gold" ? "Weight" : (String(item.schemesData?.schemeType || (item as any).schemeType || item.savingType || "").toLowerCase() === "weight" ? "Weight" : "Amount")}
                     </Text>
                   </View>
@@ -694,33 +809,25 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
                   </Text>
                 </Animated.View>
               )}
-              <View
-                style={[
-                  styles.statusBadge,
-                  {
-                    backgroundColor:
-                      item.status === "ACTIVE"
-                        ? "#DCFCE7"
-                        : "#FEE2E2",
-                  },
-                ]}
-              >
-                <Text
+              {displayStatus === "ACTIVE" ? (
+                <View style={styles.activeStatusDot} accessibilityLabel="Active scheme" />
+              ) : (
+                <View
                   style={[
-                    styles.statusText,
-                    {
-                      color: item.status === "ACTIVE" ? "#166534" : "#991B1B",
-                    },
+                    styles.statusBadge,
+                    { backgroundColor: displayStatus === "PURCHASED" ? "#DCFCE7" : "#FEE2E2" },
                   ]}
                 >
-                  {item.status || "INACTIVE"}
-                </Text>
-              </View>
-              <View style={styles.expandIcon}>
+                  <Text style={[styles.statusText, { color: displayStatus === "PURCHASED" ? "#166534" : "#991B1B" }]}>
+                    {displayStatus}
+                  </Text>
+                </View>
+              )}
+              <View style={[styles.expandIcon, { backgroundColor: schemePalette.metricSurface, borderWidth: 1, borderColor: schemePalette.metricBorder }]}>
                 <Ionicons
                   name={isExpanded ? "chevron-up" : "chevron-down"}
                   size={20}
-                  color="#FFFFFF"
+                  color={schemePalette.text}
                 />
               </View>
             </View>
@@ -741,68 +848,34 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
               </View>
             </View>
           </View>
-          {/* Payment Info Row - Always Visible */}
+          {/* Keep the customer card focused on the scheme's current total. */}
           <View style={styles.paymentInfoRow}>
-            <View style={styles.paymentInfoItem}>
-              <View style={styles.paymentInfoIconContainer}>
-                <Ionicons name="calendar-outline" size={16} color={theme.colors.textDark} />
-              </View>
-              <View style={styles.paymentInfoContent}>
-                <Text style={styles.paymentInfoLabel}>
-                  {(translations as any).nextDueDate || "Next Due Date"}
-                </Text>
-                <Text style={styles.paymentInfoValue}>
-                  {(() => {
-                    if (isFlexiOrHybrid) {
-                      return (translations as any).payAnytime || "Pay Anytime";
-                    }
-                    if (!item.dueDate) {
-                      return isDepositScheme ? "One-time" : "N/A";
-                    }
-                    const parsed = new Date(item.dueDate);
-                    if (!isNaN(parsed.getTime())) {
-                      return parsed.toLocaleDateString("en-IN", {
-                        day: "2-digit",
-                        month: "short",
-                        year: "numeric",
-                      });
-                    }
-                    return String(item.dueDate);
-                  })()}
-                </Text>
-              </View>
-            </View>
-            <View style={styles.paymentInfoDivider} />
-            <View style={styles.paymentInfoItem}>
-              {item.savingType === "old_gold" || String(item.schemesData?.schemeType || (item as any).schemeType || item.savingType || "").toLowerCase() === "weight" ? (
-                <>
+            {isWeightScheme && (
+              <>
+                <View style={styles.paymentInfoItem}>
                   <View style={styles.paymentInfoIconContainer}>
                     <Ionicons name="scale-outline" size={16} color={theme.colors.textDark} />
                   </View>
                   <View style={styles.paymentInfoContent}>
-                    <Text style={styles.paymentInfoLabel}>
-                      {translations.totalWeight}
-                    </Text>
+                    <Text style={[styles.paymentInfoLabel, { color: "#374151" }]}>{translations.totalWeight}</Text>
                     <Text style={styles.paymentInfoValue}>
                       {formatGoldWeight((item as any).silverWeight && Number((item as any).silverWeight) > 0 ? (item as any).silverWeight : item.goldWeight)}
                     </Text>
                   </View>
-                </>
-              ) : (
-                <>
-                  <View style={styles.paymentInfoIconContainer}>
-                    <Ionicons name="cash-outline" size={16} color={theme.colors.textDark} />
-                  </View>
-                  <View style={styles.paymentInfoContent}>
-                    <Text style={styles.paymentInfoLabel}>
-                      Total Invested
-                    </Text>
-                    <Text style={[styles.paymentInfoValue, { color: theme.colors.gold || "#D97706", fontWeight: "bold" }]}>
-                      ₹{item.totalPaid?.toLocaleString('en-IN') || "0"}
-                    </Text>
-                  </View>
-                </>
-              )}
+                </View>
+                <View style={styles.paymentInfoDivider} />
+              </>
+            )}
+            <View style={styles.paymentInfoItem}>
+              <View style={styles.paymentInfoIconContainer}>
+                <Ionicons name="cash-outline" size={16} color={theme.colors.textDark} />
+              </View>
+              <View style={styles.paymentInfoContent}>
+                <Text style={[styles.paymentInfoLabel, { color: "#374151" }]}>{t("totalPaid")}</Text>
+                <Text style={[styles.paymentInfoValue, { color: theme.colors.gold || "#D97706", fontWeight: "bold" }]}>
+                  ₹{item.totalPaid?.toLocaleString('en-IN') || "0"}
+                </Text>
+              </View>
             </View>
           </View>
 
@@ -814,16 +887,16 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
             {
               maxHeight: animatedHeight.interpolate({
                 inputRange: [0, 1],
-                outputRange: [0, 500],
+                outputRange: [0, 680],
               }),
             },
           ]}
         >
           {/* Total Investment Highlighted at the Top */}
-          {item.savingType !== "old_gold" && (
+          {!isWeightScheme && (
             <View style={{
-              backgroundColor: "rgba(212, 175, 55, 0.12)",
-              borderColor: "rgba(212, 175, 55, 0.3)",
+              backgroundColor: schemePalette.metricSurface,
+              borderColor: schemePalette.metricBorder,
               borderWidth: 1,
               borderRadius: 12,
               paddingVertical: 12,
@@ -835,15 +908,15 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
               justifyContent: "space-between"
             }}>
               <View>
-                <Text style={{ fontSize: 11, fontWeight: "600", color: theme.colors.textDark || "#666", textTransform: "uppercase" }}>
+                <Text style={{ fontSize: 11, fontWeight: "600", color: schemePalette.text, textTransform: "uppercase" }}>
                   Total Invested
                 </Text>
-                <Text style={{ fontSize: 18, fontWeight: "800", color: theme.colors.textDark || "#111", marginTop: 2 }}>
+                <Text style={{ fontSize: 18, fontWeight: "800", color: schemePalette.text, marginTop: 2 }}>
                   ₹{(item.totalPaid + totalRewardAmount).toLocaleString()}
                 </Text>
               </View>
-              <View style={{ backgroundColor: theme.colors.secondary || "#FFD700", borderRadius: 8, padding: 6 }}>
-                <Ionicons name="wallet-outline" size={20} color="#fff" />
+              <View style={{ backgroundColor: schemePalette.accent, borderRadius: 8, padding: 6 }}>
+                <Ionicons name="wallet-outline" size={20} color="#FFFFFF" />
               </View>
             </View>
           )}
@@ -887,9 +960,7 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
                     <View style={styles.enhancedInfoIconContainer}>
                       <Ionicons name="calendar-outline" size={20} color={theme.colors.textDark} />
                     </View>
-                    <Text style={styles.enhancedInfoLabel}>
-                      Start Date
-                    </Text>
+                    <Text style={styles.enhancedInfoLabel}>{t("startDate")}</Text>
                     <Text style={styles.enhancedInfoValue}>
                       {item.joiningDate || "N/A"}
                     </Text>
@@ -898,9 +969,7 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
                     <View style={styles.enhancedInfoIconContainer}>
                       <Ionicons name="checkmark-done-circle-outline" size={20} color={theme.colors.textDark} />
                     </View>
-                    <Text style={styles.enhancedInfoLabel}>
-                      Maturity Date
-                    </Text>
+                    <Text style={styles.enhancedInfoLabel}>{t("maturityDate")}</Text>
                     <Text style={styles.enhancedInfoValue}>
                       {item?.maturityDate || "N/A"}
                     </Text>
@@ -909,9 +978,7 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
                     <View style={styles.enhancedInfoIconContainer}>
                       <Ionicons name="cash-outline" size={20} color={theme.colors.textDark} />
                     </View>
-                    <Text style={styles.enhancedInfoLabel}>
-                      Monthly EMI
-                    </Text>
+                    <Text style={styles.enhancedInfoLabel}>{t("paymentAmount")}</Text>
                     <Text style={styles.enhancedInfoValue}>₹{item.emiAmount}</Text>
                   </View>
                 </>
@@ -950,66 +1017,133 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
             </View>
           </View>
 
-          {/* Installment Progress Section - Hide for paymentFrequencyId == 4, hybrid, or deposit */}
-          {item.schemesData?.paymentFrequencyId !== 4 && !isHybrid && !isDepositScheme && (
+          {/* Customer-facing payment snapshot.  It remains on the expanded card;
+              View Details is only needed for the transaction-level history. */}
+          {!isDepositScheme && (
             <View style={styles.progressContainer}>
               <View style={styles.progressHeader}>
-                <Text style={styles.progressLabel}>
-                  {translations.installmentProgress}
-                </Text>
-                <View style={styles.progressStats}>
-                  <Text style={styles.progressMonths}>
-                    {isFlexiOrHybrid
-                      ? `${installmentInfo.paid} ${translations.paid}`
-                      : `${installmentInfo.paid}/${installmentInfo.total} ${installmentInfo.unitLabel}`}
+                <View>
+                  <Text style={styles.progressLabel}>{isPureFlexi ? "Flexi payment summary" : translations.installmentProgress}</Text>
+                  <Text style={styles.progressCaption}>{paymentSnapshot.phase}</Text>
+                </View>
+                <View style={styles.progressCountPill}>
+                  <Ionicons name={isPureFlexi ? "wallet-outline" : "checkmark-circle-outline"} size={14} color="#166534" />
+                  <Text style={styles.progressCountText}>
+                    {isPureFlexi
+                      ? `${paymentSnapshot.flexiMonthCount} months saved`
+                      : paymentSnapshot.hasSchedule
+                      ? `${paymentSnapshot.paid}/${paymentSnapshot.total} ${installmentInfo.unitLabel}`
+                      : `${paymentSnapshot.paid} payments`}
                   </Text>
                 </View>
               </View>
-              {/* ProgressBar hidden per user request */}
-              {false && !isFlexiOrHybrid && (
-                <View style={styles.progressBar}>
-                  <Animated.View
-                    style={[
-                      styles.progressFill,
-                      {
-                        width: animatedHeight.interpolate({
-                          inputRange: [0, 1],
-                          outputRange: ["0%", `${progressPercentage}%`],
-                        }),
-                      },
-                    ]}
-                  />
+
+              {!isPureFlexi && paymentSnapshot.hasSchedule && (
+                <View style={styles.progressTrack} accessibilityLabel="Payment progress">
+                  <View style={[styles.progressSegment, styles.paidSegment, { flex: paymentSnapshot.paidPercent || 0.001 }]} />
+                  {paymentSnapshot.missedPercent > 0 && (
+                    <View style={[styles.progressSegment, styles.missedSegment, { flex: paymentSnapshot.missedPercent }]} />
+                  )}
+                  <View style={[styles.progressSegment, styles.upcomingSegment, { flex: Math.max(0.001, 100 - paymentSnapshot.paidPercent - paymentSnapshot.missedPercent) }]} />
                 </View>
               )}
-              <View style={styles.monthsInfo}>
-                <View style={styles.monthItem}>
-                  <View
-                    style={[styles.monthDot, { backgroundColor: "#850111" }]}
-                  />
-                  <Text style={styles.monthLabel}>{translations.paid}</Text>
-                  <Text style={styles.monthValue}>{item.monthsPaid}</Text>
-                </View>
-                {!isFlexiOrHybrid && (
-                  <>
-                    <View style={styles.monthItem}>
-                      <View
-                        style={[styles.monthDot, { backgroundColor: "#DAA520" }]}
-                      />
-                      <Text style={styles.monthLabel}>{translations.pending}</Text>
-                      <Text style={styles.monthValue}>
-                        {installmentInfo.pending}
+
+              {isPureFlexi ? (
+                <>
+                  <View style={styles.paymentSnapshotGrid}>
+                    <View style={styles.paymentSnapshotItem}>
+                      <View style={[styles.snapshotIcon, { backgroundColor: "#DCFCE7" }]}>
+                        <Ionicons name="calendar-outline" size={14} color="#166534" />
+                      </View>
+                      <Text style={styles.snapshotLabel}>Months paid</Text>
+                      <Text style={styles.snapshotValue}>{paymentSnapshot.flexiMonthCount}</Text>
+                    </View>
+                    <View style={styles.paymentSnapshotItem}>
+                      <View style={[styles.snapshotIcon, { backgroundColor: "#E0F2FE" }]}>
+                        <Ionicons name="card-outline" size={14} color="#0369A1" />
+                      </View>
+                      <Text style={styles.snapshotLabel}>Payments made</Text>
+                      <Text style={styles.snapshotValue}>{paymentSnapshot.flexiPaymentCount}</Text>
+                    </View>
+                    <View style={styles.paymentSnapshotItem}>
+                      <View style={[styles.snapshotIcon, { backgroundColor: "#FEF3C7" }]}>
+                        <Ionicons name="wallet-outline" size={14} color="#92400E" />
+                      </View>
+                      <Text style={styles.snapshotLabel}>{isWeightScheme ? t("schemeCurrentWeight") : t("schemeTotalSaved")}</Text>
+                      <Text style={styles.snapshotValue} numberOfLines={1}>
+                        {isWeightScheme
+                          ? formatGoldWeight(Number((item as any).silverWeight || item.goldWeight || 0))
+                          : `₹${paymentSnapshot.flexiTotalAmount.toLocaleString("en-IN")}`}
                       </Text>
                     </View>
-                    <View style={styles.monthItem}>
-                      <View
-                        style={[styles.monthDot, { backgroundColor: "#850111" }]}
-                      />
-                      <Text style={styles.monthLabel}>{translations.total}</Text>
-                      <Text style={styles.monthValue}>{installmentInfo.total}</Text>
+                  </View>
+
+                  {flexiMonthlyPayments.length > 0 && (
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.flexiMonthList}>
+                      {flexiMonthlyPayments.map((month) => (
+                        <View key={month.month} style={styles.flexiMonthItem}>
+                          <Text style={styles.flexiMonthLabel}>
+                            {new Date(`${month.month}-01T00:00:00`).toLocaleDateString("en-IN", { month: "short", year: "numeric" })}
+                          </Text>
+                          <Text style={styles.flexiMonthAmount}>₹{month.totalAmount.toLocaleString("en-IN")}</Text>
+                          <Text style={styles.flexiMonthCount}>
+                            {month.paymentCount} {month.paymentCount === 1 ? "payment" : "payments"}
+                          </Text>
+                        </View>
+                      ))}
+                    </ScrollView>
+                  )}
+                </>
+              ) : (
+              <>
+              {(paymentSnapshot.missed > 0 || isFlexiOrHybrid) && (
+              <View style={styles.paymentSnapshotGrid}>
+                <View style={styles.paymentSnapshotItem}>
+                  <View style={[styles.snapshotIcon, { backgroundColor: "#DCFCE7" }]}>
+                    <Ionicons name="checkmark" size={14} color="#166534" />
+                  </View>
+                  <Text style={styles.snapshotLabel}>{translations.paid}</Text>
+                  <Text style={styles.snapshotValue}>{paymentSnapshot.paid}</Text>
+                </View>
+                {paymentSnapshot.missed > 0 && (
+                <View style={styles.paymentSnapshotItem}>
+                  <View style={[styles.snapshotIcon, { backgroundColor: paymentSnapshot.missed > 0 ? "#FEE2E2" : "#F3F4F6" }]}>
+                    <Ionicons name={paymentSnapshot.missed > 0 ? "warning-outline" : "shield-checkmark-outline"} size={14} color={paymentSnapshot.missed > 0 ? "#B91C1C" : "#4B5563"} />
+                  </View>
+                  <Text style={styles.snapshotLabel}>Missed</Text>
+                  <Text style={[styles.snapshotValue, paymentSnapshot.missed > 0 && { color: "#B91C1C" }]}>{paymentSnapshot.missed}</Text>
+                </View>
+                )}
+                {isFlexiOrHybrid && (
+                  <View style={styles.paymentSnapshotItem}>
+                    <View style={[styles.snapshotIcon, { backgroundColor: "#E0F2FE" }]}>
+                      <Ionicons name="wallet-outline" size={14} color="#0369A1" />
                     </View>
-                  </>
+                    <Text style={styles.snapshotLabel}>{isHybrid ? t("schemeFlexiPhase") : (isWeightScheme ? t("schemeCurrentWeight") : t("totalPaid"))}</Text>
+                    <Text style={styles.snapshotValue} numberOfLines={1}>
+                      {isHybrid && paymentSnapshot.hybridFlexiMonths > 0
+                        ? `${paymentSnapshot.hybridFlexiMonths} months`
+                        : isWeightScheme
+                          ? formatGoldWeight(Number((item as any).silverWeight || item.goldWeight || 0))
+                          : `₹${Number(item.totalPaid || 0).toLocaleString("en-IN")}`}
+                    </Text>
+                  </View>
                 )}
               </View>
+              )}
+              </>
+              )}
+
+              {activeBonus && (
+                <View style={styles.bonusRow}>
+                  <Ionicons name="gift-outline" size={15} color="#7C3AED" />
+                  <Text style={styles.bonusText}>
+                    {activeBonus.currentSlab
+                      ? `Bonus active: ${Number(activeBonus.currentSlab.percentage)}% (days ${activeBonus.currentSlab.from_day}–${activeBonus.currentSlab.to_day})`
+                      : `${activeBonus.slabCount} bonus slabs configured`}
+                  </Text>
+                </View>
+              )}
             </View>
           )}
         </Animated.View>
@@ -1018,18 +1152,22 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
           style={[
             styles.actionButtonsContainer,
             {
-              backgroundColor: isFlexiOrHybrid ? "#0F4C5C" : (theme.colors.primary || "#850111"),
+              backgroundColor: schemePalette.surface,
               borderBottomLeftRadius: 16,
               borderBottomRightRadius: 16,
               borderTopWidth: 1.5,
-              borderTopColor: "#D4AF37",
-              paddingTop: 12,
-              paddingBottom: 14,
+              borderTopColor: schemePalette.border,
+              paddingTop: 8,
+              paddingBottom: 9,
             },
           ]}
         >
           <TouchableOpacity
-            style={!canPayNow ? [styles.detailsButton, { width: "100%" }] : styles.detailsButton}
+            style={
+              !canPayNow
+                ? [styles.detailsButton, { width: "100%", borderColor: primaryActionColor }]
+                : [styles.detailsButton, { borderColor: primaryActionColor }]
+            }
             onPress={() => {
               if (item.savingType === "old_gold") {
                 router.push("/(app)/old_gold");
@@ -1039,7 +1177,7 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
             }}
           >
             <LinearGradient
-              colors={theme.colors.gradientPrimary || ["#0b162c", "#16315c", "#d4af37"]}
+              colors={[primaryActionColor, primaryActionColor]}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 0 }}
               style={styles.detailsButtonGradient}
@@ -1059,6 +1197,7 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
               style={[
                 styles.payNowButtonLarge,
                 isLoading && styles.disabledButton,
+                { borderWidth: 1, borderColor: primaryActionColor },
               ]}
               onPress={handlePayNow}
               disabled={isLoading}
@@ -1067,7 +1206,7 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
                 colors={
                   isLoading
                     ? ["#6B6B6B", "#4A4A4A", "#2E2E2E"] // Disabled / Loading
-                    : (theme.colors.gradientPrimary || ["#0b162c", "#16315c", "#d4af37"]) // Use theme primary gradient
+                    : [primaryActionColor, primaryActionColor]
                 }
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 0 }}
@@ -1080,7 +1219,7 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
                     <Text style={styles.payNowButtonTextLarge}>
                       {translations.payNow}
                     </Text>
-                    <Ionicons name="card-outline" size={20} color="#fff" />
+                    <Ionicons name="card-outline" size={20} color="#FFFFFF" />
                   </>
                 )}
               </LinearGradient>
@@ -1127,7 +1266,7 @@ function getStyles(theme: any) { return StyleSheet.create({
   },
   cardBackgroundImage: {
     width: "100%",
-    minHeight: 200,
+    minHeight: 0,
     borderRadius: 16,
     backgroundColor: theme.colors.white,
   },
@@ -1135,64 +1274,75 @@ function getStyles(theme: any) { return StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "flex-start",
-    padding: 16,
-    paddingBottom: 12,
+    paddingHorizontal: 12,
+    paddingTop: 11,
+    paddingBottom: 8,
   },
   schemeInfo: {
     flex: 1,
-    marginRight: 12,
+    marginRight: 8,
   },
   schemeTitleContainer: {
-    marginBottom: 8,
+    marginBottom: 5,
   },
   schemeTitle: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: "bold",
     color: theme.colors.textDark,
-    marginBottom: 8,
+    marginBottom: 5,
   },
   schemeSubtitleContainer: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 8,
+    gap: 5,
   },
   metalTypeBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 3,
     borderRadius: 12,
+    borderWidth: 1,
   },
   metalTypeText: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: "600",
     color: "#000",
   },
   savingTypeBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 3,
     borderRadius: 12,
+    borderWidth: 1,
   },
   savingTypeText: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: "600",
     color: theme.colors.textDark,
   },
   headerRight: {
     alignItems: "flex-end",
-    gap: 8,
+    gap: 5,
   },
   statusBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
     borderRadius: 12,
   },
   statusText: {
-    fontSize: 12,
-    fontWeight: "600",
+    fontSize: 10,
+    fontWeight: "800",
+  },
+  activeStatusDot: {
+    width: 9,
+    height: 9,
+    borderRadius: 99,
+    backgroundColor: "#22C55E",
+    borderWidth: 2,
+    borderColor: "#DCFCE7",
   },
   expandIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     backgroundColor: "rgba(255, 255, 255, 0.2)",
     justifyContent: "center",
     alignItems: "center",
@@ -1232,8 +1382,8 @@ function getStyles(theme: any) { return StyleSheet.create({
   },
   paymentInfoRow: {
     flexDirection: "row",
-    paddingHorizontal: 16,
-    paddingBottom: 16,
+    paddingHorizontal: 12,
+    paddingBottom: 10,
     alignItems: "center",
   },
   paymentInfoItem: {
@@ -1252,12 +1402,12 @@ function getStyles(theme: any) { return StyleSheet.create({
     flex: 1,
   },
   paymentInfoLabel: {
-    fontSize: 12,
+    fontSize: 11,
     color: theme.colors.textSecondary,
     marginBottom: 2,
   },
   paymentInfoValue: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: "600",
     color: theme.colors.textDark,
   },
@@ -1269,13 +1419,13 @@ function getStyles(theme: any) { return StyleSheet.create({
   },
   actionButtonsContainer: {
     flexDirection: "row",
-    paddingHorizontal: 16,
-    paddingBottom: 16,
-    gap: 12,
+    paddingHorizontal: 12,
+    paddingBottom: 10,
+    gap: 8,
   },
   detailsButton: {
     flex: 1,
-    borderRadius: 8,
+    borderRadius: 7,
     borderWidth: 1,
     borderColor: theme.colors.primary,
     overflow: "hidden",
@@ -1284,31 +1434,31 @@ function getStyles(theme: any) { return StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    gap: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    gap: 5,
   },
   detailsButtonText: {
     color: theme.colors.white,
-    fontSize: 14,
+    fontSize: 12,
     fontWeight: "600",
   },
   payNowButtonLarge: {
     flex: 1,
-    borderRadius: 8,
+    borderRadius: 7,
     overflow: "hidden",
   },
   payNowButtonGradient: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    gap: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    gap: 5,
   },
   payNowButtonTextLarge: {
     color: "#fff",
-    fontSize: 14,
+    fontSize: 12,
     fontWeight: "600",
   },
   disabledButton: {
@@ -1455,8 +1605,13 @@ function getStyles(theme: any) { return StyleSheet.create({
   },
   progressLabel: {
     fontSize: 16,
-    fontWeight: "600",
+    fontWeight: "700",
     color: theme.colors.textDark,
+  },
+  progressCaption: {
+    marginTop: 2,
+    fontSize: 12,
+    color: theme.colors.textSecondary,
   },
   progressStats: {
     flexDirection: "row",
@@ -1467,6 +1622,117 @@ function getStyles(theme: any) { return StyleSheet.create({
     fontSize: 14,
     fontWeight: "600",
     color: theme.colors.textDark,
+  },
+  progressCountPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    borderRadius: 99,
+    backgroundColor: "#DCFCE7",
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+  },
+  progressCountText: {
+    color: "#166534",
+    fontSize: 12,
+    fontWeight: "800",
+  },
+  progressTrack: {
+    height: 9,
+    borderRadius: 99,
+    overflow: "hidden",
+    flexDirection: "row",
+    backgroundColor: "#E5E7EB",
+    marginBottom: 14,
+  },
+  progressSegment: {
+    height: "100%",
+  },
+  paidSegment: {
+    backgroundColor: "#22C55E",
+  },
+  missedSegment: {
+    backgroundColor: "#EF4444",
+  },
+  upcomingSegment: {
+    backgroundColor: "#D1D5DB",
+  },
+  paymentSnapshotGrid: {
+    flexDirection: "row",
+    gap: 8,
+    flexWrap: "wrap",
+  },
+  paymentSnapshotItem: {
+    minWidth: "29%",
+    flexGrow: 1,
+    alignItems: "center",
+    borderRadius: 10,
+    backgroundColor: "#FFFFFF",
+    paddingHorizontal: 7,
+    paddingVertical: 9,
+  },
+  flexiMonthList: {
+    gap: 8,
+    paddingTop: 12,
+  },
+  flexiMonthItem: {
+    width: 116,
+    borderRadius: 10,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#D1FAE5",
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+  },
+  flexiMonthLabel: {
+    color: theme.colors.textSecondary,
+    fontSize: 11,
+    fontWeight: "700",
+  },
+  flexiMonthAmount: {
+    color: "#166534",
+    fontSize: 14,
+    fontWeight: "800",
+    marginTop: 3,
+  },
+  flexiMonthCount: {
+    color: theme.colors.textSecondary,
+    fontSize: 10,
+    marginTop: 2,
+  },
+  snapshotIcon: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 4,
+  },
+  snapshotLabel: {
+    color: theme.colors.textSecondary,
+    fontSize: 11,
+  },
+  snapshotValue: {
+    color: theme.colors.textDark,
+    fontSize: 14,
+    fontWeight: "800",
+    marginTop: 2,
+  },
+  bonusRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginTop: 12,
+    borderRadius: 8,
+    backgroundColor: "#F3E8FF",
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  bonusText: {
+    color: "#6B21A8",
+    fontSize: 12,
+    fontWeight: "700",
+    flex: 1,
   },
   progressBar: {
     height: 8,

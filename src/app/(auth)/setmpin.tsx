@@ -282,7 +282,7 @@ export default function SetMpinPage() {
           }
         } catch (storageError) {
           logger.error("Error storing authentication data:", storageError);
-          showErrorAlert("Failed to store authentication data");
+          showErrorAlert(t("failedToStoreAuthData"));
         }
       } else {
         showErrorAlert(data.message || t("registrationFailed"));

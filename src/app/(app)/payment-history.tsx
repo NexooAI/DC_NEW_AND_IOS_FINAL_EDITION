@@ -322,7 +322,7 @@ export default function PaymentHistoryScreen() {
     try {
       await Clipboard.setStringAsync(text);
       if (Platform.OS === 'android') {
-        ToastAndroid.show(`${label} copied to clipboard!`, ToastAndroid.SHORT);
+        ToastAndroid.show(`${label}: ${t('copied')}`, ToastAndroid.SHORT);
       }
     } catch {}
   };
@@ -376,7 +376,7 @@ export default function PaymentHistoryScreen() {
                 style={{ marginRight: 6 }}
               />
               <Text style={styles.schemeNameText} numberOfLines={1}>
-                {item.schemeName || `Scheme #${item.schemeId}`}
+                {item.schemeName || `${t('scheme')} #${item.schemeId}`}
               </Text>
             </View>
             <View style={styles.badgeRow}>
@@ -421,7 +421,7 @@ export default function PaymentHistoryScreen() {
                   style={{ marginRight: 4 }}
                 />
                 <Text style={styles.paymentMethodText}>
-                  {(item.paymentMethod || item.payment_method_type || 'ONLINE').toUpperCase()}
+                  {item.paymentMethod || item.payment_method_type || t('online')}
                 </Text>
               </View>
             </View>
@@ -433,13 +433,13 @@ export default function PaymentHistoryScreen() {
               {weightVal > 0 && (
                 <View style={styles.weightBadge}>
                   <Ionicons name="sparkles" size={11} color="#B45309" style={{ marginRight: 4 }} />
-                  <Text style={styles.weightBadgeText}>{weightVal}g Gold Credited</Text>
+                  <Text style={styles.weightBadgeText}>{t('paymentGoldCredited', { weight: weightVal })}</Text>
                 </View>
               )}
               {bonusVal > 0 && (
                 <View style={styles.bonusBadge}>
                   <Ionicons name="gift" size={11} color="#15803D" style={{ marginRight: 4 }} />
-                  <Text style={styles.bonusBadgeText}>+₹{bonusVal.toLocaleString('en-IN')} Bonus Added</Text>
+                  <Text style={styles.bonusBadgeText}>{t('paymentBonusAdded', { amount: bonusVal.toLocaleString('en-IN') })}</Text>
                 </View>
               )}
             </View>
@@ -467,20 +467,20 @@ export default function PaymentHistoryScreen() {
             <View style={styles.refBox}>
               <View style={styles.refInfo}>
                 <Text style={styles.refLabel}>
-                  {item.gatewayTransactionId || item.utr_reference ? 'Txn Ref / UTR' : 'Order ID'}:
+                  {item.gatewayTransactionId || item.utr_reference ? t('paymentReferenceUtr') : t('orderId')}
                 </Text>
                 <Text style={styles.refValue} numberOfLines={1}>
                   {refCode}
                 </Text>
               </View>
               <TouchableOpacity
-                onPress={() => handleCopy(String(refCode), 'Reference ID')}
+                onPress={() => handleCopy(String(refCode), t('referenceId'))}
                 style={styles.copyBtn}
                 activeOpacity={0.7}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               >
                 <Ionicons name="copy-outline" size={12} color={theme.colors.primary} />
-                <Text style={styles.copyBtnText}>Copy</Text>
+                <Text style={styles.copyBtnText}>{t("copy")}</Text>
               </TouchableOpacity>
             </View>
           ) : null}
@@ -488,7 +488,7 @@ export default function PaymentHistoryScreen() {
           {item.isManual === 'yes' ? (
             <View style={styles.manualBadgeContainer}>
               <Ionicons name="business-outline" size={12} color="#B45309" />
-              <Text style={styles.manualText}>Branch Office Manual Payment</Text>
+              <Text style={styles.manualText}>{t("branchOfficeManualPayment")}</Text>
             </View>
           ) : null}
         </View>

@@ -11,7 +11,7 @@ import {
   Platform,
   StatusBar,
 } from "react-native";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -26,7 +26,7 @@ import { logger } from '@/utils/logger';
 import FocusAwareStatusBar from "@/common/components/FocusAwareStatusBar";
 
 // Utility function to format date
-const formatDate = (dateString: string) => {
+const formatDate = (dateString: string, t: (key: string) => string) => {
   if (!dateString) return "";
   const date = new Date(dateString);
   if (isNaN(date.getTime())) return dateString;
@@ -40,9 +40,9 @@ const formatDate = (dateString: string) => {
   const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24));
 
   if (diffDays <= 0) {
-    return "Today";
+    return t("today");
   } else if (diffDays === 1) {
-    return "Yesterday";
+    return t("notificationYesterday");
   } else {
     return date.toLocaleDateString("en-US", {
       month: "short",
@@ -90,7 +90,7 @@ const parseRates = (message: string) => {
 
 // Colors mapping helper for notifications category
 const getCategoryColors = (type: string) => {
-  switch (type.toLowerCase()) {
+  switch (normalizeNotificationType(type)) {
     case "offer":
     case "offers":
       return {
@@ -100,6 +100,7 @@ const getCategoryColors = (type: string) => {
       };
     case "transaction":
     case "transactions":
+    case "payment_success":
       return {
         border: "#2196F3",
         bg: "#E3F2FD",
@@ -107,6 +108,8 @@ const getCategoryColors = (type: string) => {
       };
     case "reminder":
     case "reminders":
+    case "due_reminder":
+    case "installment_reminder":
       return {
         border: "#56ab2f",
         bg: "#F1F8E9",
@@ -121,6 +124,7 @@ const getCategoryColors = (type: string) => {
       };
     case "rate":
     case "rates":
+    case "rate_update":
       return {
         border: "#D4AF37", // Gold
         bg: "#FFFDF0",
@@ -139,6 +143,48 @@ const getCategoryColors = (type: string) => {
         bg: "#FFF5F6",
         iconBg: ["#4facfe", "#00f2fe"] as [string, string, ...string[]],
       };
+  }
+};
+
+const normalizeNotificationType = (type?: string) =>
+  String(type || "general")
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_") || "general";
+
+const notificationTypePresentation = (type: string, t: (key: string) => string) => {
+  switch (normalizeNotificationType(type)) {
+    case "rate":
+    case "rates":
+    case "rate_update":
+      return { label: t("notificationTypeRates"), icon: "trending-up-outline" };
+    case "offer":
+    case "offers":
+    case "new_offer":
+      return { label: t("offers"), icon: "gift-outline" };
+    case "reward":
+    case "rewards":
+    case "referral_reward":
+    case "customer_referral_reward":
+      return { label: t("rewards"), icon: "trophy-outline" };
+    case "payment_success":
+    case "transaction":
+    case "transactions":
+      return { label: t("notificationTypePayments"), icon: "wallet-outline" };
+    case "missed_payment":
+      return { label: t("notificationTypeMissedPayments"), icon: "alert-circle-outline" };
+    case "due_reminder":
+    case "installment_reminder":
+    case "reminder":
+    case "reminders":
+      return { label: t("notificationTypePaymentReminders"), icon: "calendar-outline" };
+    case "scheme_matured":
+      return { label: t("notificationTypeMaturedSchemes"), icon: "ribbon-outline" };
+    case "collection":
+    case "new_collection":
+      return { label: t("notificationTypeCollections"), icon: "albums-outline" };
+    default:
+      return { label: t("notificationTypeGeneral"), icon: "notifications-outline" };
   }
 };
 
@@ -167,6 +213,7 @@ const NotificationItem = React.memo(
     onDelete,
     showSilver,
     liveRates,
+    unreadLabel,
   }: {
     item: Notification;
     index: number;
@@ -174,27 +221,34 @@ const NotificationItem = React.memo(
     onDelete: (id: string) => void;
     showSilver: boolean;
     liveRates: any;
+    unreadLabel: string;
   }) => {
+    const { t } = useTranslation();
     const isUnread = item.status === "unread";
     const categoryColors = getCategoryColors(item.type);
-    const isRateType = item.type?.toLowerCase() === "rate" || item.type?.toLowerCase() === "rates";
+    const normalizedType = normalizeNotificationType(item.type);
+    const isRateType = ["rate", "rates", "rate_update"].includes(normalizedType);
 
     const getCategoryIcon = (type: string) => {
-      switch (type.toLowerCase()) {
+      switch (normalizeNotificationType(type)) {
         case "offer":
         case "offers":
           return "gift-outline";
         case "transaction":
         case "transactions":
+        case "payment_success":
           return "wallet-outline";
         case "reminder":
         case "reminders":
+        case "due_reminder":
+        case "installment_reminder":
           return "calendar-outline";
         case "alert":
         case "alerts":
           return "alert-circle-outline";
         case "rate":
         case "rates":
+        case "rate_update":
           return "trending-up-outline";
         case "blog":
         case "blogs":
@@ -258,41 +312,36 @@ const NotificationItem = React.memo(
             {item.message}
           </Text>
 
-          {/* Rates Display Grid */}
+          {/* Gold and silver rates are deliberately separated for quick scanning. */}
           <View style={{
-            backgroundColor: '#FFFDF0',
-            borderRadius: 12,
+            backgroundColor: '#FFFFFF',
+            borderRadius: 14,
             borderWidth: 1,
-            borderColor: '#FEF08A',
-            paddingVertical: 12,
-            paddingHorizontal: 8,
+            borderColor: '#E5E7EB',
+            padding: 8,
             flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'space-around',
             marginBottom: 12,
           }}>
-            <View style={{ alignItems: 'center', flex: 1 }}>
-              <Text style={{ fontSize: 11, fontWeight: '700', color: '#854D0E', marginBottom: 2 }}>22K</Text>
-              <Text style={{ fontSize: 14, fontWeight: '800', color: '#0F1D3A' }}>₹{k22}/g</Text>
-            </View>
-            <View style={{ width: 1, height: 24, backgroundColor: '#FEF08A' }} />
-            <View style={{ alignItems: 'center', flex: 1 }}>
-              <Text style={{ fontSize: 11, fontWeight: '700', color: '#854D0E', marginBottom: 2 }}>18K</Text>
-              <Text style={{ fontSize: 14, fontWeight: '800', color: '#0F1D3A' }}>₹{k18}/g</Text>
-            </View>
-            <View style={{ width: 1, height: 24, backgroundColor: '#FEF08A' }} />
-            <View style={{ alignItems: 'center', flex: 1 }}>
-              <Text style={{ fontSize: 11, fontWeight: '700', color: '#854D0E', marginBottom: 2 }}>14K</Text>
-              <Text style={{ fontSize: 14, fontWeight: '800', color: '#0F1D3A' }}>₹{k14}/g</Text>
+            <View style={{ flex: 1, backgroundColor: '#FFF9E8', borderRadius: 10, padding: 10 }}>
+              <Text style={{ fontSize: 11, fontWeight: '800', color: '#854D0E', marginBottom: 8 }}>{t("gold").toUpperCase()}</Text>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                {[
+                  ['22K', k22],
+                  ['18K', k18],
+                  ['14K', k14],
+                ].map(([label, rate]) => (
+                  <View key={label} style={{ alignItems: 'center', flex: 1 }}>
+                    <Text style={{ fontSize: 10, fontWeight: '700', color: '#8A6420' }}>{label}</Text>
+                    <Text style={{ fontSize: 12, fontWeight: '800', color: '#0F1D3A', marginTop: 2 }}>₹{rate}/g</Text>
+                  </View>
+                ))}
+              </View>
             </View>
             {showSilver && (
-              <>
-                <View style={{ width: 1, height: 24, backgroundColor: '#FEF08A' }} />
-                <View style={{ alignItems: 'center', flex: 1 }}>
-                  <Text style={{ fontSize: 11, fontWeight: '700', color: '#854D0E', marginBottom: 2 }}>Silver</Text>
-                  <Text style={{ fontSize: 14, fontWeight: '800', color: '#0F1D3A' }}>₹{silver}/g</Text>
-                </View>
-              </>
+              <View style={{ width: 92, marginLeft: 8, backgroundColor: '#F4F6F8', borderRadius: 10, padding: 10, justifyContent: 'center' }}>
+                <Text style={{ fontSize: 11, fontWeight: '800', color: '#475569', marginBottom: 5 }}>{t("silver").toUpperCase()}</Text>
+                <Text style={{ fontSize: 14, fontWeight: '800', color: '#0F1D3A' }}>₹{silver}/g</Text>
+              </View>
             )}
           </View>
 
@@ -301,12 +350,12 @@ const NotificationItem = React.memo(
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
               <Ionicons name="time-outline" size={13} color="#9CA3AF" />
               <Text style={{ fontSize: 11, color: "#9CA3AF", marginLeft: 4 }}>
-                {formatDate(item.created_at)}
+                {formatDate(item.created_at, t)}
               </Text>
             </View>
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
               <Text style={{ fontSize: 12, fontWeight: '700', color: '#D4AF37', marginRight: 4 }}>
-                View Gold Rates
+                {t("notificationViewRates")}
               </Text>
               <Ionicons name="arrow-forward" size={14} color="#D4AF37" />
             </View>
@@ -370,7 +419,7 @@ const NotificationItem = React.memo(
             <View style={{ flexDirection: "row", alignItems: "center" }}>
               <Ionicons name="time-outline" size={13} color="#9CA3AF" />
               <Text style={{ fontSize: 11, color: "#9CA3AF", marginLeft: 4 }}>
-                {formatDate(item.created_at)}
+                {formatDate(item.created_at, t)}
               </Text>
             </View>
           </View>
@@ -383,7 +432,7 @@ const NotificationItem = React.memo(
         <Pressable
           onPress={() => onPress(item.id.toString())}
           style={({ pressed }) => ({
-            backgroundColor: "white",
+            backgroundColor: isUnread ? '#FFFDF5' : "white",
             padding: 16,
             borderRadius: 16,
             // Shadow for card styling
@@ -393,24 +442,24 @@ const NotificationItem = React.memo(
             shadowRadius: 6,
             elevation: 2,
             borderWidth: 1,
-            borderColor: isUnread ? '#FEF08A' : '#F3F4F6',
+            borderColor: isUnread ? '#E8C969' : '#E5E7EB',
             // Dynamic left border accent for unread items
             borderLeftWidth: 4,
             borderLeftColor: categoryColors.border,
             transform: [{ scale: pressed ? 0.99 : 1 }],
           })}
         >
-          {/* Unread "NEW" Tag */}
+          {/* Unread state remains visible without overwhelming the category color. */}
           {isUnread && (
             <View style={{
-              backgroundColor: '#FEF3C7',
+              backgroundColor: '#FFF3CD',
               paddingHorizontal: 8,
               paddingVertical: 2,
               borderRadius: 20,
               alignSelf: "flex-start",
               marginBottom: 8,
             }}>
-              <Text style={{ fontSize: 9, color: '#854D0E', fontWeight: "800" }}>NEW</Text>
+              <Text style={{ fontSize: 9, color: '#854D0E', fontWeight: "800" }}>{unreadLabel}</Text>
             </View>
           )}
 
@@ -425,9 +474,11 @@ const NotificationItem = React.memo(
 export default function NotificationsScreen() {
   const theme = useAppTheme();
   const router = useRouter();
+  const { notificationId: openedNotificationId } = useLocalSearchParams<{ notificationId?: string }>();
   const { user } = useGlobalStore();
   const { isVisible } = useAppVisibility();
   const { refreshCount } = useUnreadNotifications();
+  const { t, locale } = useTranslation();
   
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [categorizedNotifications, setCategorizedNotifications] = useState<NotificationResponse>({});
@@ -442,12 +493,20 @@ export default function NotificationsScreen() {
   const showSilver = isVisible("showSilverRate");
   const unreadCount = notifications.filter((n) => n.status === "unread").length;
 
-  const filterOptions = [
-    { label: "Gold Rates", value: "rates", icon: "trending-up-outline" },
-    { label: "All", value: "all", icon: "grid-outline" },
-    { label: "Offers", value: "offers", icon: "gift-outline" },
-    { label: "Rewards", value: "rewards", icon: "trophy-outline" },
-  ];
+  const filterOptions = useMemo(() => {
+    const types = Array.from(new Set(notifications.map((item) => normalizeNotificationType(item.type))));
+    const typeOptions = types.map((type) => ({ value: type, ...notificationTypePresentation(type, t) }));
+
+    return typeOptions.length > 1
+      ? [{ label: t("notificationFilterAll"), value: "all", icon: "grid-outline" }, ...typeOptions]
+      : typeOptions;
+  }, [notifications, t, locale]);
+
+  useEffect(() => {
+    if (filterOptions.length > 0 && !filterOptions.some((option) => option.value === activeFilter)) {
+      setActiveFilter(filterOptions[0].value);
+    }
+  }, [filterOptions, activeFilter]);
 
   // Fetch Fallback Gold & Silver Rates from API (Checking both /home and /rates with separate try-catch)
   const fetchLiveRates = async () => {
@@ -506,12 +565,12 @@ export default function NotificationsScreen() {
 
       if (!user?.id) {
         logger.error("❌ No user ID available for fetching notifications");
-        setError("User not authenticated");
+        setError(t("notificationNotAuthenticated"));
         return;
       }
 
       logger.log("🔔 Fetching notifications from API for user:", user.id);
-      const response = await api.get(`/notifications/${user.id}`);
+      const response = await api.get(`/notifications/${user.id}`, { params: { format: 'all' } });
       logger.log("✅ Notifications API response:", response.data);
 
       const responseData = response.data;
@@ -554,7 +613,7 @@ export default function NotificationsScreen() {
       setNotifications(notificationsList);
     } catch (error: any) {
       logger.error("Error fetching notifications:", error);
-      setError(error.response?.data?.message || "Failed to load notifications");
+      setError(error.response?.data?.message || t("notificationLoadFailed"));
       setNotifications([]);
       setCategorizedNotifications({});
     } finally {
@@ -604,34 +663,45 @@ export default function NotificationsScreen() {
     }
   };
 
+  useEffect(() => {
+    if (!openedNotificationId || loading || selectedNotification?.id === Number(openedNotificationId)) {
+      return;
+    }
+
+    const notification = notifications.find((item) => String(item.id) === String(openedNotificationId));
+    if (notification) {
+      setSelectedNotification(notification);
+      setModalVisible(true);
+      markAsRead(String(notification.id));
+    }
+  }, [openedNotificationId, loading, notifications, selectedNotification?.id]);
+
   const closeModal = () => {
     setModalVisible(false);
     setSelectedNotification(null);
+    if (openedNotificationId) router.setParams({ notificationId: undefined });
   };
 
   // Filter notifications by Active Chip
   const filteredNotifications = useMemo(() => {
     return notifications.filter((item) => {
-      const type = item.type?.toLowerCase() || "";
+      const type = normalizeNotificationType(item.type);
       if (activeFilter === "all") return true;
-      if (activeFilter === "rates") return type === "rate" || type === "rates";
-      if (activeFilter === "offers") return type === "offer" || type === "offers";
-      if (activeFilter === "rewards") return type === "reward" || type === "rewards";
-      return true;
+      return type === activeFilter;
     });
   }, [notifications, activeFilter]);
 
   // Group filtered notifications by Date
   const groupedByDate = useMemo(() => {
     return filteredNotifications.reduce((acc: { [date: string]: Notification[] }, n) => {
-      const date = formatDate(n.created_at);
+      const date = formatDate(n.created_at, t);
       if (!acc[date]) {
         acc[date] = [];
       }
       acc[date].push(n);
       return acc;
     }, {});
-  }, [filteredNotifications]);
+  }, [filteredNotifications, t, locale]);
 
   return (
     <View style={{ flex: 1 }}>
@@ -667,7 +737,7 @@ export default function NotificationsScreen() {
                 color: "#0F1D3A", // Dark navy title
                 fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
               }}>
-                Notifications
+                {t("notifications")}
               </Text>
               {/* Thick gold underline left-aligned */}
               <View style={{
@@ -706,8 +776,8 @@ export default function NotificationsScreen() {
                     paddingVertical: 8,
                     borderRadius: 20,
                     borderWidth: 1,
-                    borderColor: isSelected ? '#D4AF37' : '#E5E7EB',
-                    backgroundColor: isSelected ? 'rgba(212, 175, 55, 0.08)' : 'white',
+                    borderColor: isSelected ? '#B68A20' : '#E5E7EB',
+                    backgroundColor: isSelected ? '#C79A2B' : 'white',
                     shadowColor: '#000',
                     shadowOffset: { width: 0, height: 1 },
                     shadowOpacity: isSelected ? 0.02 : 0.01,
@@ -718,14 +788,14 @@ export default function NotificationsScreen() {
                   <Ionicons
                     name={option.icon as any}
                     size={15}
-                    color={isSelected ? '#D4AF37' : '#6B7280'}
+                    color={isSelected ? 'white' : '#6B7280'}
                     style={{ marginRight: 6 }}
                   />
                   <Text
                     style={{
                       fontSize: 12,
                       fontWeight: isSelected ? '700' : '500',
-                      color: isSelected ? '#D4AF37' : '#6B7280',
+                      color: isSelected ? 'white' : '#6B7280',
                     }}
                   >
                     {option.label}
@@ -760,7 +830,7 @@ export default function NotificationsScreen() {
               <View style={{ flex: 1, justifyContent: "center", alignItems: "center", paddingVertical: 80 }}>
                 <ActivityIndicator size="large" color="#D4AF37" />
                 <Text style={{ marginTop: 16, fontSize: 14, color: "#666" }}>
-                  Loading notifications...
+                  {t("loading")}
                 </Text>
               </View>
             )}
@@ -780,7 +850,7 @@ export default function NotificationsScreen() {
                     borderRadius: 12,
                   }}
                 >
-                  <Text style={{ color: "white", fontWeight: "700" }}>Try Again</Text>
+                  <Text style={{ color: "white", fontWeight: "700" }}>{t("tryAgain")}</Text>
                 </TouchableOpacity>
               </View>
             )}
@@ -811,6 +881,7 @@ export default function NotificationsScreen() {
                       onDelete={deleteNotification}
                       showSilver={showSilver}
                       liveRates={liveRates}
+                      unreadLabel={t("notificationUnread")}
                     />
                   ))}
                 </View>
@@ -832,10 +903,10 @@ export default function NotificationsScreen() {
                   <Ionicons name="notifications-off-outline" size={44} color="#D4AF37" />
                 </View>
                 <Text style={{ fontSize: 18, fontWeight: "700", color: "#0F1D3A", marginBottom: 6 }}>
-                  No Notifications
+                  {t("notificationEmpty")}
                 </Text>
                 <Text style={{ fontSize: 13, color: "#6B7280", textAlign: "center", maxWidth: "80%", lineHeight: 20 }}>
-                  You don't have any notifications in this section. We will notify you when new rates or offers are live.
+                  {t("notificationEmptyDescription")}
                 </Text>
               </View>
             )}
@@ -868,30 +939,27 @@ export default function NotificationsScreen() {
               elevation: 10,
               overflow: 'hidden'
             }}>
-              {/* Modal Banner */}
-              <LinearGradient
-                colors={['#0F1D3A', '#850111']}
-                style={{ padding: 24, alignItems: 'center' }}
-              >
+              {/* Soft neutral header keeps detail content readable across notification types. */}
+              <View style={{ padding: 22, alignItems: 'center', backgroundColor: '#FFF8E7', borderBottomWidth: 1, borderBottomColor: '#F5E4B3' }}>
                 <View style={{
-                  width: 50, height: 50, borderRadius: 25, backgroundColor: 'rgba(255,255,255,0.2)',
+                  width: 50, height: 50, borderRadius: 25, backgroundColor: '#E8C969',
                   justifyContent: 'center', alignItems: 'center', marginBottom: 12
                 }}>
-                  <Ionicons name="notifications" size={24} color="white" />
+                  <Ionicons name="notifications" size={24} color="#5D4210" />
                 </View>
-                <Text style={{ fontSize: 18, fontWeight: "800", color: "white", textAlign: "center" }}>
+                <Text style={{ fontSize: 18, fontWeight: "800", color: "#172033", textAlign: "center" }}>
                   {selectedNotification?.title}
                 </Text>
-                <Text style={{ fontSize: 12, color: "rgba(255,255,255,0.7)", marginTop: 4 }}>
-                  {selectedNotification && formatDate(selectedNotification.created_at)}
+                <Text style={{ fontSize: 12, color: "#6B7280", marginTop: 5 }}>
+                  {selectedNotification && formatDate(selectedNotification.created_at, t)}
                 </Text>
                 <TouchableOpacity
                   onPress={closeModal}
-                  style={{ position: 'absolute', top: 16, right: 16 }}
+                  style={{ position: 'absolute', top: 14, right: 14, padding: 2 }}
                 >
-                  <Ionicons name="close-circle" size={26} color="rgba(255,255,255,0.5)" />
+                  <Ionicons name="close-circle" size={26} color="#9A7B31" />
                 </TouchableOpacity>
-              </LinearGradient>
+              </View>
 
               {/* Modal Body */}
               <View style={{ padding: 24 }}>
@@ -916,7 +984,7 @@ export default function NotificationsScreen() {
                           marginTop: 20,
                         }}
                       >
-                        <Text style={{ fontSize: 15, fontWeight: "700", color: "white" }}>View Rate Chart</Text>
+                        <Text style={{ fontSize: 15, fontWeight: "700", color: "white" }}>{t("notificationViewChart")}</Text>
                       </TouchableOpacity>
                     )}
                     {(selectedNotification.type?.toLowerCase() === "offer" || selectedNotification.type?.toLowerCase() === "offers") && (
@@ -933,7 +1001,7 @@ export default function NotificationsScreen() {
                           marginTop: 20,
                         }}
                       >
-                        <Text style={{ fontSize: 15, fontWeight: "700", color: "white" }}>View Offers</Text>
+                        <Text style={{ fontSize: 15, fontWeight: "700", color: "white" }}>{t("viewOffers")}</Text>
                       </TouchableOpacity>
                     )}
                     {(selectedNotification.type?.toLowerCase() === "reward" || selectedNotification.type?.toLowerCase() === "rewards") && (
@@ -950,24 +1018,12 @@ export default function NotificationsScreen() {
                           marginTop: 20,
                         }}
                       >
-                        <Text style={{ fontSize: 15, fontWeight: "700", color: "white" }}>View Rewards</Text>
+                        <Text style={{ fontSize: 15, fontWeight: "700", color: "white" }}>{t("notificationViewRewards")}</Text>
                       </TouchableOpacity>
                     )}
                   </>
                 )}
 
-                <TouchableOpacity
-                  onPress={closeModal}
-                  style={{
-                    backgroundColor: '#0F1D3A',
-                    paddingVertical: 12,
-                    borderRadius: 12,
-                    alignItems: "center",
-                    marginTop: 12,
-                  }}
-                >
-                  <Text style={{ fontSize: 15, fontWeight: "700", color: "white" }}>Dismiss</Text>
-                </TouchableOpacity>
               </View>
             </View>
           </View>

@@ -569,7 +569,7 @@ export default function ForgotMpin() {
         const errorData = error.response.data;
         setError(errorData.message || t("failedToSendOtp"));
       } else if (error.message?.includes("Network request failed")) {
-        setError("Network error. Please check your internet connection.");
+        setError(t("checkInternetConnection"));
       } else {
         setError(t("failedToSendOtp"));
       }

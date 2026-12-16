@@ -412,7 +412,7 @@ export default function GiftsScreen() {
           <View style={styles.stepContent}>
             <Text style={styles.stepTitle}>Collect at Nearest Showroom</Text>
             <Text style={styles.stepDesc}>
-              Visit any showroom, display your Scheme Account No. in the app, and collect your gift with photo proof!
+              {t('giftHandoverVerification')}
             </Text>
           </View>
         </View>

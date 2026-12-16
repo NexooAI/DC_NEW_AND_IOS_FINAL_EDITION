@@ -19,6 +19,7 @@ import { useResponsiveLayout } from "@/hooks/useResponsiveLayout";
 import { useFirstLaunch } from "@/common/hooks/useFirstLaunch";
 import apiClient from "@/services/api";
 import { resolveImageSource } from "@/utils/imageUtils";
+import { useTranslation } from "@/hooks/useTranslation";
 
 import { logger } from "@/utils/logger";
 
@@ -46,6 +47,7 @@ const getSecureItemWithTimeout = async (key: string, timeoutMs = 1500): Promise<
 };
 
 export default function AuthGuard() {
+  const { t } = useTranslation();
   const router = useRouter();
   const { login, isLoggedIn, user } = useGlobalStore();
   const { isFirstLaunch } = useFirstLaunch();
@@ -334,15 +336,15 @@ export default function AuthGuard() {
     const getStatusText = () => {
       switch (authStatus) {
         case "checking":
-          return "Checking authentication...";
+          return t("startupCheckingAuthentication");
         case "validating":
-          return "Validating token...";
+          return t("startupValidatingSession");
         case "navigating":
-          return "Redirecting...";
+          return t("startupRedirecting");
         case "error":
-          return "Authentication error, redirecting...";
+          return t("startupAuthenticationError");
         default:
-          return "Loading...";
+          return t("loading");
       }
     };
 
@@ -363,7 +365,7 @@ export default function AuthGuard() {
           {/* Top Heritage & Offer Highlight Pill */}
           <View style={styles.topPromoPill}>
             <Text style={styles.topPromoText}>
-              ✨ 916 BIS HALLMARKED GOLD • DIGITAL CHIT SAVINGS ✨
+              ✨ {t("startupPromoHeading")} ✨
             </Text>
           </View>
 
@@ -379,23 +381,23 @@ export default function AuthGuard() {
           <Text style={styles.brandTitle}>
             {(theme?.constants?.customerName || "Sri Murugan Gold House").toUpperCase()}
           </Text>
-          <Text style={styles.brandTagline}>Generations of Trust</Text>
+          <Text style={styles.brandTagline}>{t("generationsOfTrust")}</Text>
 
           {/* Bottom Promotional Highlights Strip */}
           <View style={styles.bottomPromoCard}>
             <View style={styles.promoItem}>
-              <Text style={styles.promoTitle}>11 Months</Text>
-              <Text style={styles.promoSub}>Easy Plans</Text>
+              <Text style={styles.promoTitle}>{t("startupPromoMonths")}</Text>
+              <Text style={styles.promoSub}>{t("startupPromoEasyPlans")}</Text>
             </View>
             <View style={styles.promoDivider} />
             <View style={styles.promoItem}>
-              <Text style={styles.promoTitle}>0% Wastage</Text>
-              <Text style={styles.promoSub}>Bonus Value</Text>
+              <Text style={styles.promoTitle}>{t("startupPromoWastage")}</Text>
+              <Text style={styles.promoSub}>{t("startupPromoBonus")}</Text>
             </View>
             <View style={styles.promoDivider} />
             <View style={styles.promoItem}>
-              <Text style={styles.promoTitle}>100% Safe</Text>
-              <Text style={styles.promoSub}>Live Passbook</Text>
+              <Text style={styles.promoTitle}>{t("startupPromoSafe")}</Text>
+              <Text style={styles.promoSub}>{t("startupPromoPassbook")}</Text>
             </View>
           </View>
 

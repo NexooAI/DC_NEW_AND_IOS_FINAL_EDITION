@@ -40,7 +40,9 @@ let Marker: any;
 let PROVIDER_GOOGLE: any;
 
 if (Platform.OS === "web") {
-  MapView = ({ children, style }: any) => (
+  MapView = ({ children, style }: any) => {
+    const { t } = useTranslation();
+    return (
     <View
       style={[
         style,
@@ -53,9 +55,10 @@ if (Platform.OS === "web") {
         },
       ]}
     >
-      <Text style={{ color: "#666" }}>Map view is not supported on web</Text>
+      <Text style={{ color: "#666" }}>{t("storeMapWebUnsupported")}</Text>
     </View>
-  );
+    );
+  };
   Marker = () => null;
 } else {
   try {
@@ -65,11 +68,14 @@ if (Platform.OS === "web") {
     PROVIDER_GOOGLE = maps.PROVIDER_GOOGLE;
   } catch (err) {
     console.error("Failed to load react-native-maps:", err);
-    MapView = ({ children, style }: any) => (
+    MapView = ({ children, style }: any) => {
+      const { t } = useTranslation();
+      return (
       <View style={[style, { flex: 1, backgroundColor: "#e5e5e5", alignItems: "center", justifyContent: "center" }]}>
-        <Text style={{ color: "#666" }}>Unable to load map</Text>
+        <Text style={{ color: "#666" }}>{t("storeMapLoadFailed")}</Text>
       </View>
-    );
+      );
+    };
     Marker = () => null;
   }
 }

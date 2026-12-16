@@ -10,11 +10,13 @@ import {
 import { COLORS } from "@/constants/colors";
 import * as LocalAuthentication from "expo-local-authentication";
 import * as SecureStore from "expo-secure-store";
+import { useTranslation } from "@/hooks/useTranslation";
 
 // Key for storing MPIN
 const MPIN_KEY = "user_mpin";
 
 export default function AuthScreen({ navigation }: { navigation: any }) {
+  const { t } = useTranslation();
   const [isMpinSet, setIsMpinSet] = useState(false);
   const [mpin, setMpin] = useState(""); // For setting a new MPIN
   const [enteredMpin, setEnteredMpin] = useState(""); // For verifying MPIN
@@ -48,15 +50,15 @@ export default function AuthScreen({ navigation }: { navigation: any }) {
   // Set a new MPIN
   const handleSetMpin = async () => {
     if (mpin.length < 4) {
-      Alert.alert("Error", "MPIN must be at least 4 digits");
+      Alert.alert(t("error"), t("pleaseEnter4DigitMpin"));
       return;
     }
     try {
       await SecureStore.setItemAsync(MPIN_KEY, mpin);
-      Alert.alert("Success", "MPIN set successfully!");
+      Alert.alert(t("success"), t("mpinSetSuccess"));
       setIsMpinSet(true);
     } catch (error) {
-      Alert.alert("Error", "Failed to set MPIN");
+      Alert.alert(t("error"), t("anUnexpectedError"));
     }
   };
 
@@ -67,7 +69,7 @@ export default function AuthScreen({ navigation }: { navigation: any }) {
       // Alert.alert("Success", "MPIN verified!");
       navigation.navigate("Home"); // Replace "Home" with your main screen's route
     } else {
-      Alert.alert("Error", "Incorrect MPIN");
+      Alert.alert(t("error"), t("incorrectMpin"));
     }
   };
 
@@ -75,63 +77,63 @@ export default function AuthScreen({ navigation }: { navigation: any }) {
   const handleBiometricAuth = async () => {
     if (!biometricSupported) {
       Alert.alert(
-        "Biometrics not supported",
-        "Your device does not support biometric authentication."
+        t("error"),
+        t("biometricNotSupported")
       );
       return;
     }
     const result = await LocalAuthentication.authenticateAsync({
-      promptMessage: "Authenticate with Biometrics",
-      fallbackLabel: "Enter MPIN", // Fallback to MPIN if needed
+      promptMessage: t("biometricLogin"),
+      fallbackLabel: t("enterMpin"),
     });
     if (result.success) {
-      Alert.alert("Success", "Biometric authentication successful!");
+      Alert.alert(t("success"), t("biometricSuccess"));
       navigation.navigate("Home"); // Replace "Home" with your main screen's route
     } else {
-      Alert.alert("Authentication failed", "Please try again or use MPIN.");
+      Alert.alert(t("authenticationFailed"), t("tryAgain"));
     }
   };
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Login</Text>
+      <Text style={styles.title}>{t("login")}</Text>
 
       {/* If device supports and has biometrics enrolled, show biometric button */}
       {biometricSupported && biometricEnabled && (
         <TouchableOpacity style={styles.button} onPress={handleBiometricAuth}>
-          <Text style={styles.buttonText}>Login with Biometrics</Text>
+          <Text style={styles.buttonText}>{t("biometricLogin")}</Text>
         </TouchableOpacity>
       )}
 
       {/* MPIN setup/verification flow */}
       {!isMpinSet ? (
         <>
-          <Text style={styles.subtitle}>Set Your MPIN</Text>
+          <Text style={styles.subtitle}>{t("setMpinTitle")}</Text>
           <TextInput
             style={styles.input}
-            placeholder="Enter MPIN"
+            placeholder={t("enterMpin")}
             secureTextEntry
             keyboardType="numeric"
             value={mpin}
             onChangeText={setMpin}
           />
           <TouchableOpacity style={styles.button} onPress={handleSetMpin}>
-            <Text style={styles.buttonText}>Set MPIN</Text>
+            <Text style={styles.buttonText}>{t("setMpinButton")}</Text>
           </TouchableOpacity>
         </>
       ) : (
         <>
-          <Text style={styles.subtitle}>Enter Your MPIN</Text>
+          <Text style={styles.subtitle}>{t("enterMpin")}</Text>
           <TextInput
             style={styles.input}
-            placeholder="Enter MPIN"
+            placeholder={t("enterMpin")}
             secureTextEntry
             keyboardType="numeric"
             value={enteredMpin}
             onChangeText={setEnteredMpin}
           />
           <TouchableOpacity style={styles.button} onPress={handleVerifyMpin}>
-            <Text style={styles.buttonText}>Verify MPIN</Text>
+            <Text style={styles.buttonText}>{t("authVerifyMpin")}</Text>
           </TouchableOpacity>
         </>
       )}

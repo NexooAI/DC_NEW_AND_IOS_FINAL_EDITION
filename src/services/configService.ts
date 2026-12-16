@@ -52,6 +52,46 @@ const applyFestivalLogoConfig = (sourceConfig: any, appConfigAny: any) => {
   }
 };
 
+const normalizeSocialLink = (raw: any, baseUrl: string): string => {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return `${baseUrl.replace(/\/$/, '')}/${trimmed.replace(/^[@/]+/, '')}`;
+};
+
+const applyRemoteSupportAndSocialConfig = (sourceConfig: any, appConfigAny: any) => {
+  const support = sourceConfig?.support || {};
+  const urls = sourceConfig?.urls || {};
+  if (!appConfigAny.brand || typeof appConfigAny.brand !== 'object') {
+    appConfigAny.brand = {};
+  }
+  if (support.phoneNumber) {
+    appConfigAny.brand.mobile = String(support.phoneNumber).trim();
+  }
+  if (support.whatsappNumber) {
+    const wa = String(support.whatsappNumber).trim();
+    appConfigAny.brand.whatsapp = wa;
+    appConfigAny.whatsapp = wa;
+  }
+  if (support.email) {
+    appConfigAny.brand.email = String(support.email).trim();
+  }
+  if (support.instagramUrl) {
+    appConfigAny.brand.instagram = normalizeSocialLink(support.instagramUrl, 'https://instagram.com');
+  }
+  if (support.facebookUrl) {
+    appConfigAny.brand.facebook = normalizeSocialLink(support.facebookUrl, 'https://facebook.com');
+  }
+  if (urls.youtubeUrl) {
+    const yt = normalizeSocialLink(urls.youtubeUrl, 'https://youtube.com');
+    appConfigAny.brand.youtubeUrl = yt;
+    appConfigAny.youtubeUrl = yt;
+  }
+  if (urls.website) {
+    appConfigAny.brand.website = String(urls.website).trim();
+  }
+};
+
 export const fetchRemoteConfig = async (): Promise<typeof APP_CONFIG> => {
   try {
     logger.auth('🔄 Fetching remote app configuration...');
@@ -84,6 +124,7 @@ export const fetchRemoteConfig = async (): Promise<typeof APP_CONFIG> => {
         }
       }
       applyFestivalLogoConfig(remoteConfig, appConfigAny);
+      applyRemoteSupportAndSocialConfig(remoteConfig, appConfigAny);
 
       return APP_CONFIG;
     }
@@ -116,6 +157,7 @@ export const fetchRemoteConfig = async (): Promise<typeof APP_CONFIG> => {
         }
       }
       applyFestivalLogoConfig(cachedConfig, appConfigAny);
+      applyRemoteSupportAndSocialConfig(cachedConfig, appConfigAny);
 
       return APP_CONFIG;
     }

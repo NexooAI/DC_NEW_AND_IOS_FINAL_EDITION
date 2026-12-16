@@ -330,7 +330,7 @@ const LuckyDrawCard = ({
                 {t("luckyDrawYouWonBadge") || "YOU WON! 🎉"}
               </ResponsiveText>
               <ResponsiveText color="#fff" size="xs" weight="semibold" style={styles.foilSubText}>
-                Tap to scratch & claim!
+                {t('luckyDrawTapToReveal')}
               </ResponsiveText>
             </LinearGradient>
           </TouchableOpacity>
@@ -604,12 +604,14 @@ export default function LuckyDraw() {
                   {t("luckyDrawBannerSubtitle")}
                 </ResponsiveText>
 
-                <View style={styles.winnersTicker}>
-                  <Ionicons name="notifications-outline" size={14} color="#FFD700" />
-                  <ResponsiveText color="#FFD700" size="xs" style={{ marginLeft: 6 }}>
-                    {recentWinner || t("luckyDrawRecentWinner")}
-                  </ResponsiveText>
-                </View>
+                {recentWinner ? (
+                  <View style={styles.winnersTicker}>
+                    <Ionicons name="notifications-outline" size={14} color="#FFD700" />
+                    <ResponsiveText color="#FFD700" size="xs" style={{ marginLeft: 6 }}>
+                      {recentWinner}
+                    </ResponsiveText>
+                  </View>
+                ) : null}
               </View>
 
               <View style={styles.bannerIconContainer}>

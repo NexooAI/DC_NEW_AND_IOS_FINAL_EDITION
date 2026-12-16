@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
+import APP_CONFIG from "@/constants/appConfig";
 import {
   TouchableOpacity,
   Modal,
@@ -71,8 +72,16 @@ const FloatingChatButton = () => {
   const pulseValue = useRef(new Animated.Value(1)).current;
   const modalSlide = useRef(new Animated.Value(height)).current;
 
-  // Support Number (from FAQ)
-  const SUPPORT_NUMBER = "919061803999";
+  // Support Number (from live remote config or fallback)
+  const remoteBrand = (APP_CONFIG as any)?.brand || {};
+  const rawSupportNum =
+    remoteBrand.whatsapp ||
+    (APP_CONFIG as any)?.whatsapp ||
+    remoteBrand.mobile ||
+    (APP_CONFIG as any)?.constants?.whatsapp ||
+    (APP_CONFIG as any)?.constants?.mobile ||
+    "919061803999";
+  const SUPPORT_NUMBER = String(rawSupportNum).replace(/[^\d]/g, "") || "919061803999";
 
   // FAQ Data (Updated for Jewelry & Schemes)
   const FAQ_QUESTIONS = [

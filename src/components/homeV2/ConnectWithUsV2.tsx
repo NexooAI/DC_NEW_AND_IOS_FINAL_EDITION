@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import {
   View,
   Text,
@@ -12,6 +12,8 @@ import { Ionicons, FontAwesome5 } from "@expo/vector-icons";
 import { moderateScale } from "react-native-size-matters";
 import useGlobalStore, { useAppTheme } from "@/store/global.store";
 import { useTranslation } from "@/hooks/useTranslation";
+import APP_CONFIG from "@/constants/appConfig";
+import { fetchRemoteConfig } from "@/services/configService";
 
 interface ConnectWithUsV2Props {
   socialMediaUrls?: any;
@@ -22,6 +24,19 @@ export const ConnectWithUsV2: React.FC<ConnectWithUsV2Props> = ({
 }) => {
   const { t } = useTranslation();
   const theme = useAppTheme();
+  const [, setConfigTick] = useState(0);
+
+  useEffect(() => {
+    let mounted = true;
+    fetchRemoteConfig()
+      .then(() => {
+        if (mounted) setConfigTick((n) => n + 1);
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   const handleOpenUrl = async (url: string, platform: string) => {
     try {
@@ -40,7 +55,9 @@ export const ConnectWithUsV2: React.FC<ConnectWithUsV2Props> = ({
   };
 
   const handleInstagram = () => {
+    const remoteBrand = (APP_CONFIG as any)?.brand || {};
     const url =
+      remoteBrand.instagram ||
       socialMediaUrls?.[0]?.intsa_url ||
       socialMediaUrls?.[0]?.insta_url ||
       (theme.constants as any)?.instagram ||
@@ -49,7 +66,9 @@ export const ConnectWithUsV2: React.FC<ConnectWithUsV2Props> = ({
   };
 
   const handleFacebook = () => {
+    const remoteBrand = (APP_CONFIG as any)?.brand || {};
     const url =
+      remoteBrand.facebook ||
       socialMediaUrls?.[0]?.facebook_url ||
       (theme.constants as any)?.facebook ||
       "https://www.facebook.com/";
@@ -57,7 +76,9 @@ export const ConnectWithUsV2: React.FC<ConnectWithUsV2Props> = ({
   };
 
   const handleYouTube = () => {
+    const remoteBrand = (APP_CONFIG as any)?.brand || {};
     const url =
+      remoteBrand.youtubeUrl ||
       socialMediaUrls?.[0]?.youtube_url ||
       (theme.constants as any)?.youtube ||
       "https://www.youtube.com/";
@@ -65,9 +86,13 @@ export const ConnectWithUsV2: React.FC<ConnectWithUsV2Props> = ({
   };
 
   const handleWhatsApp = () => {
+    const remoteBrand = (APP_CONFIG as any)?.brand || {};
     const rawNumber =
+      remoteBrand.whatsapp ||
+      (APP_CONFIG as any)?.whatsapp ||
       socialMediaUrls?.[0]?.whatsapp_number ||
       (theme.constants as any)?.whatsapp ||
+      remoteBrand.mobile ||
       (theme.constants as any)?.mobile ||
       "919876543210";
     const cleanNumber = String(rawNumber).replace(/[^\d]/g, "");

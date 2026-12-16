@@ -775,7 +775,7 @@ export default function MpinVerify() {
         logger.log(
           "🔐 MPIN Verification - No mobile number found"
         );
-        showErrorModal(t("error"), "User mobile number not found");
+        showErrorModal(t("error"), t("mobileNumberNotFound"));
         setLoading(false);
         return;
       }
@@ -783,7 +783,7 @@ export default function MpinVerify() {
       // Validate mobile number format
       const mobileRegex = /^[6-9]\d{9}$/;
       if (!mobileRegex.test(activeMobileNumber)) {
-        showErrorModal(t("error"), "Invalid mobile number format");
+        showErrorModal(t("error"), t("pleaseEnterValidIndianMobile"));
         setLoading(false);
         return;
       }

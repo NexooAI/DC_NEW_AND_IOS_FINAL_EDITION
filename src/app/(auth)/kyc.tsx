@@ -23,6 +23,7 @@ import { theme } from "@/constants/theme";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { COLORS } from "@/constants/colors";
+import { useTranslation } from "@/hooks/useTranslation";
 
 const { width } = Dimensions.get("window");
 const logoWidth = width * 0.48;
@@ -92,6 +93,7 @@ const ErrorAlert = ({
 };
 
 export default function BasicDetailsForm() {
+  const { t } = useTranslation();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [referralCode, setReferralCode] = useState("");
@@ -146,11 +148,11 @@ export default function BasicDetailsForm() {
 
   const validateName = (value: string) => {
     if (!value.trim()) {
-      setNameError("Please enter your full name");
+      setNameError(t("enterYourFullName"));
       return false;
     }
     if (value.trim().length < 2) {
-      setNameError("Name must be at least 2 characters");
+      setNameError(t("nameMustBeAtLeast2Characters"));
       return false;
     }
     setNameError("");
@@ -159,11 +161,11 @@ export default function BasicDetailsForm() {
 
   const validateEmail = (value: string) => {
     if (!value.trim()) {
-      setEmailError("Please enter your email address");
+      setEmailError(t("enterYourEmailAddress"));
       return false;
     }
     if (!/^\w+([.-]?\w+)*@\w+([.-]?\w+)*(\.\w{2,3})+$/.test(value)) {
-      setEmailError("Please enter a valid email address");
+      setEmailError(t("pleaseEnterAValidEmailAddress"));
       return false;
     }
     setEmailError("");
@@ -172,11 +174,11 @@ export default function BasicDetailsForm() {
 
   const validateReferralCode = (value: string) => {
     if (value && value.length > 0 && value.length < 6) {
-      setReferralError("Referral code must be 6 characters");
+      setReferralError(t("referralCodeMustBe6Characters"));
       return false;
     }
     if (value && !/^[A-Z0-9]{6}$/.test(value)) {
-      setReferralError("Invalid referral code format");
+      setReferralError(t("invalidReferralCodeFormat"));
       return false;
     }
     setReferralError("");
@@ -243,9 +245,9 @@ export default function BasicDetailsForm() {
 
           <View style={styles.formContainer}>
             <View style={styles.cardContainer}>
-              <Text style={styles.pageTitle}>Almost There!</Text>
+              <Text style={styles.pageTitle}>{t("authAlmostThere")}</Text>
               <Text style={styles.subtitle}>
-                Complete your registration details
+                {t("authCompleteRegistrationDetails")}
               </Text>
 
               <ScrollView
@@ -265,7 +267,7 @@ export default function BasicDetailsForm() {
                       />
                     </View>
                     <View style={styles.inputContent}>
-                      <Text style={styles.inputLabel}>Registered Mobile</Text>
+                      <Text style={styles.inputLabel}>{t("authRegisteredMobile")}</Text>
                       <TextInput
                         style={[styles.input, styles.disabledInput]}
                         value={mobileStr}
@@ -287,10 +289,10 @@ export default function BasicDetailsForm() {
                       />
                     </View>
                     <View style={styles.inputContent}>
-                      <Text style={styles.inputLabel}>Full Name *</Text>
+                      <Text style={styles.inputLabel}>{t("fullName")} *</Text>
                       <TextInput
                         style={styles.input}
-                        placeholder="Enter your full name"
+                        placeholder={t("enterYourFullName")}
                         placeholderTextColor="rgba(255,255,255,0.6)"
                         value={name}
                         onChangeText={(text) => {
@@ -317,10 +319,10 @@ export default function BasicDetailsForm() {
                       />
                     </View>
                     <View style={styles.inputContent}>
-                      <Text style={styles.inputLabel}>Email Address *</Text>
+                      <Text style={styles.inputLabel}>{t("email")} *</Text>
                       <TextInput
                         style={styles.input}
-                        placeholder="Enter your email address"
+                        placeholder={t("enterYourEmailAddress")}
                         placeholderTextColor="rgba(255,255,255,0.6)"
                         value={email}
                         onChangeText={(text) => {
@@ -350,11 +352,11 @@ export default function BasicDetailsForm() {
                     </View>
                     <View style={styles.inputContent}>
                       <Text style={styles.inputLabel}>
-                        Referral Code (Optional)
+                        {t("referralByOptional")}
                       </Text>
                       <TextInput
                         style={styles.input}
-                        placeholder="6 alphanumeric characters"
+                        placeholder={t("alphanumericCharacters")}
                         placeholderTextColor="rgba(255,255,255,0.6)"
                         value={referralCode}
                         onChangeText={handleReferralCodeChange}
@@ -375,7 +377,7 @@ export default function BasicDetailsForm() {
                         color={COLORS.green}
                       />
                       <Text style={styles.successText}>
-                        Valid referral code!
+                        {t("validReferralCode")}
                       </Text>
                     </View>
                   )}
@@ -403,7 +405,7 @@ export default function BasicDetailsForm() {
                             color={theme.colors.textDark}
                           />
                           <Text style={styles.submitButtonText}>
-                            Processing...
+                            {t("processing")}
                           </Text>
                         </>
                       ) : (
@@ -413,7 +415,7 @@ export default function BasicDetailsForm() {
                             size={20}
                             color={theme.colors.textDark}
                           />
-                          <Text style={styles.submitButtonText}>Continue</Text>
+                          <Text style={styles.submitButtonText}>{t("continue")}</Text>
                         </>
                       )}
                     </View>
@@ -429,7 +431,7 @@ export default function BasicDetailsForm() {
                       color={theme.colors.secondary}
                     />
                     <Text style={styles.infoText}>
-                      Your data is secure and encrypted
+                      {t("authDataSecure")}
                     </Text>
                   </View>
                   <View style={styles.infoItem}>
@@ -438,7 +440,7 @@ export default function BasicDetailsForm() {
                       size={16}
                       color={theme.colors.secondary}
                     />
-                    <Text style={styles.infoText}>Quick 2-minute setup</Text>
+                    <Text style={styles.infoText}>{t("authQuickSetup")}</Text>
                   </View>
                 </View>
               </ScrollView>
@@ -453,7 +455,7 @@ export default function BasicDetailsForm() {
                   size={20}
                   color={theme.colors.white}
                 />
-                <Text style={styles.backButtonText}>Back</Text>
+                <Text style={styles.backButtonText}>{t("back")}</Text>
               </TouchableOpacity>
             </View>
           </View>

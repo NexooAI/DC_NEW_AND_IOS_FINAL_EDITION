@@ -19,6 +19,7 @@ import api from "@/services/api";
 import * as SecureStore from "expo-secure-store";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import useGlobalStore from "@/store/global.store";
+import { useTranslation } from "@/hooks/useTranslation";
 
 import { logger } from "@/utils/logger";
 const { width } = Dimensions.get("window");
@@ -45,6 +46,7 @@ const PinInput = ({ value, isActive, onPress, index }: PinInputProps) => {
 };
 
 export default function CompleteRegistration() {
+  const { t } = useTranslation();
   const { mobile, name, email, referral_code, branch_id } = useLocalSearchParams();
   const router = useRouter();
   const [mpin, setMpin] = useState(["", "", "", ""]);
@@ -85,12 +87,12 @@ export default function CompleteRegistration() {
     const mpinValue = mpin.join("");
 
     if (mpinValue.length !== 4) {
-      showErrorAlert("Please enter 4-digit MPIN");
+      showErrorAlert(t("pleaseEnter4DigitMpin"));
       return;
     }
 
     if (!/^[0-9]{4}$/.test(mpinValue)) {
-      showErrorAlert("MPIN can only contain numbers");
+      showErrorAlert(t("pleaseEnterValidMpin"));
       return;
     }
 
@@ -162,13 +164,13 @@ export default function CompleteRegistration() {
           router.replace("/(app)/(tabs)/home");
         } catch (storageError) {
           logger.error("Error storing authentication data:", storageError);
-          showErrorAlert("Failed to store authentication data");
+          showErrorAlert(t("failedToStoreAuthData"));
         }
       } else {
-        showErrorAlert(data.message || "Registration failed");
+        showErrorAlert(data.message || t("registrationFailed"));
       }
     } catch (error: any) {
-      showErrorAlert(error.response?.data?.message || "Registration failed");
+      showErrorAlert(error.response?.data?.message || t("registrationFailed"));
     } finally {
       setLoading(false);
     }
@@ -204,9 +206,9 @@ export default function CompleteRegistration() {
         >
           <View style={styles.formContainer}>
             <View style={styles.cardContainer}>
-              <Text style={styles.pageTitle}>Complete Registration</Text>
+              <Text style={styles.pageTitle}>{t("authCompleteRegistration")}</Text>
               <Text style={styles.subtitle}>
-                Create a 4-digit MPIN to secure your account
+                {t("createMpinSubtitle")}
               </Text>
 
               {/* MPIN Input Boxes */}
@@ -263,7 +265,7 @@ export default function CompleteRegistration() {
                           color={theme.colors.textDark}
                         />
                         <Text style={styles.submitButtonText}>
-                          Processing...
+                          {t("processing")}
                         </Text>
                       </>
                     ) : (
@@ -274,7 +276,7 @@ export default function CompleteRegistration() {
                           color={theme.colors.textDark}
                         />
                         <Text style={styles.submitButtonText}>
-                          Complete Registration
+                          {t("authCompleteRegistration")}
                         </Text>
                       </>
                     )}
@@ -292,7 +294,7 @@ export default function CompleteRegistration() {
                   size={20}
                   color={theme.colors.white}
                 />
-                <Text style={styles.backButtonText}>Back</Text>
+                <Text style={styles.backButtonText}>{t("back")}</Text>
               </TouchableOpacity>
             </View>
           </View>

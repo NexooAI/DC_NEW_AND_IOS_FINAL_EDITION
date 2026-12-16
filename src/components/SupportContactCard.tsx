@@ -16,6 +16,8 @@ import { MaterialIcons, Ionicons } from "@expo/vector-icons";
 import * as SecureStore from "expo-secure-store";
 import { theme } from "@/constants/theme";
 import { t } from "@/i18n";
+import APP_CONFIG from "@/constants/appConfig";
+import { fetchRemoteConfig } from "@/services/configService";
 import { useResponsiveLayout } from "@/hooks/useResponsiveLayout";
 import { fetchAboutPageWithCache } from "@/utils/apiCache";
 
@@ -91,6 +93,7 @@ const SupportContactCard = () => {
       }
     };
     loadContactData();
+    fetchRemoteConfig().catch(() => {});
     return () => {
       isMounted = false;
     };
@@ -103,21 +106,24 @@ const SupportContactCard = () => {
   } = useResponsiveLayout();
 
   const handleCall = () => {
-    const mobile = aboutData?.helpline || aboutData?.mobile || aboutData?.phone || theme.constants.mobile;
+    const remoteBrand = (APP_CONFIG as any)?.brand || {};
+    const mobile = remoteBrand.mobile || aboutData?.helpline || aboutData?.mobile || aboutData?.phone || theme.constants.mobile;
     Linking.openURL(`tel:${mobile}`).catch((err) =>
       Alert.alert(t("error"), t("couldNotOpenDialer"))
     );
   };
 
   const handleEmail = () => {
-    const email = aboutData?.support_email || aboutData?.email || theme.constants.email;
+    const remoteBrand = (APP_CONFIG as any)?.brand || {};
+    const email = remoteBrand.email || aboutData?.support_email || aboutData?.email || theme.constants.email;
     Linking.openURL(`mailto:${email}`).catch((err) =>
       Alert.alert(t("error"), t("couldNotOpenEmail"))
     );
   };
 
   const handleWhatsApp = async () => {
-    const rawNumber = aboutData?.whatsapp_number || aboutData?.whatsapp || aboutData?.helpline || theme.constants.whatsapp || theme.constants.mobile;
+    const remoteBrand = (APP_CONFIG as any)?.brand || {};
+    const rawNumber = remoteBrand.whatsapp || (APP_CONFIG as any)?.whatsapp || aboutData?.whatsapp_number || aboutData?.whatsapp || aboutData?.helpline || theme.constants.whatsapp || theme.constants.mobile;
     const phoneNumber = String(rawNumber || "").replace(/[^\d]/g, "");
     const text = encodeURIComponent("Hello, I need support.");
     const whatsappUrl = `whatsapp://send?phone=${phoneNumber}&text=${text}`;
