@@ -1527,7 +1527,7 @@ export default function MpinVerify() {
                       />
                       <View style={styles.ornamentTextContainer}>
                         <Text style={styles.ornamentPromoTitle}>
-                          {theme.constants.customerName || "Sri Murugan Gold House"}
+                          {theme.constants.customerName || "Suresh Fashion Jewellery"}
                         </Text>
                         <Text style={styles.ornamentPromoSubtitle}>Explore our pure gold savings schemes & new arrivals</Text>
                       </View>

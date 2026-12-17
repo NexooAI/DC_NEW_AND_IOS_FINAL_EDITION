@@ -101,7 +101,7 @@ export default function ReferCodeScreen() {
     Alert.alert(t("copied") || "Copied", t("referral_code_copied") || "Referral Code Copied");
   };
 
-  const referBaseUrl = theme?.baseUrl || "https://api.prod.srimurugangoldhouse.in";
+  const referBaseUrl = theme?.baseUrl || "https://api.prod.silversuresh.com";
   const referralUrl = `${referBaseUrl}/refer?code=${encodeURIComponent(code)}`;
   const shareMessage = (
     t("refer_earn_share_message") ||

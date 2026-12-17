@@ -84,7 +84,7 @@ export const loadLogoAsBase64 = async (): Promise<string> => {
   if (cachedLogoBase64) {
     return cachedLogoBase64;
   }
-  const fallbackUrl = `${theme.baseUrl || "https://api.prod.srimurugangoldhouse.in"}/uploads/logo.png`;
+  const fallbackUrl = `${theme.baseUrl || "https://api.prod.silversuresh.com"}/uploads/logo.png`;
   try {
     let asset;
     try {

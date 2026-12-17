@@ -379,7 +379,7 @@ export default function AuthGuard() {
           </View>
 
           <Text style={styles.brandTitle}>
-            {(theme?.constants?.customerName || "Sri Murugan Gold House").toUpperCase()}
+            {(theme?.constants?.customerName || "Suresh Fashion Jewellery").toUpperCase()}
           </Text>
           <Text style={styles.brandTagline}>{t("generationsOfTrust")}</Text>
 

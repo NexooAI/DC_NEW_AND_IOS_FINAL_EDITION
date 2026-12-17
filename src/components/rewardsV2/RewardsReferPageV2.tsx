@@ -227,7 +227,7 @@ export const RewardsReferPageV2: React.FC<RewardsReferPageV2Props> = ({
       {/* 5. Sticky Bottom WhatsApp & Share Bar */}
       <StickyBottomBarV2
         referralCode={referralCode}
-        baseUrl={theme?.baseUrl || "https://api.prod.srimurugangoldhouse.in"}
+        baseUrl={theme?.baseUrl || "https://api.prod.silversuresh.com"}
       />
 
       {/* Visit Branch Modal */}

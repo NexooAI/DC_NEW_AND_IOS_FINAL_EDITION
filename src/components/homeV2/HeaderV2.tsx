@@ -63,7 +63,7 @@ export const HeaderV2: React.FC<HeaderV2Props> = ({
         />
         <View style={styles.brandTextContainer}>
           <Text style={styles.brandTitle} numberOfLines={1}>
-            {appConfig.constants.customerName || "Sri Murugan Gold House"}
+            {appConfig.constants.customerName || "Suresh Fashion Jewellery"}
           </Text>
           <Text style={styles.brandTagline}>
             {t("generationsOfTrust", { defaultValue: "தலைமுறை தலைமுறையாய் உங்கள் நம்பிக்கை" })}

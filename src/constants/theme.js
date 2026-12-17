@@ -475,12 +475,12 @@ const theme = {
   },
 
   constants: {
-    customerName: themeConfig.customerName || "Sri Murugan Gold House",
-    address: themeConfig.address || "Sri Murugan Gold House, Tamil Nadu",
+    customerName: themeConfig.customerName || "Suresh Fashion Jewellery",
+    address: themeConfig.address || "Suresh Fashion Jewellery, Tamil Nadu",
     mobile: themeConfig.mobile || "+918754842999",
     whatsapp: themeConfig.whatsapp || "+918754842999",
-    email: themeConfig.email || "saran1310@gmail.com",
-    website: themeConfig.website || "https://srimurugangoldhouse.in",
+    email: themeConfig.email || "support@silversuresh.com",
+    website: themeConfig.website || "https://master.silversuresh.com/",
     latitude: themeConfig.latitude || 8.427828080550306,
     longitude: themeConfig.longitude || 78.02855977120382,
     foundationYear: themeConfig.foundationYear || 2020,
@@ -492,7 +492,7 @@ const theme = {
   },
   homeVersion: themeConfig.homeVersion || "v2",
   enableHomeV2: themeConfig.enableHomeV2 !== undefined ? themeConfig.enableHomeV2 : true,
-  baseUrl: themeConfig.baseUrl || themeConfig.baseURL || "https://api.prod.srimurugangoldhouse.in",
+  baseUrl: themeConfig.baseUrl || themeConfig.baseURL || "https://api.prod.silversuresh.com",
   youtubeUrl: themeConfig.youtubeUrl || "https://youtu.be/8RAhdn5b9Bw",
 };
 

@@ -13,7 +13,7 @@ interface StickyBottomBarV2Props {
 export const StickyBottomBarV2: React.FC<StickyBottomBarV2Props> = ({
   referralCode,
   shareMessage,
-  baseUrl = "https://api.prod.srimurugangoldhouse.in",
+  baseUrl = "https://api.prod.silversuresh.com",
 }) => {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
@@ -22,7 +22,7 @@ export const StickyBottomBarV2: React.FC<StickyBottomBarV2Props> = ({
   const rawTemplate =
     shareMessage ||
     t("refer_earn_share_message") ||
-    `Use my referral code {code} to sign up at Sri Murugan Gold House and earn exciting rewards! Download app: {url}`;
+    `Use my referral code {code} to sign up at Suresh Fashion Jewellery and earn exciting rewards! Download app: {url}`;
   const finalShareMessage = rawTemplate
     .replace(/\{url\}/gi, referralUrl)
     .replace(/\{code\}/gi, referralCode);

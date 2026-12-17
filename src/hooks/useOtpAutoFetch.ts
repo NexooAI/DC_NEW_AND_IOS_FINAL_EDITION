@@ -38,7 +38,7 @@ interface UseOtpAutoFetchProps {
 export const useOtpAutoFetch = ({
   onOtpReceived,
   isActive,
-  senderName = themeConfig.customerName || 'Sri Murugan Gold House'
+  senderName = themeConfig.customerName || 'Suresh Fashion Jewellery'
 }: UseOtpAutoFetchProps) => {
   const smsListenerRef = useRef<any>(null);
 
