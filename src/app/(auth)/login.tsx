@@ -283,7 +283,7 @@ const InvalidMobileModal = ({
 
           {/* Header & Icon */}
           <View style={{ alignItems: "center", marginBottom: spacing.md }}>
-            <View style={[styles.modalIconContainer, { backgroundColor: "rgba(133, 1, 17, 0.08)", padding: 16, borderRadius: 32, marginBottom: 8 }]}>
+            <View style={[styles.modalIconContainer, { backgroundColor: "rgba(0, 60, 40, 0.08)", padding: 16, borderRadius: 32, marginBottom: 8 }]}>
               <Ionicons
                 name="person-add-outline"
                 size={rf(40)}
@@ -1289,7 +1289,7 @@ export default function Login() {
         backgroundColor: '#FAF9F6',
       }}
     >
-      <StatusBar barStyle="light-content" backgroundColor="#850111" />
+      <StatusBar barStyle="light-content" backgroundColor="#003c28" />
       <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
         <View style={{ flex: 1, position: 'relative' }}>
           <SimpleLanguageSwitcher />
@@ -1318,7 +1318,7 @@ export default function Login() {
             >
               <Pressable onPress={Keyboard.dismiss} style={{ flex: 1, width: "100%" }}>
                 <LinearGradient
-                  colors={["#850111", "#5A000B", "#3B0006"]}
+                  colors={["#003c28", "#002418", "#3B0006"]}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 1 }}
                   style={{
@@ -1399,7 +1399,7 @@ export default function Login() {
                       width: 146,
                       height: 146,
                       borderRadius: 32,
-                      backgroundColor: '#5A000B',
+                      backgroundColor: '#002418',
                       justifyContent: 'center',
                       alignItems: 'center',
                       zIndex: 2,
@@ -1465,7 +1465,7 @@ export default function Login() {
                         variant="title"
                         size="lg"
                         weight="bold"
-                        color="#850111"
+                        color="#003c28"
                         align="center"
                         truncateMode="double"
                         style={[registerStyles.pageTitle, { marginBottom: 4 }]}
@@ -1503,7 +1503,7 @@ export default function Login() {
                         </View>
                         <ResponsiveButton
                           title={loading ? t("processing") : t("getOtp")}
-                          backgroundColor="#850111"
+                          backgroundColor="#003c28"
                           textColor="#FFFFFF"
                           variant="secondary"
                           size="md"
@@ -1522,7 +1522,7 @@ export default function Login() {
                               borderColor: "#D4AF37",
                               overflow: "hidden",
                               marginTop: spacing.lg,
-                              shadowColor: "#850111",
+                              shadowColor: "#003c28",
                               shadowOffset: { width: 0, height: 3 },
                               shadowOpacity: 0.2,
                               shadowRadius: 6,
@@ -1689,10 +1689,10 @@ export default function Login() {
                                     justifyContent: "center",
                                     borderWidth: 1.5,
                                     borderRadius: 12,
-                                    borderColor: otpCode.length === index ? "#850111" : "rgba(212, 175, 55, 0.45)",
+                                    borderColor: otpCode.length === index ? "#003c28" : "rgba(212, 175, 55, 0.45)",
                                     backgroundColor: "#FFFDF9",
                                     // 3D Shadow properties
-                                    shadowColor: "#850111",
+                                    shadowColor: "#003c28",
                                     shadowOffset: { width: 0, height: 2 },
                                     shadowOpacity: 0.08,
                                     shadowRadius: 4,
@@ -1704,7 +1704,7 @@ export default function Login() {
                                   variant="title"
                                   size="lg"
                                   weight="bold"
-                                  color="#850111"
+                                  color="#003c28"
                                   style={{
                                     fontSize: isSmallScreen ? 20 : 22,
                                   }}
@@ -2148,12 +2148,12 @@ const styles = StyleSheet.create({
     color: "#999999",
   },
   numberBadge: {
-    backgroundColor: "rgba(133, 1, 17, 0.05)",
+    backgroundColor: "rgba(0, 60, 40, 0.05)",
     paddingHorizontal: 16,
     paddingVertical: 6,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: "rgba(133, 1, 17, 0.2)",
+    borderColor: "rgba(0, 60, 40, 0.2)",
     alignSelf: "center",
   },
   numberBadgeText: {

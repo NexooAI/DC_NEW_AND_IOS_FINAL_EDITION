@@ -148,7 +148,7 @@ export default function GoldAdvanceScreen() {
       days: 30,
       minPayment: "5%",
       details: "Pay 5% of the total amount as advance and get 30 days to complete your purchase at the best rate.",
-      gradient: ["#850111", "#a30115"] as const, // Primary Red
+      gradient: ["#003c28", "#a30115"] as const, // Primary Red
       icon: "flash",
     },
     {
@@ -189,7 +189,7 @@ export default function GoldAdvanceScreen() {
             const isSilver = config.metal_type?.toUpperCase() === 'SILVER';
 
             const goldGradients = [
-              ["#850111", "#a30115"], // Primary Red
+              ["#003c28", "#a30115"], // Primary Red
               ["#1c1008", "#3a2210"], // Dark Brown
               ["#9a6f00", "#c99a00"], // Golden
               ["#6b0010", "#900015"], // Deep Burgundy
@@ -659,7 +659,7 @@ export default function GoldAdvanceScreen() {
         >
           <View style={styles.bottomSheetOverlay}>
             <View style={styles.bottomSheetContent}>
-              <LinearGradient colors={["#850111", "#6b0010"]} style={styles.modalHeader}>
+              <LinearGradient colors={["#003c28", "#6b0010"]} style={styles.modalHeader}>
                 <ResponsiveText variant="title" size="sm" weight="bold" color={COLORS.white} style={{ flex: 1 }}>
                   {selectedOption ? `${selectedOption.metalType} ${t("goldAdvance")}` : t("advanceOptionDetails")}
                 </ResponsiveText>
@@ -748,7 +748,7 @@ export default function GoldAdvanceScreen() {
         <Modal visible={enquiryModalVisible} animationType="slide" transparent onRequestClose={() => setEnquiryModalVisible(false)}>
           <View style={styles.modalOverlay}>
             <View style={styles.modalContent}>
-              <LinearGradient colors={["#850111", "#6b0010"]} style={styles.modalHeader}>
+              <LinearGradient colors={["#003c28", "#6b0010"]} style={styles.modalHeader}>
                 <ResponsiveText variant="title" size="sm" weight="bold" color={COLORS.white} style={{ flex: 1 }}>
                   {t("enquiryNowTitle")}
                 </ResponsiveText>
@@ -858,12 +858,12 @@ function getStyles(theme: any) { return StyleSheet.create({
   historyButton: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "rgba(133, 1, 17, 0.08)",
+    backgroundColor: "rgba(0, 60, 40, 0.08)",
     paddingHorizontal: wp(2.5),
     paddingVertical: hp(0.6),
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: "rgba(133, 1, 17, 0.15)",
+    borderColor: "rgba(0, 60, 40, 0.15)",
   },
   historyText: {
     fontSize: rf(11),
@@ -1400,7 +1400,7 @@ function getStyles(theme: any) { return StyleSheet.create({
     color: theme.colors.textDark,
   },
   activeGridValueHighlight: {
-    color: "#850111", // Deep Red for remaining amount
+    color: "#003c28", // Deep Red for remaining amount
   },
   activeFooter: {
     flexDirection: "row",
@@ -1439,7 +1439,7 @@ function getStyles(theme: any) { return StyleSheet.create({
     borderRadius: 20,
     backgroundColor: COLORS.white,
     borderWidth: 1.5,
-    borderColor: "rgba(133, 1, 17, 0.15)",
+    borderColor: "rgba(0, 60, 40, 0.15)",
     minWidth: wp(18),
     alignItems: "center",
     justifyContent: "center",

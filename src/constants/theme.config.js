@@ -1,7 +1,7 @@
 const themeConfig = {
   customerName: "Suresh Fashion Jewellery",
   primaryColor: "#003c28",
-  secondaryColor: "#D4AF37",
+  secondaryColor: "#d7b96e",
   splashBackgroundColor: "#ffffff",
   adaptiveIconBackgroundColor: "#ffffff",
   splashLogo: "./assets/images/splashscreen_logo.png",

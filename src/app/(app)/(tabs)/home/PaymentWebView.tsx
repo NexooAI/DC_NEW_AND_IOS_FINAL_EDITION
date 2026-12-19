@@ -39,22 +39,18 @@ const INJECTED_JS = `
         window.location.href = url;
         return window;
       }
-      var mockWin = {
+      var mockLoc = {
+        set href(val) { window.location.href = val; },
+        get href() { return window.location.href; },
+        assign: function(val) { window.location.href = val; },
+        replace: function(val) { window.location.replace(val); }
+      };
+      return {
         document: {},
-        location: {
-          set href(val) { window.location.href = val; },
-          get href() { return window.location.href; },
-          assign: function(val) { window.location.href = val; },
-          replace: function(val) { window.location.replace(val); }
-        },
+        location: mockLoc,
         focus: function() {},
         close: function() {}
       };
-      Object.defineProperty(mockWin, 'location', {
-        get: function() { return mockWin.location; },
-        set: function(val) { window.location.href = val; }
-      });
-      return mockWin;
     };
     document.addEventListener('submit', function(e) {
       var form = e.target;
@@ -76,6 +72,8 @@ export default function PaymentWebView() {
   const [showExitModal, setShowExitModal] = useState(false);
   const [isVerifyingPayment, setIsVerifyingPayment] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
+  const [isWebViewLoading, setIsWebViewLoading] = useState(true);
+  const [webViewError, setWebViewError] = useState<string | null>(null);
 
   const webViewRef = useRef<any>(null);
   const isPaymentProcessed = useRef(false);
@@ -235,8 +233,8 @@ export default function PaymentWebView() {
     router.replace(failureParams);
   }, [orderId, amount, type, userDetails, schemeName, params.schemeName, params.schemeId, params.chitId, params.schemeType, params.savinsTypes, params.source, params.userDetails, params.investmentId, params.userId, user?.id, router]);
 
-  // Instant Verification Function (checks backend status with quick retries)
-  const verifyPaymentStatus = useCallback(async (currentAttempt = 1, maxAttempts = 6) => {
+  // Instant Verification Function (checks backend status with retries)
+  const verifyPaymentStatus = useCallback(async (currentAttempt = 1, maxAttempts = 6, showOverlay = true) => {
     if (isPaymentProcessed.current) return;
     if (isVerifyingRef.current && currentAttempt === 1) {
       console.log("[PaymentWebView] Verification already in progress. Skipping duplicate initiation.");
@@ -247,7 +245,9 @@ export default function PaymentWebView() {
       return;
     }
 
-    setIsVerifyingPayment(true);
+    if (showOverlay) {
+      setIsVerifyingPayment(true);
+    }
     isVerifyingRef.current = true;
 
     try {
@@ -317,16 +317,19 @@ export default function PaymentWebView() {
         return;
       }
 
-      // If still pending and attempts remain, retry in 1.5 seconds
+      // If still pending and attempts remain, retry
       if (currentAttempt < maxAttempts && !isPaymentProcessed.current) {
-        console.log(`[PaymentWebView] Status pending. Scheduling retry in 1500ms (attempt ${currentAttempt + 1})`);
+        const delayMs = showOverlay ? 1500 : 3000;
+        console.log(`[PaymentWebView] Status pending. Scheduling retry in ${delayMs}ms (attempt ${currentAttempt + 1}/${maxAttempts})`);
         verificationTimerRef.current = setTimeout(() => {
-          verifyPaymentStatus(currentAttempt + 1, maxAttempts);
-        }, 1500);
+          verifyPaymentStatus(currentAttempt + 1, maxAttempts, showOverlay);
+        }, delayMs);
       } else {
         // Max attempts reached without failure status
         console.log("[PaymentWebView] Max verification attempts completed.");
-        setIsVerifyingPayment(false);
+        if (showOverlay) {
+          setIsVerifyingPayment(false);
+        }
       }
     } catch (error: any) {
       isVerifyingRef.current = false;
@@ -347,11 +350,14 @@ export default function PaymentWebView() {
 
       console.error("[PaymentWebView] Status verification request error:", error?.message || error);
       if (currentAttempt < maxAttempts && !isPaymentProcessed.current) {
+        const delayMs = showOverlay ? 1500 : 3000;
         verificationTimerRef.current = setTimeout(() => {
-          verifyPaymentStatus(currentAttempt + 1, maxAttempts);
-        }, 1500);
+          verifyPaymentStatus(currentAttempt + 1, maxAttempts, showOverlay);
+        }, delayMs);
       } else {
-        setIsVerifyingPayment(false);
+        if (showOverlay) {
+          setIsVerifyingPayment(false);
+        }
       }
     }
   }, [orderId, navigateToSuccess, navigateToFailure]);
@@ -366,9 +372,14 @@ export default function PaymentWebView() {
       ) {
         console.log("🔄 App returned to foreground from UPI/background. Triggering instant status check...");
         if (!isPaymentProcessed.current) {
-          // 400ms buffer to allow network stack to re-establish
+          if (verificationTimerRef.current) {
+            clearTimeout(verificationTimerRef.current);
+            verificationTimerRef.current = null;
+          }
+          isVerifyingRef.current = false;
+          // 400ms buffer to allow network stack to re-establish; poll silently up to 2 minutes
           setTimeout(() => {
-            verifyPaymentStatus(1, 6);
+            verifyPaymentStatus(1, 40, false);
           }, 400);
         }
       }
@@ -471,7 +482,7 @@ export default function PaymentWebView() {
 
     if (isSuccessUrl) {
       console.log("[PaymentWebView] Intercepted SUCCESS landing URL:", requestUrl);
-      verifyPaymentStatus(1, 4);
+      verifyPaymentStatus(1, 15, true);
       return false;
     }
 
@@ -489,7 +500,7 @@ export default function PaymentWebView() {
 
     if (isCallbackUrl) {
       console.log("[PaymentWebView] Intercepted CALLBACK landing URL:", requestUrl);
-      verifyPaymentStatus(1, 4);
+      verifyPaymentStatus(1, 15, true);
       return false;
     }
 
@@ -594,36 +605,91 @@ export default function PaymentWebView() {
             </View>
 
             <View style={{ flex: 1, backgroundColor: theme.colors.white }}>
-              <WebView
-                ref={webViewRef}
-                source={webViewSource}
-                style={{ flex: 1 }}
-                javaScriptEnabled={true}
-                domStorageEnabled={true}
-                originWhitelist={["*"]}
-                userAgent={
-                  Platform.OS === "android"
-                    ? "Mozilla/5.0 (Linux; Android 13; SM-G998B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/116.0.0.0 Mobile Safari/537.36"
-                    : "Mozilla/5.0 (iPhone; CPU iPhone OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1"
-                }
-                startInLoadingState={true}
-                injectedJavaScriptBeforeContentLoaded={INJECTED_JS}
-                renderLoading={() => (
-                  <View style={styles.webViewLoading}>
-                    <ActivityIndicator size="large" color={theme.colors.primary} />
-                    <Text style={styles.webViewLoadingText}>Loading secure payment gateway...</Text>
-                  </View>
-                )}
-                allowsInlineMediaPlayback={true}
-                sharedCookiesEnabled={true}
-                thirdPartyCookiesEnabled={true}
-                setSupportMultipleWindows={false}
-                onShouldStartLoadWithRequest={handleShouldStartLoadWithRequest}
-                allowsBackForwardNavigationGestures={true}
-                allowsLinkPreview={false}
-                cacheEnabled={true}
-                incognito={false}
-              />
+              {webViewError ? (
+                <View style={styles.webViewLoading}>
+                  <Text style={[styles.webViewLoadingText, { color: "#B91C1C", textAlign: "center", paddingHorizontal: 24 }]}>
+                    {webViewError}
+                  </Text>
+                  <TouchableOpacity
+                    style={[styles.modalButton, { backgroundColor: theme.colors.primary, marginTop: 16, flex: 0, paddingHorizontal: 24 }]}
+                    onPress={() => {
+                      setWebViewError(null);
+                      setIsWebViewLoading(true);
+                      webViewRef.current?.reload?.();
+                    }}
+                  >
+                    <Text style={styles.confirmButtonText}>Retry</Text>
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <WebView
+                  ref={webViewRef}
+                  source={webViewSource}
+                  style={{ flex: 1, backgroundColor: theme.colors.white }}
+                  javaScriptEnabled={true}
+                  domStorageEnabled={true}
+                  originWhitelist={["*"]}
+                  mixedContentMode="always"
+                  userAgent={
+                    Platform.OS === "android"
+                      ? "Mozilla/5.0 (Linux; Android 13; SM-G998B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/116.0.0.0 Mobile Safari/537.36"
+                      : "Mozilla/5.0 (iPhone; CPU iPhone OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1"
+                  }
+                  injectedJavaScriptBeforeContentLoaded={INJECTED_JS}
+                  onLoadStart={(e) => {
+                    console.log("[PaymentWebView] onLoadStart:", e.nativeEvent?.url);
+                    setIsWebViewLoading(true);
+                  }}
+                  onLoadEnd={(e) => {
+                    console.log("[PaymentWebView] onLoadEnd:", e.nativeEvent?.url, "loading:", e.nativeEvent?.loading);
+                    setIsWebViewLoading(false);
+                  }}
+                  onNavigationStateChange={(navState) => {
+                    console.log("[PaymentWebView] onNavigationStateChange:", {
+                      url: navState.url,
+                      loading: navState.loading,
+                      title: navState.title,
+                    });
+                    if (!navState.loading) {
+                      setIsWebViewLoading(false);
+                    }
+                  }}
+                  onError={(syntheticEvent) => {
+                    const { nativeEvent } = syntheticEvent;
+                    console.error("[PaymentWebView] onError:", nativeEvent);
+                    setIsWebViewLoading(false);
+                    setWebViewError(nativeEvent?.description || "Unable to load payment gateway.");
+                  }}
+                  onHttpError={(syntheticEvent) => {
+                    const { nativeEvent } = syntheticEvent;
+                    console.error("[PaymentWebView] onHttpError:", nativeEvent);
+                    setIsWebViewLoading(false);
+                    if (nativeEvent?.statusCode >= 400) {
+                      setWebViewError(`Payment gateway returned HTTP ${nativeEvent.statusCode}.`);
+                    }
+                  }}
+                  onRenderProcessGone={(syntheticEvent) => {
+                    console.error("[PaymentWebView] onRenderProcessGone:", syntheticEvent?.nativeEvent);
+                    setIsWebViewLoading(false);
+                    webViewRef.current?.reload?.();
+                  }}
+                  allowsInlineMediaPlayback={true}
+                  sharedCookiesEnabled={true}
+                  thirdPartyCookiesEnabled={true}
+                  setSupportMultipleWindows={false}
+                  onShouldStartLoadWithRequest={handleShouldStartLoadWithRequest}
+                  allowsBackForwardNavigationGestures={true}
+                  allowsLinkPreview={false}
+                  cacheEnabled={true}
+                  incognito={false}
+                />
+              )}
+              {isWebViewLoading && !webViewError && (
+                <View style={styles.webViewLoading} pointerEvents="none">
+                  <ActivityIndicator size="large" color={theme.colors.primary} />
+                  <Text style={styles.webViewLoadingText}>Loading secure payment gateway...</Text>
+                </View>
+              )}
             </View>
           </View>
         </View>

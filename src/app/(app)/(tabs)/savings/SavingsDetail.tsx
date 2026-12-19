@@ -2875,7 +2875,7 @@ const SavingsDetail = () => {
         <SafeAreaView edges={['top']} style={{ backgroundColor: 'transparent' }}>
           <View style={[styles.header, { paddingTop: Platform.OS === 'ios' ? 0 : 8 }]}>
             <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-              <Ionicons name="arrow-back" size={24} color={theme.colors.textDark || "#850111"} />
+              <Ionicons name="arrow-back" size={24} color={theme.colors.textDark || "#003c28"} />
             </TouchableOpacity>
             <Text style={styles.headerTitle}>{translations.schemeDetails}</Text>
             <View style={{ width: 40 }} />
@@ -4116,7 +4116,7 @@ function getStyles(theme: any) { return StyleSheet.create({
     lineHeight: 16,
   },
   redeemStoreBtn: {
-    backgroundColor: theme.colors.primary || '#A3203A',
+    backgroundColor: theme.colors.primary || '#003c28',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -4217,7 +4217,7 @@ function getStyles(theme: any) { return StyleSheet.create({
     borderRadius: 18,
   },
   redemptionCallAction: {
-    backgroundColor: theme.colors.primary || '#850111',
+    backgroundColor: theme.colors.primary || '#003c28',
   },
   redemptionWhatsAppAction: {
     backgroundColor: '#25D366',

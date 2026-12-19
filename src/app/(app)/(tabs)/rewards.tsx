@@ -1032,7 +1032,7 @@ function getStyles(theme: any) { return StyleSheet.create({
     },
     methodButtonActive: {
         borderColor: theme.colors.primary,
-        backgroundColor: "rgba(133,1,17,0.05)",
+        backgroundColor: "rgba(0, 60, 40,0.05)",
     },
     methodText: {
         fontSize: 12,

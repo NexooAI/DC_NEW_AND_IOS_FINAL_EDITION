@@ -178,7 +178,7 @@ export const generatePaymentReceiptHTML = (data: PaymentReceiptData): string => 
         return formatDateTime(val);
     };
 
-    const primaryColor = themeConfig.primaryColor || "#850111";
+    const primaryColor = themeConfig.primaryColor || "#003c28";
     const secondaryColor = themeConfig.secondaryColor || "#D4AF37";
 
     return `

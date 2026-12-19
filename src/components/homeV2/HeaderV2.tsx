@@ -124,7 +124,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: moderateScale(14),
     paddingTop: Platform.OS === "android" ? moderateScale(8) : moderateScale(4),
     paddingBottom: moderateScale(10),
-    backgroundColor: "#850111", // Royal Temple Burgundy
+    backgroundColor: "#003c28", // Royal Temple Burgundy
     borderBottomWidth: 1.5,
     borderBottomColor: "#D4AF37", // Sacred Gold Border
   },
@@ -185,10 +185,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingHorizontal: 3,
     borderWidth: 1.5,
-    borderColor: "#850111",
+    borderColor: "#003c28",
   },
   badgeText: {
-    color: "#850111", // Maroon text on Gold Badge
+    color: "#003c28", // Maroon text on Gold Badge
     fontSize: 9,
     fontWeight: "800",
   },

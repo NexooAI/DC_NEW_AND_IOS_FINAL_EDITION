@@ -1524,7 +1524,7 @@ function getStyles(theme: any) { return StyleSheet.create({
   submitButton: {
     borderRadius: 16,
     overflow: "hidden",
-    shadowColor: "#850111",
+    shadowColor: "#003c28",
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
     shadowRadius: 8,

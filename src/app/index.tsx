@@ -350,12 +350,12 @@ export default function AuthGuard() {
 
     return (
       <LinearGradient
-        colors={["#850111", "#5A000B", "#2D0005"]}
+        colors={["#003c28", "#002418", "#2D0005"]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={styles.gradient}
       >
-        <StatusBar barStyle="light-content" backgroundColor="#850111" />
+        <StatusBar barStyle="light-content" backgroundColor="#003c28" />
         <Animated.View
           style={[
             styles.container,
@@ -430,7 +430,7 @@ const styles = StyleSheet.create({
     width: 168,
     height: 168,
     borderRadius: 36,
-    backgroundColor: "#5A000B",
+    backgroundColor: "#002418",
     justifyContent: "center",
     alignItems: "center",
     marginBottom: 24,

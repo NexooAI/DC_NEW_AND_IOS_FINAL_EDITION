@@ -407,7 +407,7 @@ const VideoPlayer = ({
                 <LinearGradient
                   colors={[
                     "rgba(0, 0, 0, 0.3)",
-                    "rgba(133, 1, 17, 0.4)",
+                    "rgba(0, 60, 40, 0.4)",
                     "rgba(0, 0, 0, 0.5)",
                   ]}
                   style={styles.screenOverlay}

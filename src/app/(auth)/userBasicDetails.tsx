@@ -1149,7 +1149,7 @@ export default function BasicDetailsForm() {
         colors={['#FAF9F6', '#FAF9F6']}
         style={styles.gradient}
       >
-        <StatusBar barStyle="light-content" backgroundColor="#850111" />
+        <StatusBar barStyle="light-content" backgroundColor="#003c28" />
         {showError && (
           <ErrorAlert message={errorMessage} onClose={hideErrorAlert} />
         )}
@@ -1168,7 +1168,7 @@ export default function BasicDetailsForm() {
               <Pressable onPress={Keyboard.dismiss} style={{ flex: 1, width: "100%" }}>
                 {/* Header Back Button */}
                 <LinearGradient
-                  colors={["#850111", "#5A000B", "#3B0006"]}
+                  colors={["#003c28", "#002418", "#3B0006"]}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 1 }}
                   style={{
@@ -1263,7 +1263,7 @@ export default function BasicDetailsForm() {
                         elevation: 4,
                       }}
                     >
-                      <Ionicons name="arrow-back" size={22} color="#850111" />
+                      <Ionicons name="arrow-back" size={22} color="#003c28" />
                     </TouchableOpacity>
 
                     {/* Compact Centered Logo in same row */}
@@ -1272,7 +1272,7 @@ export default function BasicDetailsForm() {
                         width: 60,
                         height: 60,
                         borderRadius: 16,
-                        backgroundColor: '#5A000B',
+                        backgroundColor: '#002418',
                         justifyContent: 'center',
                         alignItems: 'center',
                         shadowColor: '#D4AF37',
@@ -1921,7 +1921,7 @@ export default function BasicDetailsForm() {
                             ? t("processing")
                             : t("continueToMpinSetup") || "Continue to MPIN Setup"
                         }
-                        backgroundColor="#850111"
+                        backgroundColor="#003c28"
                         textColor="#FFFFFF"
                         variant="secondary"
                         size="md"
@@ -1938,7 +1938,7 @@ export default function BasicDetailsForm() {
                             borderRadius: 12,
                             borderWidth: 1,
                             borderColor: "#D4AF37",
-                            shadowColor: "#850111",
+                            shadowColor: "#003c28",
                             shadowOffset: { width: 0, height: 3 },
                             shadowOpacity: 0.2,
                             shadowRadius: 6,
@@ -2427,7 +2427,7 @@ export default function BasicDetailsForm() {
                       paddingVertical: 14,
                       paddingHorizontal: 16,
                       borderRadius: 12,
-                      backgroundColor: isSelected ? "rgba(133, 1, 17, 0.05)" : "transparent",
+                      backgroundColor: isSelected ? "rgba(0, 60, 40, 0.05)" : "transparent",
                       borderWidth: 1,
                       borderColor: isSelected ? theme.colors.primary : "transparent",
                       marginBottom: 8,

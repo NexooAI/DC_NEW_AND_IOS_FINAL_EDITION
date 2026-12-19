@@ -30,7 +30,7 @@ const luckyDrawColors = {
   surface: "#FFFFFF",
   surfaceWarm: "#FFFDF0",
   surfaceSoft: "rgba(255,255,255,0.72)",
-  primary: "#850111", // Burgundy
+  primary: "#003c28", // Burgundy
   primaryDark: "#2C0006",
   goldDeep: "#B8860B", // Dark Gold
   goldPremium: "#D4AF37", // Elegant Gold
@@ -227,7 +227,7 @@ const LuckyDrawCard = ({
               </View>
             ) : (
               !isCompleted && (
-                <View style={[styles.ticketBadge, { backgroundColor: "rgba(133,1,17,0.03)", borderColor: "rgba(133,1,17,0.08)" }]}>
+                <View style={[styles.ticketBadge, { backgroundColor: "rgba(0, 60, 40,0.03)", borderColor: "rgba(0, 60, 40,0.08)" }]}>
                   <MaterialCommunityIcons name="alert-circle-outline" size={14} color={luckyDrawColors.muted} />
                   <ResponsiveText color={luckyDrawColors.muted} size="xs" weight="bold" style={{ marginLeft: 6 }}>
                     {t("youAreNotRegistered") || "Not Registered"}
@@ -593,7 +593,7 @@ export default function LuckyDraw() {
           {/* Banner Section */}
           <View style={styles.banner}>
             <LinearGradient
-              colors={["#850111", "#4A0010"]}
+              colors={["#003c28", "#4A0010"]}
               style={styles.bannerGradient}
             >
               <View style={styles.bannerContent}>
@@ -666,7 +666,7 @@ export default function LuckyDraw() {
                 }
               ]}>
                 <LinearGradient
-                  colors={["#2C0006", "#850111", "#4A0010"]}
+                  colors={["#2C0006", "#003c28", "#4A0010"]}
                   style={styles.celebrationGradient}
                 >
                   <View style={styles.confettiContainer}>

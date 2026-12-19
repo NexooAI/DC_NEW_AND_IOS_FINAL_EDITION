@@ -538,7 +538,7 @@ export default function SchemeList({ isNested = false }: { isNested?: boolean })
   const flatListRef = useRef<FlatList>(null);
   const [isDetailModalVisible, setIsDetailModalVisible] = useState(false);
   const [selectedScheme, setSelectedScheme] = useState<Scheme | null>(null);
-  const [selectedSchemeGradient, setSelectedSchemeGradient] = useState<[string, string]>(['#5B0E2D', '#2B0413']);
+  const [selectedSchemeGradient, setSelectedSchemeGradient] = useState<[string, string]>(['#003c28', '#2B0413']);
   const [selectedSchemeId, setSelectedSchemeId] = useState<number | null>(null);
   const [userSelectedTab, setUserSelectedTab] = useState<boolean>(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -1227,7 +1227,7 @@ export default function SchemeList({ isNested = false }: { isNested?: boolean })
     if (gradientColors) {
       setSelectedSchemeGradient(gradientColors);
     } else {
-      setSelectedSchemeGradient(['#5B0E2D', '#2B0413']);
+      setSelectedSchemeGradient(['#003c28', '#2B0413']);
     }
     setIsDetailModalVisible(true);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -1427,7 +1427,7 @@ export default function SchemeList({ isNested = false }: { isNested?: boolean })
 
   const getPremiumGradient = (index: number): [string, string] => {
     const gradients: [string, string][] = [
-      ['#5B0E2D', '#2B0413'], // Deep Royal Burgundy / Wine (Brand aligned)
+      ['#003c28', '#2B0413'], // Deep Royal Burgundy / Wine (Brand aligned)
       ['#1E1B4B', '#0F172A'], // Deep Midnight Indigo / Sapphire
       ['#064E3B', '#022C22'], // Emerald Forest Jewel
       ['#4C1D95', '#1E1B4B'], // Royal Amethyst Plum
@@ -1671,9 +1671,9 @@ export default function SchemeList({ isNested = false }: { isNested?: boolean })
           <View style={{ backgroundColor: theme.colors.quaternary || "#F2E6D2", paddingHorizontal: 16, paddingVertical: 12 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
               <TouchableOpacity onPress={() => router.back()} style={{ marginRight: 12 }}>
-                <Ionicons name="arrow-back" size={24} color={theme.colors.textDark || "#850111"} />
+                <Ionicons name="arrow-back" size={24} color={theme.colors.textDark || "#003c28"} />
               </TouchableOpacity>
-              <Text style={{ fontSize: 18, fontWeight: "700", color: theme.colors.textDark || "#850111", flex: 1 }}>
+              <Text style={{ fontSize: 18, fontWeight: "700", color: theme.colors.textDark || "#003c28", flex: 1 }}>
                 {t("schemes.title") || "Schemes"}
               </Text>
             </View>
@@ -1689,7 +1689,7 @@ export default function SchemeList({ isNested = false }: { isNested?: boolean })
             style={[styles.metalTabPill, selectedMetal === "all" && styles.metalTabPillAllActive]}
             activeOpacity={0.8}
           >
-            <Ionicons name="grid-outline" size={14} color={selectedMetal === "all" ? "#FFF" : "#850111"} />
+            <Ionicons name="grid-outline" size={14} color={selectedMetal === "all" ? "#FFF" : "#003c28"} />
             <Text style={[styles.metalTabText, selectedMetal === "all" && { color: "#FFF" }]} numberOfLines={1}>
               {t("allOnly") || "All"}
             </Text>
@@ -1867,7 +1867,7 @@ export default function SchemeList({ isNested = false }: { isNested?: boolean })
               style={styles.planDropdownTrigger}
               activeOpacity={0.8}
             >
-              <Ionicons name="options-outline" size={14} color="#850111" />
+              <Ionicons name="options-outline" size={14} color="#003c28" />
               <Text style={styles.planDropdownTriggerText}>{activeOption.label}</Text>
               <View style={styles.planDropdownCountBadge}>
                 <Text style={styles.planDropdownCountText}>{activeOption.count}</Text>
@@ -1900,7 +1900,7 @@ export default function SchemeList({ isNested = false }: { isNested?: boolean })
                         <Ionicons
                           name={opt.icon as any}
                           size={14}
-                          color={isSelected ? "#850111" : "#64748B"}
+                          color={isSelected ? "#003c28" : "#64748B"}
                         />
                         <Text
                           style={[
@@ -1988,7 +1988,7 @@ export default function SchemeList({ isNested = false }: { isNested?: boolean })
                     <Text style={{
                       fontSize: 14,
                       fontWeight: '800',
-                      color: theme.colors.primary || '#850111',
+                      color: theme.colors.primary || '#003c28',
                       paddingHorizontal: 16,
                       paddingVertical: 8,
                       marginTop: 14,
@@ -2335,7 +2335,7 @@ export default function SchemeList({ isNested = false }: { isNested?: boolean })
                         <View style={{ flexDirection: 'row', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
                           {!!bPhone && (
                             <TouchableOpacity 
-                              style={[styles.branchActionButton, { backgroundColor: '#850111' }]}
+                              style={[styles.branchActionButton, { backgroundColor: '#003c28' }]}
                               onPress={() => {
                                 try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); } catch(e) {}
                                 Linking.openURL(`tel:${bPhone}`);
@@ -2393,8 +2393,8 @@ export default function SchemeList({ isNested = false }: { isNested?: boolean })
 
                 return (
                   <View style={styles.fallbackHelplineCard}>
-                    <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: 'rgba(133, 1, 17, 0.1)', justifyContent: 'center', alignItems: 'center', marginBottom: 12 }}>
-                      <Ionicons name="headset" size={28} color="#850111" />
+                    <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: 'rgba(0, 60, 40, 0.1)', justifyContent: 'center', alignItems: 'center', marginBottom: 12 }}>
+                      <Ionicons name="headset" size={28} color="#003c28" />
                     </View>
                     <Text style={{ fontSize: 16, fontWeight: '700', color: '#0B162C', textAlign: 'center', marginBottom: 6 }}>
                       {language === "ta" ? "வாடிக்கையாளர் சேவை மையம்" : "Customer Support & Enquiry"}
@@ -2408,7 +2408,7 @@ export default function SchemeList({ isNested = false }: { isNested?: boolean })
 
                     <View style={{ flexDirection: 'row', gap: 10, width: '100%' }}>
                       <TouchableOpacity 
-                        style={{ flex: 1, backgroundColor: '#850111', paddingVertical: 12, borderRadius: 12, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6 }}
+                        style={{ flex: 1, backgroundColor: '#003c28', paddingVertical: 12, borderRadius: 12, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6 }}
                         onPress={() => {
                           try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); } catch(e) {}
                           Linking.openURL("tel:9842112345");
@@ -2483,7 +2483,7 @@ function getStyles(theme: any) { return StyleSheet.create({
   planDropdownCountText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#850111',
+    color: '#003c28',
   },
   planDropdownMenu: {
     position: 'absolute',
@@ -2523,7 +2523,7 @@ function getStyles(theme: any) { return StyleSheet.create({
     color: '#334155',
   },
   planDropdownItemTextActive: {
-    color: '#850111',
+    color: '#003c28',
     fontWeight: '700',
   },
   planDropdownItemCount: {
@@ -2557,9 +2557,9 @@ function getStyles(theme: any) { return StyleSheet.create({
     overflow: 'visible',
   },
   planTypeButtonActive: {
-    backgroundColor: '#850111',
-    borderColor: '#850111',
-    shadowColor: '#850111',
+    backgroundColor: '#003c28',
+    borderColor: '#003c28',
+    shadowColor: '#003c28',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.2,
     shadowRadius: 4,
@@ -2581,7 +2581,7 @@ function getStyles(theme: any) { return StyleSheet.create({
     minWidth: 18,
     height: 18,
     borderRadius: 9,
-    backgroundColor: '#850111',
+    backgroundColor: '#003c28',
     borderWidth: 1.5,
     borderColor: '#FFFFFF',
     alignItems: 'center',
@@ -2652,8 +2652,8 @@ function getStyles(theme: any) { return StyleSheet.create({
     borderColor: '#F59E0B',
   },
   metalTabPillAllActive: {
-    backgroundColor: '#850111',
-    borderColor: '#850111',
+    backgroundColor: '#003c28',
+    borderColor: '#003c28',
   },
   metalTabText: {
     fontSize: 13,

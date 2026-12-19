@@ -316,7 +316,7 @@ export default function CustomBottomBar(_props?: any) {
       <LinearGradient
         colors={
           isFloating
-            ? [theme.colors.primary || "#850111", "#4D000A", "#2E0005"]
+            ? [theme.colors.primary || "#003c28", "#4D000A", "#2E0005"]
             : [theme.colors.primary, theme.colors.primary, theme.colors.primary]
         }
         style={[

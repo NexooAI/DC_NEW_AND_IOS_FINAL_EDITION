@@ -880,7 +880,7 @@ export default function StaticSchemesHorizontalScroll({
                         <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
                           {!!bPhone && (
                             <TouchableOpacity 
-                              style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#850111', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 20, gap: 6 }}
+                              style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#003c28', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 20, gap: 6 }}
                               onPress={() => Linking.openURL(`tel:${bPhone}`)}
                             >
                               <Ionicons name="call" size={14} color="#fff" />
@@ -933,7 +933,7 @@ export default function StaticSchemesHorizontalScroll({
 
                 return (
                   <View style={{ backgroundColor: '#F8FAFC', borderRadius: 14, padding: 16, alignItems: 'center', borderWidth: 1, borderColor: '#E2E8F0' }}>
-                    <Ionicons name="headset" size={26} color="#850111" style={{ marginBottom: 8 }} />
+                    <Ionicons name="headset" size={26} color="#003c28" style={{ marginBottom: 8 }} />
                     <Text style={{ fontSize: 15, fontWeight: '700', color: '#0B162C', textAlign: 'center', marginBottom: 4 }}>
                       {locale === "ta" ? "வாடிக்கையாளர் சேவை மையம்" : "Customer Support & Enquiry"}
                     </Text>
@@ -945,7 +945,7 @@ export default function StaticSchemesHorizontalScroll({
                     </Text>
                     <View style={{ flexDirection: 'row', gap: 10, width: '100%' }}>
                       <TouchableOpacity 
-                        style={{ flex: 1, backgroundColor: '#850111', paddingVertical: 10, borderRadius: 10, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6 }}
+                        style={{ flex: 1, backgroundColor: '#003c28', paddingVertical: 10, borderRadius: 10, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6 }}
                         onPress={() => Linking.openURL("tel:9842112345")}
                       >
                         <Ionicons name="call" size={14} color="#FFF" />

@@ -265,9 +265,10 @@ export const fetchAboutPageWithCache = async (forceRefresh: boolean = false) => 
         return cached.data;
       }
 
-      throw new Error("No about page data available");
+      logger.warn("⚠️ [API] No about page data available yet from /about-page/latest");
+      return null;
     } catch (error) {
-      logger.error("❌ [API] Error fetching about page:", error);
+      logger.warn("⚠️ [API] Error fetching about page:", error);
       
       // Return cached data even if expired as fallback
       const cached = currentStore.getCachedAboutPage();
@@ -276,7 +277,7 @@ export const fetchAboutPageWithCache = async (forceRefresh: boolean = false) => 
         return cached.data;
       }
 
-      throw error;
+      return null;
     }
   });
 };

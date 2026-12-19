@@ -370,7 +370,7 @@ export default function JoinAdvGold() {
       <FocusAwareStatusBar barStyle="dark-content" backgroundColor={QUATERNARY_COLOR} />
       <View style={[StyleSheet.absoluteFill, { backgroundColor: QUATERNARY_COLOR }]} />
       <LinearGradient
-        colors={["rgba(133,1,17,0.05)", "transparent"]}
+        colors={["rgba(0, 60, 40,0.05)", "transparent"]}
         style={StyleSheet.absoluteFill}
       />
 
@@ -527,7 +527,7 @@ export default function JoinAdvGold() {
 
         {/* Royal Summary Card */}
         <LinearGradient
-          colors={["#850111", "#a30115"]}
+          colors={["#003c28", "#a30115"]}
           style={styles.summaryCard}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
@@ -705,7 +705,7 @@ function getStyles(theme: any) { return StyleSheet.create({
     width: wp(8),
     height: wp(8),
     borderRadius: wp(4),
-    backgroundColor: "rgba(133,1,17,0.1)", // Primary with opacity
+    backgroundColor: "rgba(0, 60, 40,0.1)", // Primary with opacity
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: wp(2),
@@ -731,7 +731,7 @@ function getStyles(theme: any) { return StyleSheet.create({
     width: wp(12),
     height: wp(12),
     borderRadius: wp(6),
-    backgroundColor: "rgba(133,1,17,0.1)",
+    backgroundColor: "rgba(0, 60, 40,0.1)",
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1,

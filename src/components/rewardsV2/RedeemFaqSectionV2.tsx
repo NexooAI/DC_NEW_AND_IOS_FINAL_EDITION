@@ -75,7 +75,7 @@ export const RedeemFaqSectionV2: React.FC = () => {
           {steps.map((step, index) => (
             <View key={index} style={styles.stepItem}>
               <View style={styles.stepIconBox}>
-                <Ionicons name={step.icon as any} size={22} color="#850111" />
+                <Ionicons name={step.icon as any} size={22} color="#003c28" />
               </View>
               <View style={styles.stepContent}>
                 <Text style={styles.stepTitle}>

@@ -229,7 +229,7 @@ export default function PaymentSuccess() {
       y: new Animated.Value(-100),
       x: new Animated.Value(Math.random() * 400 - 200),
       rotate: new Animated.Value(Math.random() * 360),
-      color: ["#ffc90c", "#850111", "#ff4444", "#4CAF50", "#007AFF"][Math.floor(Math.random() * 5)],
+      color: ["#ffc90c", "#003c28", "#ff4444", "#4CAF50", "#007AFF"][Math.floor(Math.random() * 5)],
       size: Math.random() * 8 + 6,
     }))
   ).current;

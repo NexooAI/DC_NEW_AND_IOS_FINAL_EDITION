@@ -158,7 +158,7 @@ export const FlashNewsV2: React.FC<FlashNewsV2Props> = ({
     }
   };
 
-  const primaryColor = theme.colors.primary || "#a3203a";
+  const primaryColor = theme.colors.primary || "#003c28";
 
   return (
     <TouchableOpacity
@@ -241,7 +241,7 @@ const styles = StyleSheet.create({
   badgeContainer: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#850111",
+    backgroundColor: "#003c28",
     paddingHorizontal: moderateScale(8),
     paddingVertical: moderateScale(4),
     borderRadius: moderateScale(12),
@@ -273,14 +273,14 @@ const styles = StyleSheet.create({
     letterSpacing: 0.2,
   },
   counterPill: {
-    backgroundColor: "rgba(133, 1, 17, 0.14)",
+    backgroundColor: "rgba(0, 60, 40, 0.14)",
     paddingHorizontal: moderateScale(6),
     paddingVertical: moderateScale(2),
     borderRadius: moderateScale(8),
     marginLeft: moderateScale(6),
   },
   counterText: {
-    color: "#850111",
+    color: "#003c28",
     fontSize: moderateScale(9),
     fontWeight: "800",
   },

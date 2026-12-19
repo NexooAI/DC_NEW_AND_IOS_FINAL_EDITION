@@ -139,7 +139,7 @@ const getCategoryColors = (type: string) => {
       };
     default:
       return {
-        border: "#850111",
+        border: "#003c28",
         bg: "#FFF5F6",
         iconBg: ["#4facfe", "#00f2fe"] as [string, string, ...string[]],
       };

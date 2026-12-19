@@ -78,7 +78,7 @@ const getSchemeDisplayImage = (scheme: any, metal: string) => {
 const getSchemeCardTheme = (metal: string, isActive: boolean) => {
   if (isActive) {
     return {
-      gradient: ["#5B0E2D", "#2B0413"] as [string, string],
+      gradient: ["#003c28", "#2B0413"] as [string, string],
       borderColor: "#FFD700",
       badgeBg: "rgba(255, 215, 0, 0.22)",
       badgeBorder: "rgba(255, 215, 0, 0.5)",
@@ -191,7 +191,7 @@ function getStyles(theme: any) {
       width: moderateScale(40),
       height: moderateScale(40),
       borderRadius: moderateScale(20),
-      backgroundColor: 'rgba(133, 1, 17, 0.1)',
+      backgroundColor: 'rgba(0, 60, 40, 0.1)',
       justifyContent: 'center',
       alignItems: 'center',
       marginRight: moderateScale(12),
@@ -281,7 +281,7 @@ function getStyles(theme: any) {
     },
     schemeCardActiveGlow: {
       borderWidth: 2,
-      shadowColor: '#850111',
+      shadowColor: '#003c28',
       shadowOffset: { width: 0, height: 4 },
       shadowOpacity: 0.35,
       shadowRadius: 8,
@@ -434,7 +434,7 @@ function getStyles(theme: any) {
       flexDirection: 'row',
       alignItems: 'center',
       gap: moderateScale(4),
-      backgroundColor: 'rgba(133, 1, 17, 0.08)',
+      backgroundColor: 'rgba(0, 60, 40, 0.08)',
       paddingHorizontal: moderateScale(8),
       paddingVertical: moderateScale(3),
       borderRadius: moderateScale(10),
@@ -520,7 +520,7 @@ function getStyles(theme: any) {
     bonusSectionTitle: {
       fontSize: moderateScale(14),
       fontWeight: '800',
-      color: '#850111',
+      color: '#003c28',
     },
     bonusSectionSubtitle: {
       fontSize: moderateScale(11),
@@ -535,7 +535,7 @@ function getStyles(theme: any) {
     },
     bonusTableHeader: {
       flexDirection: 'row',
-      backgroundColor: '#850111',
+      backgroundColor: '#003c28',
       paddingVertical: moderateScale(9),
       paddingHorizontal: moderateScale(12),
     },
@@ -1036,7 +1036,7 @@ export default function QuickJoinScreen() {
         <View style={styles.header}>
           <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
             <View style={styles.headerIconCircle}>
-              <Ionicons name="flash" size={22} color="#850111" />
+              <Ionicons name="flash" size={22} color="#003c28" />
             </View>
             <View style={styles.headerContent}>
               <Text style={styles.title}>{t("quickJoin") || "Quick Join"}</Text>
@@ -1282,7 +1282,7 @@ export default function QuickJoinScreen() {
                         <Text style={styles.inputLabel}>{t("amount") || "Investment Amount"}</Text>
                         {effectiveLimits.min > 0 && (
                           <View style={styles.limitBadgeContainer}>
-                            <Ionicons name="information-circle" size={13} color="#850111" />
+                            <Ionicons name="information-circle" size={13} color="#003c28" />
                             <Text style={styles.limitText}>
                               {t('min') || 'Min'}: ₹{effectiveLimits.min.toLocaleString('en-IN')}
                               {effectiveLimits.max > effectiveLimits.min ? ` - ${t('max') || 'Max'}: ₹${effectiveLimits.max.toLocaleString('en-IN')}` : ''}

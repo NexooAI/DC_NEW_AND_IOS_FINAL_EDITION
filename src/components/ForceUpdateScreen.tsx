@@ -56,7 +56,7 @@ export default function ForceUpdateScreen({
     }
   };
 
-  const PRIMARY_COLOR = theme.colors.primary || "#850111";
+  const PRIMARY_COLOR = theme.colors.primary || "#003c28";
 
   return (
     <ImageBackground

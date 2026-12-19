@@ -1413,7 +1413,7 @@ export default function Home() {
       // Keep status bar aligned with the primary maroon header when Home is focused
       StatusBar.setBarStyle("light-content");
       if (Platform.OS === "android") {
-        StatusBar.setBackgroundColor(theme.colors.primary || "#850111");
+        StatusBar.setBackgroundColor(theme.colors.primary || "#003c28");
         StatusBar.setTranslucent(false);
       }
 
@@ -3601,7 +3601,7 @@ export default function Home() {
                         activeOpacity={0.8}
                       >
                         <LinearGradient
-                          colors={[theme.colors.primary || "#a3203a", theme.colors.bgPrimaryHeavy || theme.colors.primary || "#850111"]}
+                          colors={[theme.colors.primary || "#003c28", theme.colors.bgPrimaryHeavy || theme.colors.primary || "#003c28"]}
                           start={{ x: 0, y: 0 }}
                           end={{ x: 1, y: 0 }}
                           style={styles.joinSchemesButtonGradient}
@@ -4022,7 +4022,7 @@ const MinimizedLuckyDrawPill = () => {
       style={styles.floatingPill}
     >
       <LinearGradient
-        colors={["#850111", "#4A0010"]}
+        colors={["#003c28", "#4A0010"]}
         style={styles.floatingPillGradient}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
@@ -4383,7 +4383,7 @@ function getStyles(theme: any) {
     collectionCompactToggle: {
       padding: spacing.xs,
       borderRadius: borderRadius.small,
-      backgroundColor: 'rgba(133, 1, 17, 0.05)',
+      backgroundColor: 'rgba(0, 60, 40, 0.05)',
     },
     collectionCompactContainer: {
       alignItems: 'center',

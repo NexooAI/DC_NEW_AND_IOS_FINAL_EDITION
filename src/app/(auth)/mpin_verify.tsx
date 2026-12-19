@@ -197,13 +197,13 @@ const CustomModal = ({
       case "error":
         return {
           background: COLORS.white,
-          border: "rgba(133, 1, 17, 0.3)",
+          border: "rgba(0, 60, 40, 0.3)",
           icon: "error",
           iconColor: COLORS.error,
           textColor: COLORS.error,
           cancelTextColor: theme.colors.primary,
-          cancelBg: "rgba(133, 1, 17, 0.05)",
-          cancelBorder: "rgba(133, 1, 17, 0.2)",
+          cancelBg: "rgba(0, 60, 40, 0.05)",
+          cancelBorder: "rgba(0, 60, 40, 0.2)",
         };
       case "success":
         return {
@@ -219,17 +219,17 @@ const CustomModal = ({
       case "warning":
         return {
           background: COLORS.white,
-          border: "rgba(133, 1, 17, 0.3)",
+          border: "rgba(0, 60, 40, 0.3)",
           icon: "warning",
           iconColor: COLORS.error,
           textColor: COLORS.black,
           cancelTextColor: theme.colors.primary,
-          cancelBg: "rgba(133, 1, 17, 0.05)",
-          cancelBorder: "rgba(133, 1, 17, 0.2)",
+          cancelBg: "rgba(0, 60, 40, 0.05)",
+          cancelBorder: "rgba(0, 60, 40, 0.2)",
         };
       default:
         return {
-          background: "rgba(133, 1, 17, 0.95)",
+          background: "rgba(0, 60, 40, 0.95)",
           border: theme.colors.primary,
           icon: "error",
           iconColor: COLORS.white,
@@ -1140,7 +1140,7 @@ export default function MpinVerify() {
     <View
       style={[styles.backgroundImage, { backgroundColor: "#FAF9F6" }]}
     >
-      <StatusBar barStyle="light-content" backgroundColor="#850111" />
+      <StatusBar barStyle="light-content" backgroundColor="#003c28" />
       <LinearGradient
         colors={[
           "#FAF9F6",
@@ -1157,7 +1157,7 @@ export default function MpinVerify() {
           <Pressable onPress={Keyboard.dismiss} style={{ flex: 1 }}>
             <View style={styles.container}>
               <LinearGradient
-                colors={["#850111", "#5A000B", "#3B0006"]}
+                colors={["#003c28", "#002418", "#3B0006"]}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
                 style={{
@@ -1237,7 +1237,7 @@ export default function MpinVerify() {
                     width: 136,
                     height: 136,
                     borderRadius: 30,
-                    backgroundColor: '#5A000B',
+                    backgroundColor: '#002418',
                     justifyContent: 'center',
                     alignItems: 'center',
                     zIndex: 2,
@@ -1390,7 +1390,7 @@ export default function MpinVerify() {
                         colors={
                           isLocked
                             ? ["#cccccc", "#dddddd"]
-                            : ["#850111", "#63010D"]
+                            : ["#003c28", "#63010D"]
                         }
                         start={{ x: 0, y: 0 }}
                         end={{ x: 1, y: 0 }}
@@ -1421,7 +1421,7 @@ export default function MpinVerify() {
                       onPress={handleBiometricPress}
                       disabled={loading || isLocked}
                     >
-                      <Icon name="fingerprint" size={40} color="#850111" />
+                      <Icon name="fingerprint" size={40} color="#003c28" />
                       <Text style={styles.biometricText}>
                         {Platform.OS === 'ios' ? (t('faceIdTouchId') || 'Face ID / Touch ID') : (t('biometricLogin') || 'Biometric Login')}
                       </Text>
@@ -1640,7 +1640,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   mpinTitle: {
-    color: "#850111",
+    color: "#003c28",
     fontSize: 26,
     fontWeight: "bold",
     marginBottom: 8,
@@ -1672,9 +1672,9 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     textAlign: "center",
     fontSize: 24,
-    color: "#850111",
+    color: "#003c28",
     backgroundColor: "#FFFDF9",
-    shadowColor: "#850111",
+    shadowColor: "#003c28",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.08,
     shadowRadius: 4,
@@ -1683,12 +1683,12 @@ const styles = StyleSheet.create({
   otpInputEmpty: {
     borderColor: "rgba(212, 175, 55, 0.45)",
     backgroundColor: "#FFFDF9",
-    color: "#850111",
+    color: "#003c28",
   },
   otpInputFilled: {
-    borderColor: "#850111",
+    borderColor: "#003c28",
     backgroundColor: "#FFFDF9",
-    color: "#850111",
+    color: "#003c28",
   },
   otpInputDisabled: {
     borderColor: COLORS.grey,

@@ -465,12 +465,12 @@ function getStyles(theme: any) {
       marginBottom: 16,
     },
     toggleButton: {
-      backgroundColor: "rgba(133, 1, 17, 0.08)",
+      backgroundColor: "rgba(0, 60, 40, 0.08)",
       paddingHorizontal: 10,
       paddingVertical: 4,
       borderRadius: 8,
       borderWidth: 1,
-      borderColor: "rgba(133, 1, 17, 0.2)",
+      borderColor: "rgba(0, 60, 40, 0.2)",
     },
     toggleButtonText: {
       color: theme.colors.textDark,
@@ -501,10 +501,10 @@ function getStyles(theme: any) {
       marginBottom: 20,
       alignItems: "center",
       padding: 24,
-      backgroundColor: "rgba(133, 1, 17, 0.03)", // Very light primary tint
+      backgroundColor: "rgba(0, 60, 40, 0.03)", // Very light primary tint
       borderRadius: 20,
       borderWidth: 1,
-      borderColor: "rgba(133, 1, 17, 0.05)",
+      borderColor: "rgba(0, 60, 40, 0.05)",
     },
     companyTitle: {
       fontSize: 22,

@@ -120,7 +120,7 @@ const getStatusMeta = (status: BillStatus, t: (key: string) => string) => {
         label: t('billPartial'),
         icon: 'receipt-outline' as const,
         color: theme.colors.textDark,
-        backgroundColor: 'rgba(133,1,17,0.1)',
+        backgroundColor: 'rgba(0, 60, 40,0.1)',
       };
     default:
       return {

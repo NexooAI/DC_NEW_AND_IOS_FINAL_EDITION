@@ -113,7 +113,7 @@ export default function OurPolicy() {
     return (
       <SafeAreaView style={styles.loadingContainer}>
         <LinearGradient
-          colors={["#850111", "#5a000b"]}
+          colors={["#003c28", "#002418"]}
           style={styles.loadingGradient}
         >
           <ActivityIndicator size="large" color="#FFD700" />
@@ -128,7 +128,7 @@ export default function OurPolicy() {
     return (
       <SafeAreaView style={styles.errorContainer}>
         <LinearGradient
-          colors={["#850111", "#5a000b"]}
+          colors={["#003c28", "#002418"]}
           style={styles.errorGradient}
         >
           <Ionicons name="alert-circle-outline" size={60} color="#FFD700" />
@@ -172,7 +172,7 @@ export default function OurPolicy() {
 
           {/* Hero Section */}
           <LinearGradient
-            colors={["#850111", "#5a000b"]}
+            colors={["#003c28", "#002418"]}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={styles.heroSection}
@@ -210,7 +210,7 @@ export default function OurPolicy() {
                 style={styles.cardGradient}
               >
                 <View style={styles.contentHeader}>
-                  <Ionicons name="document-outline" size={24} color="#850111" />
+                  <Ionicons name="document-outline" size={24} color="#003c28" />
                   <Text style={styles.contentHeaderText}>
                     Our Company Policies
                   </Text>
@@ -303,7 +303,7 @@ function getStyles(theme: any) { return StyleSheet.create({
   contentHeaderText: {
     fontSize: 20,
     fontWeight: "700",
-    color: "#850111",
+    color: "#003c28",
     marginLeft: 12,
   },
   contentText: {
@@ -357,7 +357,7 @@ function getStyles(theme: any) { return StyleSheet.create({
     borderRadius: 8,
   },
   retryButtonText: {
-    color: "#850111",
+    color: "#003c28",
     fontSize: 16,
     fontWeight: "600",
   },

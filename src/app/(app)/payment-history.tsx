@@ -500,7 +500,7 @@ export default function PaymentHistoryScreen() {
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
       <StatusBar barStyle="dark-content" backgroundColor={theme.colors.quaternary || '#F2E6D2'} />
       <View style={[StyleSheet.absoluteFill, { backgroundColor: theme.colors.quaternary || '#F2E6D2' }]} />
-      <LinearGradient colors={['rgba(133,1,17,0.05)', 'transparent']} style={StyleSheet.absoluteFill} />
+      <LinearGradient colors={['rgba(0, 60, 40,0.05)', 'transparent']} style={StyleSheet.absoluteFill} />
 
       <View style={styles.header}>
         <TouchableOpacity onPress={handleBack} style={styles.backButton}>
@@ -577,7 +577,7 @@ function getStyles(theme: any) { return StyleSheet.create({
     textAlign: 'center',
   },
   loginButton: {
-    backgroundColor: theme.colors.primary || '#850111',
+    backgroundColor: theme.colors.primary || '#003c28',
     paddingHorizontal: wp(8),
     paddingVertical: hp(1.5),
     borderRadius: 8,
@@ -862,12 +862,12 @@ function getStyles(theme: any) { return StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: theme.colors.primary || '#850111',
+    borderColor: theme.colors.primary || '#003c28',
     borderRadius: 8,
     marginVertical: hp(2),
   },
   loadMoreButtonText: {
-    color: theme.colors.textDark || '#850111',
+    color: theme.colors.textDark || '#003c28',
     fontSize: rf(13),
     fontWeight: 'bold',
   },

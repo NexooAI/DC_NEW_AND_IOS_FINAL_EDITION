@@ -899,7 +899,7 @@ export default function ForgotMpin() {
   if (initializing) {
     return (
       <LinearGradient
-        colors={["#850111", "#5A000B", "#2D0005"]}
+        colors={["#003c28", "#002418", "#2D0005"]}
         style={styles.gradient}
       >
         <View style={styles.container}>
@@ -1001,7 +1001,7 @@ export default function ForgotMpin() {
           disabled={loading || otp.length !== 4}
         >
           <LinearGradient
-            colors={["#850111", "#63010D"]}
+            colors={["#003c28", "#63010D"]}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 0 }}
             style={[styles.buttonGradient, { borderRadius: 12 }]}
@@ -1107,7 +1107,7 @@ export default function ForgotMpin() {
           }
         >
           <LinearGradient
-            colors={["#850111", "#63010D"]}
+            colors={["#003c28", "#63010D"]}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 0 }}
             style={[styles.buttonGradient, { borderRadius: 12 }]}
@@ -1128,7 +1128,7 @@ export default function ForgotMpin() {
         backgroundColor: '#FAF9F6',
       }}
     >
-      <StatusBar barStyle="light-content" backgroundColor="#850111" />
+      <StatusBar barStyle="light-content" backgroundColor="#003c28" />
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
         style={styles.keyboardAvoid}
@@ -1137,7 +1137,7 @@ export default function ForgotMpin() {
           <Pressable onPress={Keyboard.dismiss} style={{ flex: 1, width: "100%" }}>
             {/* Header Back Button and Title Area */}
             <LinearGradient
-              colors={["#850111", "#5A000B", "#3B0006"]}
+              colors={["#003c28", "#002418", "#3B0006"]}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
               style={{
@@ -1230,7 +1230,7 @@ export default function ForgotMpin() {
                     elevation: 4,
                   }}
                 >
-                  <Icon name="arrow-back" size={22} color="#850111" />
+                  <Icon name="arrow-back" size={22} color="#003c28" />
                 </TouchableOpacity>
               </View>
             </LinearGradient>
@@ -1267,7 +1267,7 @@ export default function ForgotMpin() {
               <View style={{ width: '100%' }}>
                 {/* Title and Subtitle inside the ivory card */}
                 <View style={{ marginBottom: 20 }}>
-                  <Text style={{ color: '#850111', fontSize: 22, fontWeight: 'bold', marginBottom: 6 }}>
+                  <Text style={{ color: '#003c28', fontSize: 22, fontWeight: 'bold', marginBottom: 6 }}>
                     {step === "createMpin"
                       ? (t("resetMpin") || "Reset MPIN")
                       : (t("forgotMpinTitle") || "Forgot MPIN")}

@@ -281,7 +281,7 @@ export const HomePageV2: React.FC<HomePageV2Props> = ({
     <SafeAreaView style={styles.safeArea} edges={["top"]}>
       <FocusAwareStatusBar
         barStyle="light-content"
-        backgroundColor={theme.colors.primary || "#850111"}
+        backgroundColor={theme.colors.primary || "#003c28"}
       />
 
       {/* 1. Header (Always visible) */}
@@ -300,8 +300,8 @@ export const HomePageV2: React.FC<HomePageV2Props> = ({
           <RefreshControl
             refreshing={refreshing}
             onRefresh={onRefresh}
-            colors={["#850111", "#D4AF37"]}
-            tintColor="#850111"
+            colors={["#003c28", "#D4AF37"]}
+            tintColor="#003c28"
           />
         }
       >
@@ -339,7 +339,7 @@ export const HomePageV2: React.FC<HomePageV2Props> = ({
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: "#850111", // Matches Royal Maroon Header seamless edge
+    backgroundColor: "#003c28", // Matches Royal Maroon Header seamless edge
   },
   scrollView: {
     flex: 1,
@@ -364,7 +364,7 @@ const styles = StyleSheet.create({
   },
   poweredByLink: {
     fontSize: 11,
-    color: "#850111",
+    color: "#003c28",
     fontWeight: "700",
   },
   bottomSpacer: {

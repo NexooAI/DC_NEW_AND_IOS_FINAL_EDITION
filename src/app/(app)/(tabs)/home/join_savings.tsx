@@ -3298,9 +3298,9 @@ export default function JoinSavings() {
             }}
             style={{ marginRight: 12, padding: 2 }}
           >
-            <Ionicons name="arrow-back" size={24} color={theme.colors.textDark || "#850111"} />
+            <Ionicons name="arrow-back" size={24} color={theme.colors.textDark || "#003c28"} />
           </TouchableOpacity>
-          <Text style={{ fontSize: 17, fontWeight: "700", color: theme.colors.textDark || "#850111", flex: 1 }} numberOfLines={1}>
+          <Text style={{ fontSize: 17, fontWeight: "700", color: theme.colors.textDark || "#003c28", flex: 1 }} numberOfLines={1}>
             {t("joinSchemes") || "Join Schemes"}
           </Text>
         </View>

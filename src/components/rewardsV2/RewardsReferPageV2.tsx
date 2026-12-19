@@ -62,7 +62,7 @@ export const RewardsReferPageV2: React.FC<RewardsReferPageV2Props> = ({
   const fadeAnim = useRef(new Animated.Value(1)).current;
 
   const referralCode = user?.referralCode || "SMG2026";
-  const primaryColor = theme?.colors?.primary || "#850111";
+  const primaryColor = theme?.colors?.primary || "#003c28";
 
   const fetchData = useCallback(
     async (showLoader = true) => {
@@ -240,7 +240,7 @@ export const RewardsReferPageV2: React.FC<RewardsReferPageV2Props> = ({
         <View style={styles.modalOverlay}>
           <View style={styles.modalCard}>
             <View style={styles.modalIconBox}>
-              <Ionicons name="storefront" size={38} color="#850111" />
+              <Ionicons name="storefront" size={38} color="#003c28" />
             </View>
             <Text style={styles.modalTitle}>
               {t("visitBranchToRedeemTitle") || "Visit Branch to Redeem"}

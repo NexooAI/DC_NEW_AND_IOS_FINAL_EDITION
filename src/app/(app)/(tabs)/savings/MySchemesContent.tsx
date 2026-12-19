@@ -1270,7 +1270,7 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
                   backgroundColor: isDark ? "rgba(255,255,255,0.08)" : "#FFFFFF",
                   borderWidth: 1,
                   borderColor: categoryFilter !== availableCategoryOptions[0]
-                    ? (isDark ? "#FFD700" : "#850111")
+                    ? (isDark ? "#FFD700" : "#003c28")
                     : (isDark ? "rgba(212,175,55,0.35)" : "#E5E7EB"),
                 }}
               >
@@ -1288,7 +1288,7 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
                   <Ionicons
                     name="chevron-down"
                     size={15}
-                    color={isDark ? "#FFD700" : "#850111"}
+                    color={isDark ? "#FFD700" : "#003c28"}
                   />
                 )}
               </TouchableOpacity>
@@ -1320,7 +1320,7 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
                   backgroundColor: isDark ? "rgba(255,255,255,0.08)" : "#FFFFFF",
                   borderWidth: 1,
                   borderColor: subFilter !== availableSubFilterOptions[0]
-                    ? (isDark ? "#FFD700" : "#850111")
+                    ? (isDark ? "#FFD700" : "#003c28")
                     : (isDark ? "rgba(212,175,55,0.35)" : "#E5E7EB"),
                 }}
               >
@@ -1342,7 +1342,7 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
                   <Ionicons
                     name="chevron-down"
                     size={15}
-                    color={isDark ? "#FFD700" : "#850111"}
+                    color={isDark ? "#FFD700" : "#003c28"}
                   />
                 )}
               </TouchableOpacity>
@@ -1366,13 +1366,13 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
                   alignItems: "center",
                   backgroundColor: isDark ? "rgba(212,175,55,0.18)" : "#FEE2E2",
                   borderWidth: 1,
-                  borderColor: isDark ? "#FFD700" : "#850111",
+                  borderColor: isDark ? "#FFD700" : "#003c28",
                 }}
               >
                 <Ionicons
                   name="refresh"
                   size={17}
-                  color={isDark ? "#FFD700" : "#850111"}
+                  color={isDark ? "#FFD700" : "#003c28"}
                 />
               </TouchableOpacity>
             )}
@@ -1412,7 +1412,7 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
                 style={{
                   fontSize: 14,
                   fontWeight: "700",
-                  color: isDark ? "#FFD700" : "#850111",
+                  color: isDark ? "#FFD700" : "#003c28",
                   marginBottom: 10,
                 }}
               >
@@ -1443,13 +1443,13 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
                       style={{
                         fontSize: 13.5,
                         fontWeight: selected ? "700" : "500",
-                        color: selected ? (isDark ? "#FFD700" : "#850111") : (isDark ? "#E5E7EB" : "#374151"),
+                        color: selected ? (isDark ? "#FFD700" : "#003c28") : (isDark ? "#E5E7EB" : "#374151"),
                       }}
                     >
                       {opt}
                     </Text>
                     {selected && (
-                      <Ionicons name="checkmark" size={18} color={isDark ? "#FFD700" : "#850111"} />
+                      <Ionicons name="checkmark" size={18} color={isDark ? "#FFD700" : "#003c28"} />
                     )}
                   </TouchableOpacity>
                 );
@@ -1911,11 +1911,11 @@ const getStyles = (theme: any) => {
       width: 36,
       height: 36,
       borderRadius: 18,
-      backgroundColor: "rgba(133, 1, 17, 0.6)",
+      backgroundColor: "rgba(0, 60, 40, 0.6)",
       justifyContent: "center",
       alignItems: "center",
       borderWidth: 2,
-      borderColor: "rgba(133, 1, 17, 0.8)",
+      borderColor: "rgba(0, 60, 40, 0.8)",
     },
     accountInfo: {
       flexDirection: "column",
@@ -2021,7 +2021,7 @@ const getStyles = (theme: any) => {
       width: 32,
       height: 32,
       borderRadius: 16,
-      backgroundColor: "rgba(133, 1, 17, 0.1)",
+      backgroundColor: "rgba(0, 60, 40, 0.1)",
       justifyContent: "center",
       alignItems: "center",
     },
@@ -2084,7 +2084,7 @@ const getStyles = (theme: any) => {
     },
     progressFill: {
       height: "100%",
-      backgroundColor: "#850111",
+      backgroundColor: "#003c28",
       borderRadius: 4,
     },
     monthsInfo: {
@@ -2122,7 +2122,7 @@ const getStyles = (theme: any) => {
       borderRadius: 16,
       overflow: "hidden",
       elevation: 6,
-      shadowColor: "#850111",
+      shadowColor: "#003c28",
       shadowOffset: { width: 0, height: 3 },
       shadowOpacity: 0.3,
       shadowRadius: 6,
@@ -2196,12 +2196,12 @@ const getStyles = (theme: any) => {
       width: 36,
       height: 36,
       borderRadius: 18,
-      backgroundColor: "rgba(133, 1, 17, 0.85)",
+      backgroundColor: "rgba(0, 60, 40, 0.85)",
       justifyContent: "center",
       alignItems: "center",
       marginRight: 10,
       borderWidth: 2,
-      borderColor: "rgba(133, 1, 17, 0.95)",
+      borderColor: "rgba(0, 60, 40, 0.95)",
     },
     paymentInfoContent: {
       flex: 1,
@@ -2225,7 +2225,7 @@ const getStyles = (theme: any) => {
     paymentInfoDivider: {
       width: 2,
       height: 50,
-      backgroundColor: "rgba(133, 1, 17, 0.3)",
+      backgroundColor: "rgba(0, 60, 40, 0.3)",
       marginHorizontal: 16,
       borderRadius: 1,
     },
@@ -2325,7 +2325,7 @@ const getStyles = (theme: any) => {
       width: 32,
       height: 32,
       borderRadius: 16,
-      backgroundColor: "rgba(133, 1, 17, 0.85)",
+      backgroundColor: "rgba(0, 60, 40, 0.85)",
       justifyContent: "center",
       alignItems: "center",
       marginBottom: 8,
@@ -2375,7 +2375,7 @@ const getStyles = (theme: any) => {
       width: 12,
       height: 12,
       borderRadius: 6,
-      backgroundColor: "#850111",
+      backgroundColor: "#003c28",
       marginBottom: 8,
     },
     timelineInfo: {

@@ -1596,9 +1596,9 @@ export default function PaymentNewOverView() {
             accessibilityRole="button"
             accessibilityLabel={t("back") || "Back"}
           >
-            <Ionicons name="arrow-back" size={24} color={theme.colors.textDark || "#850111"} />
+            <Ionicons name="arrow-back" size={24} color={theme.colors.textDark || "#003c28"} />
           </TouchableOpacity>
-          <Text style={{ fontSize: 17, fontWeight: "700", color: theme.colors.textDark || "#850111", flex: 1 }} numberOfLines={1}>
+          <Text style={{ fontSize: 17, fontWeight: "700", color: theme.colors.textDark || "#003c28", flex: 1 }} numberOfLines={1}>
             {t("paymentProcess") || "Payment Process"}
           </Text>
         </View>
@@ -1611,7 +1611,7 @@ export default function PaymentNewOverView() {
         {/* Amount Card */}
         {isEditable ? (
           <LinearGradient
-            colors={theme.colors.gradientPrimaryDark || ["#850111", "#5a000b", "#2e0406"]}
+            colors={theme.colors.gradientPrimaryDark || ["#003c28", "#002418", "#2e0406"]}
             style={styles.amountCard}
           >
             <View style={styles.amountHeader}>
@@ -1761,7 +1761,7 @@ export default function PaymentNewOverView() {
           </LinearGradient>
         ) : (
           <LinearGradient
-            colors={theme.colors.gradientPrimaryDark || ["#850111", "#5a000b", "#2e0406"]}
+            colors={theme.colors.gradientPrimaryDark || ["#003c28", "#002418", "#2e0406"]}
             style={styles.amountCard}
           >
             <View style={styles.amountHeader}>

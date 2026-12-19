@@ -87,7 +87,7 @@ export default function RateChart() {
                 shadowOpacity: 0,
                 height: Platform.OS === "android" ? 48 : 44,
             },
-            headerTintColor: theme.colors.textDark || "#850111",
+            headerTintColor: theme.colors.textDark || "#003c28",
             headerTitleAlign: "center",
             headerTitleStyle: {
                 fontWeight: "700",

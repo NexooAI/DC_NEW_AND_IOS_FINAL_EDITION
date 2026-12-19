@@ -645,7 +645,7 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
         metricSurface: "#FFF3D7",
         metricBorder: "#D29A24",
       };
-  const primaryActionColor = theme.colors.primary || "#850111";
+  const primaryActionColor = theme.colors.primary || "#003c28";
 
   useEffect(() => {
     if (missedCount <= 0) {
@@ -1590,12 +1590,12 @@ function getStyles(theme: any) { return StyleSheet.create({
   },
   progressContainer: {
     padding: 16,
-    backgroundColor: "rgba(133, 1, 17, 0.04)",
+    backgroundColor: "rgba(0, 60, 40, 0.04)",
     marginHorizontal: 16,
     borderRadius: 12,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: "rgba(133, 1, 17, 0.08)",
+    borderColor: "rgba(0, 60, 40, 0.08)",
   },
   progressHeader: {
     flexDirection: "row",

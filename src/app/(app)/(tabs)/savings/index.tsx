@@ -76,9 +76,9 @@ export default function SchemesHub() {
                             style={{ padding: 4 }}
                             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                         >
-                            <Ionicons name="arrow-back" size={24} color={theme.colors.textDark || "#850111"} />
+                            <Ionicons name="arrow-back" size={24} color={theme.colors.textDark || "#003c28"} />
                         </TouchableOpacity>
-                        <Text style={{ fontSize: 20, fontWeight: "700", color: theme.colors.textDark || "#850111", flex: 1, textAlign: 'center' }}>
+                        <Text style={{ fontSize: 20, fontWeight: "700", color: theme.colors.textDark || "#003c28", flex: 1, textAlign: 'center' }}>
                             {activeTab === "My Schemes" ? (t("mySchemes") || "My Schemes") : (t("joinSchemes") || "Join Schemes")}
                         </Text>
                         {activeTab === "My Schemes" ? (
@@ -87,7 +87,7 @@ export default function SchemesHub() {
                                 style={{ padding: 4 }}
                                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                             >
-                                <Ionicons name="add" size={28} color={theme.colors.textDark || "#850111"} />
+                                <Ionicons name="add" size={28} color={theme.colors.textDark || "#003c28"} />
                             </TouchableOpacity>
                         ) : (
                             <View style={{ width: 32 }} />
@@ -171,7 +171,7 @@ function getStyles(theme: any) { return StyleSheet.create({
     pillTabText: {
         fontSize: 14,
         fontWeight: "700",
-        color: "rgba(133, 1, 17, 0.6)",
+        color: "rgba(0, 60, 40, 0.6)",
         zIndex: 1,
     },
     pillTabActiveText: {

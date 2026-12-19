@@ -149,7 +149,7 @@ const FAQItem: React.FC<FAQItemProps> = ({
           {item.table && (
             <View style={styles.tableContainer}>
               <LinearGradient
-                colors={["#5a000b", "#8b0000"]}
+                colors={["#002418", "#002418"]}
                 style={styles.tableHeader}
               >
                 <Text style={styles.tableHeaderText}>{translations.times}</Text>

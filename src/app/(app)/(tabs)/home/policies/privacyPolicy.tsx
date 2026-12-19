@@ -132,7 +132,7 @@ export default function PrivacyPolicy() {
   const renderErrorState = () => (
     <View style={styles.errorContainer}>
       <LinearGradient
-        colors={["#850111", "#5a000b"]}
+        colors={["#003c28", "#002418"]}
         style={styles.errorGradient}
       >
         <Ionicons name="alert-circle-outline" size={60} color="#FFD700" />
@@ -448,7 +448,7 @@ function getStyles(theme: any) { return StyleSheet.create({
     borderRadius: 8,
   },
   retryButtonText: {
-    color: "#850111",
+    color: "#003c28",
     fontSize: 16,
     fontWeight: "600",
   },

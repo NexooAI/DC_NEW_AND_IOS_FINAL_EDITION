@@ -184,7 +184,7 @@ const styles = StyleSheet.create({
   title: {
     fontSize: moderateScale(16),
     fontWeight: "800",
-    color: "#850111", // Royal Temple Burgundy
+    color: "#003c28", // Royal Temple Burgundy
     letterSpacing: 0.2,
     marginBottom: moderateScale(12),
   },

@@ -58,7 +58,7 @@ export const SupportCardV2: React.FC<SupportCardV2Props> = ({ onPress }) => {
       >
         {/* Left Headset Icon */}
         <View style={styles.iconCircle}>
-          <Ionicons name="headset" size={24} color="#850111" />
+          <Ionicons name="headset" size={24} color="#003c28" />
         </View>
 
         {/* Center Text */}
@@ -97,7 +97,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: moderateScale(14),
     borderWidth: 1,
     borderColor: "rgba(212, 175, 55, 0.35)",
-    shadowColor: "#850111",
+    shadowColor: "#003c28",
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.04,
     shadowRadius: 4,
@@ -107,7 +107,7 @@ const styles = StyleSheet.create({
     width: moderateScale(40),
     height: moderateScale(40),
     borderRadius: moderateScale(20),
-    backgroundColor: "rgba(133, 1, 17, 0.08)",
+    backgroundColor: "rgba(0, 60, 40, 0.08)",
     justifyContent: "center",
     alignItems: "center",
     marginRight: moderateScale(10),
@@ -118,7 +118,7 @@ const styles = StyleSheet.create({
   title: {
     fontSize: moderateScale(14),
     fontWeight: "800",
-    color: "#850111",
+    color: "#003c28",
   },
   subtitle: {
     fontSize: moderateScale(11),
@@ -130,11 +130,11 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     borderWidth: 1,
-    borderColor: "#850111",
+    borderColor: "#003c28",
     paddingHorizontal: moderateScale(12),
     paddingVertical: moderateScale(6),
     borderRadius: moderateScale(20),
-    backgroundColor: "#850111",
+    backgroundColor: "#003c28",
     gap: moderateScale(4),
   },
   actionText: {
