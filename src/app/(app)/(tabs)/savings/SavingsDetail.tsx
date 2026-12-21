@@ -109,7 +109,7 @@ type JourneyUnit = {
   label: string;
   date: Date;
   phase: "flexi" | "fixed";
-  status: "paid" | "open" | "pending" | "missed" | "future";
+  status: "paid" | "open" | "pending" | "missed" | "locked" | "future";
   payments: Transaction[];
 };
 
@@ -1564,8 +1564,42 @@ const SavingsDetail = () => {
       return [...flexiDays, ...fixedUnits];
     }
 
+    const applyLockedMissedMarkers = (units: JourneyUnit[]): JourneyUnit[] => {
+      const unallowedCount = missedPaymentSummary?.unallowedCount || 0;
+      if (unallowedCount <= 0) return units;
+
+      const lockedDateKeys = new Set(
+        (missedPaymentSummary.items || [])
+          .filter((item) => !item.isAllowed && item.dueDate)
+          .map((item) => getCalendarDateKey(item.dueDate))
+          .filter(Boolean) as string[]
+      );
+
+      let marked = 0;
+      const withDateMatches = units.map((unit) => {
+        if (unit.status !== "missed") return unit;
+        const unitKey = getCalendarDateKey(unit.date);
+        if (unitKey && lockedDateKeys.has(unitKey)) {
+          marked += 1;
+          return { ...unit, status: "locked" as const };
+        }
+        return unit;
+      });
+
+      if (marked >= unallowedCount) return withDateMatches;
+
+      let remainingToMark = unallowedCount - marked;
+      return withDateMatches.map((unit) => {
+        if (remainingToMark > 0 && unit.status === "missed") {
+          remainingToMark -= 1;
+          return { ...unit, status: "locked" as const };
+        }
+        return unit;
+      });
+    };
+
     if (serverSchedule.length > 0) {
-      return serverSchedule.map((scheduled: any, index: number) => {
+      return applyLockedMissedMarkers(serverSchedule.map((scheduled: any, index: number) => {
         const date = getLocalCalendarDate(scheduled?.dueDate) || addCalendarMonths(start, index);
         const slotPaymentIds = Array.isArray(scheduled?.paymentIds) ? scheduled.paymentIds : [];
         const mappedPayments = slotPaymentIds
@@ -1578,30 +1612,37 @@ const SavingsDetail = () => {
           key: `server-schedule-${index + 1}`,
           label: `${installmentInfo.frequencyType === "daily" ? "D" : installmentInfo.frequencyType === "weekly" ? "W" : "M"}${index + 1}`,
           date,
-          phase: "fixed",
+          phase: "fixed" as const,
           status: getScheduledStatus(scheduled, date, payments),
           payments,
         };
-      });
+      }));
     }
 
-    return Array.from({ length: Math.max(1, installmentInfo.total) }, (_, index) => {
-      const date = addCalendarMonths(start, index);
-      const nextDate = addCalendarMonths(start, index + 1);
+    const stepDays = installmentInfo.frequencyType === "daily" ? 1 : installmentInfo.frequencyType === "weekly" ? 7 : 0;
+    const unitPrefix = installmentInfo.frequencyType === "daily" ? "D" : installmentInfo.frequencyType === "weekly" ? "W" : "M";
+
+    return applyLockedMissedMarkers(Array.from({ length: Math.max(1, installmentInfo.total) }, (_, index) => {
+      const date = stepDays > 0
+        ? new Date(start.getFullYear(), start.getMonth(), start.getDate() + index * stepDays)
+        : addCalendarMonths(start, index);
+      const nextDate = stepDays > 0
+        ? new Date(start.getFullYear(), start.getMonth(), start.getDate() + (index + 1) * stepDays)
+        : addCalendarMonths(start, index + 1);
       const payments = chronologicalPayments.filter((payment) => {
         const paymentDate = getLocalCalendarDate(payment.paymentDate);
         return Boolean(paymentDate && paymentDate >= date && paymentDate < nextDate);
       });
       return {
         key: `fixed-${index + 1}`,
-        label: `M${index + 1}`,
+        label: `${unitPrefix}${index + 1}`,
         date,
-        phase: "fixed",
+        phase: "fixed" as const,
         status: getStatus(date, "fixed", payments),
         payments,
       };
-    });
-  }, [apiResponseMeta?.hybridStatus, apiResponseMeta?.schedule, apiResponseMeta?.paymentStatus, chronologicalPayments, installmentInfo.frequencyType, installmentInfo.total, inversement, isFlexi, isHybrid, params.joiningDate, params.maturityDate]);
+    }));
+  }, [apiResponseMeta?.hybridStatus, apiResponseMeta?.schedule, apiResponseMeta?.paymentStatus, chronologicalPayments, installmentInfo.frequencyType, installmentInfo.total, inversement, isFlexi, isHybrid, missedPaymentSummary.items, missedPaymentSummary.unallowedCount, params.joiningDate, params.maturityDate]);
 
   const activeBonusSlab = useMemo(() => {
     if (bonusSlabs.length === 0 || paymentJourney.length === 0) return null;
@@ -2051,6 +2092,7 @@ const SavingsDetail = () => {
         : "Installment Progress";
     const unitColor = (unit: JourneyUnit) => {
       if (unit.status === "paid") return "#15803D";
+      if (unit.status === "locked") return "#7C3AED";
       if (unit.status === "missed") return "#DC2626";
       if (unit.status === "pending") return "#C2410C";
       if (unit.status === "open") return "#CA8A04";
@@ -2174,7 +2216,7 @@ const SavingsDetail = () => {
                     accessibilityLabel={`${unit.label}, ${unit.status}`}
                   >
                     {unit.phase === "fixed" && (
-                      <Text style={styles.journeyFixedUnitText}>{unit.label.replace("M", "")}</Text>
+                      <Text style={styles.journeyFixedUnitText}>{unit.label.replace(/^[MDW]/, "")}</Text>
                     )}
                   </TouchableOpacity>
                 ))}
@@ -2191,6 +2233,9 @@ const SavingsDetail = () => {
             <View style={styles.journeyLegendItem}><View style={[styles.journeyLegendDot, { backgroundColor: "#15803D" }]} /><Text style={styles.journeyLegendText}>Paid</Text></View>
             {isFlexi || isHybrid ? <View style={styles.journeyLegendItem}><View style={[styles.journeyLegendDot, { backgroundColor: "#CA8A04" }]} /><Text style={styles.journeyLegendText}>Pay anytime</Text></View> : null}
             {!isFlexi && <View style={styles.journeyLegendItem}><View style={[styles.journeyLegendDot, { backgroundColor: "#DC2626" }]} /><Text style={styles.journeyLegendText}>Missed</Text></View>}
+            {!isFlexi && missedPaymentSummary.unallowedCount > 0 && (
+              <View style={styles.journeyLegendItem}><View style={[styles.journeyLegendDot, { backgroundColor: "#7C3AED" }]} /><Text style={styles.journeyLegendText}>Unallowed</Text></View>
+            )}
             <View style={styles.journeyLegendItem}><View style={[styles.journeyLegendDot, { backgroundColor: "#C2410C" }]} /><Text style={styles.journeyLegendText}>Pending</Text></View>
           </View>
 
@@ -2557,17 +2602,34 @@ const SavingsDetail = () => {
               />
             </View>
             {showLockedDates && (
-              <View style={{ gap: 6, marginTop: 8 }}>
+              <View style={{ gap: 8, marginTop: 8 }}>
+                <View style={styles.missedHintBanner}>
+                  <Ionicons name="information-circle-outline" size={16} color="#991B1B" />
+                  <Text style={[styles.missedHintText, { color: "#991B1B" }]}>
+                    This scheme allows up to {missedPaymentSummary.allowedLimit} missed {installmentInfo.frequencyType === "daily" ? "days" : installmentInfo.frequencyType === "weekly" ? "weeks" : "months"}. Older overdue installments beyond this limit are locked. Tap any item below for details or Customer Care.
+                  </Text>
+                </View>
                 {missedPaymentSummary.items
                   .filter((item) => !item.isAllowed)
                   .map((item) => (
-                    <View
+                    <TouchableOpacity
                       key={`locked-${item.monthNumber}`}
+                      activeOpacity={0.75}
+                      onPress={() =>
+                        setSelectedJourneyUnit({
+                          key: `locked-${item.monthNumber}`,
+                          label: `${installmentInfo.frequencyType === "daily" ? "D" : installmentInfo.frequencyType === "weekly" ? "W" : "M"}${item.labelNumber}`,
+                          date: getLocalCalendarDate(item.dueDate) || new Date(),
+                          phase: "fixed",
+                          status: "locked",
+                          payments: [],
+                        })
+                      }
                       style={[styles.missedRow, styles.missedRowDisabled]}
                     >
                       <View style={styles.missedCheckboxWrap}>
                         <View style={[styles.missedCheckbox, styles.missedCheckboxDisabled]}>
-                          <Ionicons name="lock-closed" size={12} color="#9CA3AF" />
+                          <Ionicons name="lock-closed" size={12} color="#7C3AED" />
                         </View>
                       </View>
                       <View style={{ flex: 1 }}>
@@ -2576,21 +2638,23 @@ const SavingsDetail = () => {
                         </Text>
                         {item.dueDate ? (
                           <Text style={styles.missedRowDate}>
-                            {t("due")}: {formatDate(item.dueDate)}
+                            {t("due")}: {formatDate(item.dueDate)} · Tap for reason
                           </Text>
-                        ) : null}
+                        ) : (
+                          <Text style={styles.missedRowDate}>Tap for reason</Text>
+                        )}
                       </View>
                       <View style={{ alignItems: "flex-end", gap: 4 }}>
                         <Text style={[styles.missedRowAmount, styles.missedRowTextDisabled]}>
                           ₹{Number(item.amount).toLocaleString("en-IN")}
                         </Text>
-                        <View style={[styles.missedStatusBadge, { backgroundColor: "#FEE2E2" }]}>
-                          <Text style={[styles.missedStatusBadgeText, { color: "#991B1B" }]}>
+                        <View style={[styles.missedStatusBadge, { backgroundColor: "#EDE9FE" }]}>
+                          <Text style={[styles.missedStatusBadgeText, { color: "#6D28D9" }]}>
                             {t("notAllowed")}
                           </Text>
                         </View>
                       </View>
-                    </View>
+                    </TouchableOpacity>
                   ))}
               </View>
             )}
@@ -3261,7 +3325,9 @@ const SavingsDetail = () => {
                   <Text style={styles.modalTitle}>
                     {selectedJourneyUnit.label.startsWith("M")
                       ? (selectedJourneyUnit.phase === "flexi" ? `Month ${selectedJourneyUnit.label.replace("M", "")}` : `Installment ${selectedJourneyUnit.label.replace("M", "")}`)
-                      : `Day ${selectedJourneyUnit.label.replace("D", "")}`}
+                      : selectedJourneyUnit.label.startsWith("W")
+                        ? `Week ${selectedJourneyUnit.label.replace("W", "")}`
+                        : `Day ${selectedJourneyUnit.label.replace("D", "")}`}
                   </Text>
                   <Text style={styles.journeyModalDate}>{formatDate(selectedJourneyUnit.date)}</Text>
                 </View>
@@ -3291,6 +3357,21 @@ const SavingsDetail = () => {
                   </>
                 ) : selectedJourneyUnit.phase === "flexi" ? (
                   <Text style={styles.journeyModalDescription}>No payment was made on this day. Flexi payments can be made on any available day in this phase.</Text>
+                ) : selectedJourneyUnit.status === "locked" ? (
+                  <View style={{ gap: 12 }}>
+                    <View style={{ backgroundColor: "#F5F3FF", borderRadius: 10, padding: 12, borderWidth: 1, borderColor: "#DDD6FE" }}>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 6 }}>
+                        <Ionicons name="lock-closed" size={16} color="#6D28D9" />
+                        <Text style={{ fontSize: 13, fontWeight: "700", color: "#5B21B6" }}>
+                          Unallowed Missed Installment
+                        </Text>
+                      </View>
+                      <Text style={styles.journeyModalDescription}>
+                        {`Scheme: ${schemesData?.SCHEMENAME || params.schemeName || "Fixed Scheme"} (${installmentInfo.frequencyType.toUpperCase()})\nAllowed Missed Limit: ${missedPaymentSummary.allowedLimit} ${installmentInfo.frequencyType === "daily" ? "Days" : installmentInfo.frequencyType === "weekly" ? "Weeks" : "Months"}\nTotal Missed: ${missedPaymentSummary.totalPendingCount}\n\nThis installment exceeds the scheme's allowed missed-payment limit, so it cannot be paid directly in the app. Please contact Customer Care for assistance.`}
+                      </Text>
+                    </View>
+                    <SupportContactCard />
+                  </View>
                 ) : selectedJourneyUnit.status === "missed" ? (
                   <Text style={styles.journeyModalDescription}>This scheduled payment was missed. Use the eligible missed-payment options on this screen to clear it.</Text>
                 ) : selectedJourneyUnit.status === "pending" ? (
