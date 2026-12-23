@@ -265,11 +265,19 @@ export default function PaymentNewOverView() {
         return;
       }
 
-      const source = (params.source || userDetails?.source || "").toString();
+      const source = (params.source || userDetails?.source || "").toString().toLowerCase();
       const invId = params.investmentId || userDetails?.investmentId || params.id;
 
-      logger.log("Exiting payment overview to home:", { source, invId });
-      router.replace("/(tabs)/home");
+      logger.log("Exiting payment overview back to source:", { source, invId });
+      if (typeof router.canGoBack === "function" && router.canGoBack()) {
+        router.back();
+        return;
+      }
+      if (source.includes("savings")) {
+        router.replace("/(tabs)/savings");
+      } else {
+        router.replace("/(tabs)/home");
+      }
       return;
     } catch (error) {
       logger.error("Error navigating back:", error);
@@ -870,8 +878,8 @@ export default function PaymentNewOverView() {
     const paidCountParam = params.paidPaymentCount !== undefined && params.paidPaymentCount !== null && params.paidPaymentCount !== ""
       ? Number(params.paidPaymentCount)
       : null;
-    if (paidCountParam !== null && !isNaN(paidCountParam) && paidCountParam > 0) {
-      return paidCountParam;
+    if (paidCountParam !== null && !isNaN(paidCountParam) && paidCountParam >= 0) {
+      return paidCountParam + 1;
     }
     const monthsPaid = Number(userDetails?.monthsPaid || params.monthsPaid || 0);
     return Math.max(1, monthsPaid + 1);
@@ -1621,7 +1629,7 @@ export default function PaymentNewOverView() {
                 color={theme.colors.secondary}
               />
               <Text style={styles.amountTitle}>{t("totalAmount")}</Text>
-              {!paymentType && (
+              {!paymentType && !isFlexi && (
                 <View style={styles.installmentBadgePill}>
                   <Text style={styles.installmentBadgeText}>
                     {t("installment") || "Installment"} #{paymentNumber}
@@ -1777,7 +1785,7 @@ export default function PaymentNewOverView() {
                     ? 'Advance Payment Amount'
                     : t("totalAmount")}
               </Text>
-              {!paymentType && (
+              {!paymentType && !isFlexi && (
                 <View style={styles.installmentBadgePill}>
                   <Text style={styles.installmentBadgeText}>
                     {t("installment") || "Installment"} #{paymentNumber}
@@ -1816,7 +1824,7 @@ export default function PaymentNewOverView() {
                       {t("bonusBenefits")}
                     </Text>
                     <Text style={styles.bonusSubTitle}>
-                      {t("installment")} #{paymentNumber}
+                      {isFlexi ? (t("schemeFlexiblePayments") || "Flexible Payment") : `${t("installment")} #${paymentNumber}`}
                     </Text>
                   </View>
                 </View>
