@@ -3507,6 +3507,8 @@ const SavingsDetail = () => {
       {showCalendarModal && (() => {
         const minCalDateRaw = paymentJourney[0]?.date || getLocalCalendarDate(params.joiningDate || inversement?.joiningDate) || new Date();
         const maxCalDateRaw = paymentJourney[paymentJourney.length - 1]?.date || getLocalCalendarDate(params.maturityDate || inversement?.end_date) || minCalDateRaw;
+        const startKey = getCalendarDateKey(minCalDateRaw) || "";
+        const endKey = getCalendarDateKey(maxCalDateRaw) || "";
         const minCalYm = minCalDateRaw.getFullYear() * 12 + minCalDateRaw.getMonth();
         const maxCalYm = Math.max(minCalYm, maxCalDateRaw.getFullYear() * 12 + maxCalDateRaw.getMonth());
         const monthYms = Array.from({ length: maxCalYm - minCalYm + 1 }, (_, i) => minCalYm + i);
@@ -3593,9 +3595,13 @@ const SavingsDetail = () => {
                     return <View key={`blank-${pageYm}-${idx}`} style={{ width: "14.285%", padding: 2, height: 54 }} />;
                   }
                   const { dayNum, dueUnit, actualPaid } = cell;
-                  let bgColor = "#F8FAFC";
-                  let borderColor = "#E2E8F0";
-                  let textColor = "#334155";
+                  const isStartDay = Boolean(startKey && cell.key === startKey);
+                  const isEndDay = Boolean(endKey && cell.key === endKey);
+                  const isOutsideScheme = Boolean((startKey && cell.key < startKey) || (endKey && cell.key > endKey));
+
+                  let bgColor = isOutsideScheme ? "#F8FAFC" : "#FFFBEB";
+                  let borderColor = isOutsideScheme ? "#E2E8F0" : "#FDE68A";
+                  let textColor = isOutsideScheme ? "#94A3B8" : "#334155";
                   let amtText = "";
                   let badgeText = "";
                   const tapUnit = actualPaid?.unit || dueUnit;
@@ -3631,9 +3637,9 @@ const SavingsDetail = () => {
                       textColor = "#991B1B";
                       amtText = formatShortAmt(defaultEmiAmt);
                     } else {
-                      bgColor = "#F1F5F9";
-                      borderColor = "#CBD5E1";
-                      textColor = "#475569";
+                      bgColor = "#FEF3C7";
+                      borderColor = "#F59E0B";
+                      textColor = "#92400E";
                       amtText = formatShortAmt(defaultEmiAmt);
                     }
                   }
@@ -3655,24 +3661,39 @@ const SavingsDetail = () => {
                           }
                         }}
                         style={{
-                          height: 52,
+                          height: 54,
                           borderRadius: 8,
                           backgroundColor: bgColor,
-                          borderWidth: dueUnit?.isCurrentPeriod || actualPaid ? 1.5 : 1,
-                          borderColor,
+                          borderWidth: isStartDay || isEndDay || dueUnit?.isCurrentPeriod || actualPaid ? 1.5 : 1,
+                          borderColor: isStartDay ? "#0F766E" : isEndDay ? "#B45309" : borderColor,
                           alignItems: "center",
                           justifyContent: "center",
                           paddingHorizontal: 2,
+                          opacity: isOutsideScheme && !actualPaid ? 0.5 : 1,
                         }}
                       >
+                        {(isStartDay || isEndDay) && (
+                          <Text style={{ fontSize: 7, fontWeight: "800", color: isStartDay ? "#0F766E" : "#B45309", letterSpacing: 0.3 }}>
+                            {isStartDay ? "START" : "END"}
+                          </Text>
+                        )}
                         <View style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
-                          <Text style={{ fontSize: 12, fontWeight: "700", color: textColor }}>{dayNum}</Text>
+                          <Text
+                            style={{
+                              fontSize: 12,
+                              fontWeight: "700",
+                              color: textColor,
+                              textDecorationLine: isOutsideScheme && !actualPaid ? "line-through" : "none",
+                            }}
+                          >
+                            {dayNum}
+                          </Text>
                           {badgeText ? (
                             <Text style={{ fontSize: 8, fontWeight: "800", color: textColor }}>{badgeText}</Text>
                           ) : null}
                         </View>
                         {amtText ? (
-                          <Text numberOfLines={1} style={{ fontSize: 9, fontWeight: "700", color: textColor, marginTop: 2 }}>
+                          <Text numberOfLines={1} style={{ fontSize: 9, fontWeight: "700", color: textColor, marginTop: 1 }}>
                             {amtText}
                           </Text>
                         ) : null}
@@ -3698,7 +3719,7 @@ const SavingsDetail = () => {
                   <View>
                     <Text style={styles.modalTitle}>Payment Calendar</Text>
                     <Text style={styles.journeyModalDate}>
-                      {`${installmentInfo.frequencyType.toUpperCase()} · ${paymentJourney.filter((u) => u.status === "paid").length}/${paymentJourney.length} Paid`}
+                      {`${installmentInfo.frequencyType.toUpperCase()} · ${formatDate(minCalDateRaw)} → ${formatDate(maxCalDateRaw)}`}
                     </Text>
                   </View>
                   <TouchableOpacity onPress={() => setShowCalendarModal(false)}>
