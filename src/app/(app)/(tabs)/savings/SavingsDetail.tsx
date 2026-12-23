@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState, useCallback } from "react";
+import React, { useEffect, useMemo, useState, useCallback, useRef } from "react";
 import {
   View,
   Text,
@@ -12,6 +12,7 @@ import {
   Alert,
   StatusBar,
   Animated,
+  PanResponder,
   RefreshControl,
   LayoutAnimation,
   ImageBackground,
@@ -238,6 +239,8 @@ const SavingsDetail = () => {
   const [isLoadingRedemptionBranches, setIsLoadingRedemptionBranches] = useState(false);
   const [selectedJourneyUnit, setSelectedJourneyUnit] = useState<JourneyUnit | null>(null);
   const [expandedFlexiUnitKey, setExpandedFlexiUnitKey] = useState<string | null>(null);
+  const journeyScrollRef = useRef<ScrollView>(null);
+  const [journeyViewportWidth, setJourneyViewportWidth] = useState(0);
   const [showCalendarModal, setShowCalendarModal] = useState(false);
   const [calendarMonthDate, setCalendarMonthDate] = useState(() => new Date());
   const [calendarDetail, setCalendarDetail] = useState<{
@@ -369,6 +372,7 @@ const SavingsDetail = () => {
   const [advancePayments, setAdvancePayments] = useState<any[]>([]);
   const [missedApiData, setMissedApiData] = useState<any | null>(null);
   const [showPayChoiceModal, setShowPayChoiceModal] = useState(false);
+  const [choiceIncludeToday, setChoiceIncludeToday] = useState(true);
   const [includeTodayWithMissed, setIncludeTodayWithMissed] = useState(false);
   const [showLockedDates, setShowLockedDates] = useState(false);
   const [expandedMonths, setExpandedMonths] = useState<Record<string, boolean>>({});
@@ -996,6 +1000,8 @@ const SavingsDetail = () => {
 
   const PaymentNow = async () => {
     if (isFixed && !isSchemeMatured && missedPaymentSummary.allowedCount > 0) {
+      const currentPaid = paymentJourney.some((u) => u.isCurrentPeriod && u.status === "paid");
+      setChoiceIncludeToday(!currentPaid);
       setShowPayChoiceModal(true);
       return;
     }
@@ -1741,7 +1747,7 @@ const SavingsDetail = () => {
     return groups;
   }, [filteredHistory]);
 
-  const handleBulkPayment = async (overridePayments?: MissedInstallmentItem[]) => {
+  const handleBulkPayment = async (overridePayments?: MissedInstallmentItem[], includeTodayOverride?: boolean) => {
     const paymentsToProcess =
       Array.isArray(overridePayments) && overridePayments.length > 0
         ? overridePayments
@@ -1762,12 +1768,17 @@ const SavingsDetail = () => {
       inversement?.installmentAmount ??
       0;
     const emi = Number(rawEmi) || 0;
-    const effectiveIncludeToday = Boolean(
-      includeTodayWithMissed &&
-      (!overridePayments || overridePayments.length === 0) &&
-      paymentsToProcess.length > 0 &&
-      paymentsToProcess.length === missedPaymentSummary.allowedCount
-    );
+    const effectiveIncludeToday =
+      typeof includeTodayOverride === "boolean"
+        ? includeTodayOverride &&
+          paymentsToProcess.length > 0 &&
+          paymentsToProcess.length === missedPaymentSummary.allowedCount
+        : Boolean(
+            includeTodayWithMissed &&
+            (!overridePayments || overridePayments.length === 0) &&
+            paymentsToProcess.length > 0 &&
+            paymentsToProcess.length === missedPaymentSummary.allowedCount
+          );
     let amountToPay =
       paymentsToProcess.reduce(
         (sum, item) => sum + (Number(item?.amount) > 0 ? Number(item.amount) : emi),
@@ -2272,7 +2283,31 @@ const SavingsDetail = () => {
               })}
             </View>
           ) : (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.journeyTrackContent}>
+            <ScrollView
+              ref={journeyScrollRef}
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.journeyTrackContent}
+              onLayout={(e) => {
+                const w = e.nativeEvent.layout.width;
+                if (w > 0 && w !== journeyViewportWidth) setJourneyViewportWidth(w);
+              }}
+              onContentSizeChange={() => {
+                if (journeyViewportWidth <= 0 || paymentJourney.length === 0) return;
+                const currentIdx = paymentJourney.findIndex((u) => u.isCurrentPeriod);
+                const fallbackIdx = paymentJourney.reduce(
+                  (last, u, i) => (u.status === "paid" || u.status === "missed" ? i : last),
+                  0
+                );
+                const targetIdx = currentIdx >= 0 ? currentIdx : fallbackIdx;
+                if (targetIdx <= 0) return;
+                const targetUnit = paymentJourney[targetIdx];
+                const unitW = targetUnit?.phase === "fixed" ? 34 : 12;
+                const stride = unitW + 3;
+                const offsetX = Math.max(0, targetIdx * stride - (journeyViewportWidth - unitW) / 2);
+                journeyScrollRef.current?.scrollTo({ x: offsetX, animated: false });
+              }}
+            >
               <View style={styles.journeyTrack}>
                 {paymentJourney.map((unit) => (
                   <TouchableOpacity
@@ -3258,43 +3293,125 @@ const SavingsDetail = () => {
               </TouchableOpacity>
             </View>
             <View style={styles.modalBody}>
-              <Text style={{ fontSize: 13, color: "#4B5563", marginBottom: 14, lineHeight: 19 }}>
-                {t("missedPayChoiceDesc", {
-                  count: missedPaymentSummary.allowedCount,
-                  unit:
-                    installmentInfo.frequencyType === "daily"
-                      ? t("dayUnit")
-                      : installmentInfo.frequencyType === "weekly"
-                      ? t("weekUnit")
-                      : t("monthUnit"),
-                  amount: missedPaymentSummary.allowedTotalAmount.toLocaleString("en-IN"),
-                })}
-              </Text>
+              {(() => {
+                const emiVal = Number(
+                  missedApiData?.installmentAmount ??
+                    params.emiAmount ??
+                    inversement?.chits?.monthlyInstallment ??
+                    inversement?.installmentAmount ??
+                    0
+                );
+                const isCurrentAlreadyPaid = paymentJourney.some((u) => u.isCurrentPeriod && u.status === "paid");
+                const canIncludeCurrent = !isCurrentAlreadyPaid && emiVal > 0;
+                const includeCurr = canIncludeCurrent && choiceIncludeToday;
+                const combinedTotal = missedPaymentSummary.allowedTotalAmount + (includeCurr ? emiVal : 0);
+                const currentPeriodLabel =
+                  installmentInfo.frequencyType === "daily"
+                    ? "Today's Payment"
+                    : installmentInfo.frequencyType === "weekly"
+                      ? "This Week's Payment"
+                      : "This Month's Payment";
 
-              <TouchableOpacity
-                style={[styles.payAllBtn, { paddingVertical: 13, alignItems: "center", marginBottom: 10 }]}
-                onPress={() => {
-                  const allowed = missedPaymentSummary.items.filter((i) => i.isAllowed);
-                  setShowPayChoiceModal(false);
-                  handleBulkPayment(allowed);
-                }}
-              >
-                <Text style={[styles.payAllBtnText, { fontSize: 14 }]}>
-                  {t("payFullMissed", {
-                    count: missedPaymentSummary.allowedCount,
-                    amount: missedPaymentSummary.allowedTotalAmount.toLocaleString("en-IN"),
-                  })}
-                </Text>
-              </TouchableOpacity>
+                return (
+                  <>
+                    <Text style={{ fontSize: 13, color: "#4B5563", marginBottom: 12, lineHeight: 19 }}>
+                      {t("missedPayChoiceDesc", {
+                        count: missedPaymentSummary.allowedCount,
+                        unit:
+                          installmentInfo.frequencyType === "daily"
+                            ? t("dayUnit")
+                            : installmentInfo.frequencyType === "weekly"
+                            ? t("weekUnit")
+                            : t("monthUnit"),
+                        amount: missedPaymentSummary.allowedTotalAmount.toLocaleString("en-IN"),
+                      })}
+                    </Text>
 
-              <TouchableOpacity
-                style={{ paddingVertical: 10, alignItems: "center" }}
-                onPress={() => setShowPayChoiceModal(false)}
-              >
-                <Text style={{ fontSize: 13, color: theme.colors.primary, fontWeight: "700" }}>
-                  {t("cancelSelectManually")}
-                </Text>
-              </TouchableOpacity>
+                    {canIncludeCurrent && (
+                      <TouchableOpacity
+                        activeOpacity={0.75}
+                        onPress={() => setChoiceIncludeToday((prev) => !prev)}
+                        style={[
+                          styles.includeTodayBox,
+                          { marginTop: 0, marginBottom: 12 },
+                        ]}
+                      >
+                        <View
+                          style={[
+                            styles.missedCheckbox,
+                            choiceIncludeToday && { backgroundColor: "#15803D", borderColor: "#15803D" },
+                          ]}
+                        >
+                          {choiceIncludeToday && <Ionicons name="checkmark" size={14} color="#FFF" />}
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.includeTodayTitle}>
+                            Include {currentPeriodLabel}
+                          </Text>
+                          <Text style={styles.includeTodaySub}>
+                            {`+₹${emiVal.toLocaleString("en-IN")} (${missedPaymentSummary.allowedCount} missed + 1 current)`}
+                          </Text>
+                        </View>
+                      </TouchableOpacity>
+                    )}
+
+                    {/* Primary Default Button: Missed + Current (when checked) or Full Missed */}
+                    <TouchableOpacity
+                      style={[styles.payAllBtn, { paddingVertical: 13, alignItems: "center", marginBottom: 8 }]}
+                      onPress={() => {
+                        const allowed = missedPaymentSummary.items.filter((i) => i.isAllowed);
+                        setShowPayChoiceModal(false);
+                        handleBulkPayment(allowed, includeCurr);
+                      }}
+                    >
+                      <Text style={[styles.payAllBtnText, { fontSize: 14 }]}>
+                        {includeCurr
+                          ? `Pay Missed + ${currentPeriodLabel} (₹${combinedTotal.toLocaleString("en-IN")})`
+                          : t("payFullMissed", {
+                              count: missedPaymentSummary.allowedCount,
+                              amount: missedPaymentSummary.allowedTotalAmount.toLocaleString("en-IN"),
+                            })}
+                      </Text>
+                    </TouchableOpacity>
+
+                    {/* Secondary Button: Missed Only (when Include Current is checked) */}
+                    {includeCurr && (
+                      <TouchableOpacity
+                        style={{
+                          paddingVertical: 11,
+                          alignItems: "center",
+                          borderRadius: 10,
+                          borderWidth: 1,
+                          borderColor: "#CBD5E1",
+                          backgroundColor: "#F8FAFC",
+                          marginBottom: 8,
+                        }}
+                        onPress={() => {
+                          const allowed = missedPaymentSummary.items.filter((i) => i.isAllowed);
+                          setShowPayChoiceModal(false);
+                          handleBulkPayment(allowed, false);
+                        }}
+                      >
+                        <Text style={{ fontSize: 13, color: "#1E293B", fontWeight: "700" }}>
+                          {t("payFullMissed", {
+                            count: missedPaymentSummary.allowedCount,
+                            amount: missedPaymentSummary.allowedTotalAmount.toLocaleString("en-IN"),
+                          })}
+                        </Text>
+                      </TouchableOpacity>
+                    )}
+
+                    <TouchableOpacity
+                      style={{ paddingVertical: 10, alignItems: "center" }}
+                      onPress={() => setShowPayChoiceModal(false)}
+                    >
+                      <Text style={{ fontSize: 13, color: theme.colors.primary, fontWeight: "700" }}>
+                        {t("cancelSelectManually")}
+                      </Text>
+                    </TouchableOpacity>
+                  </>
+                );
+              })()}
             </View>
           </View>
         </View>
@@ -3384,10 +3501,42 @@ const SavingsDetail = () => {
         </View>
       </Modal>
 
-      {/* Calendar Schedule Pop-up Modal (7-Column Flight/Train Style with Date + Amount + 6 Colors) */}
+      {/* Calendar Schedule Pop-up Modal (7-Column Flight/Train Style with Date + Amount + 6 Colors + Swipe) */}
       {showCalendarModal && (() => {
-        const calYear = calendarMonthDate.getFullYear();
-        const calMonth = calendarMonthDate.getMonth();
+        const minCalDateRaw = paymentJourney[0]?.date || getLocalCalendarDate(params.joiningDate || inversement?.joiningDate) || new Date();
+        const maxCalDateRaw = paymentJourney[paymentJourney.length - 1]?.date || getLocalCalendarDate(params.maturityDate || inversement?.end_date) || minCalDateRaw;
+        const minCalYm = minCalDateRaw.getFullYear() * 12 + minCalDateRaw.getMonth();
+        const maxCalYm = Math.max(minCalYm, maxCalDateRaw.getFullYear() * 12 + maxCalDateRaw.getMonth());
+        const rawYm = calendarMonthDate.getFullYear() * 12 + calendarMonthDate.getMonth();
+        const clampedYm = Math.min(maxCalYm, Math.max(minCalYm, rawYm));
+        const calYear = Math.floor(clampedYm / 12);
+        const calMonth = clampedYm % 12;
+        const canGoPrevMonth = clampedYm > minCalYm;
+        const canGoNextMonth = clampedYm < maxCalYm;
+
+        const goPrevMonth = () => {
+          if (canGoPrevMonth) {
+            setCalendarMonthDate(new Date(calYear, calMonth - 1, 1));
+          }
+        };
+        const goNextMonth = () => {
+          if (canGoNextMonth) {
+            setCalendarMonthDate(new Date(calYear, calMonth + 1, 1));
+          }
+        };
+
+        const calendarSwipeResponder = PanResponder.create({
+          onMoveShouldSetPanResponder: (_evt, gestureState) =>
+            Math.abs(gestureState.dx) > 18 && Math.abs(gestureState.dx) > Math.abs(gestureState.dy) * 1.4,
+          onPanResponderRelease: (_evt, gestureState) => {
+            if (gestureState.dx < -45) {
+              goNextMonth();
+            } else if (gestureState.dx > 45) {
+              goPrevMonth();
+            }
+          },
+        });
+
         const monthStart = new Date(calYear, calMonth, 1);
         const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
         const leadingBlanks = monthStart.getDay();
@@ -3458,15 +3607,17 @@ const SavingsDetail = () => {
                 {/* Month Navigation */}
                 <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 10, backgroundColor: "#F8FAFC", borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6 }}>
                   <TouchableOpacity
-                    onPress={() => setCalendarMonthDate(new Date(calYear, calMonth - 1, 1))}
-                    style={{ padding: 6 }}
+                    onPress={goPrevMonth}
+                    disabled={!canGoPrevMonth}
+                    style={{ padding: 6, opacity: canGoPrevMonth ? 1 : 0.3 }}
                   >
                     <Ionicons name="chevron-back" size={20} color="#1E293B" />
                   </TouchableOpacity>
                   <Text style={{ fontSize: 15, fontWeight: "700", color: "#0F172A" }}>{monthLabel}</Text>
                   <TouchableOpacity
-                    onPress={() => setCalendarMonthDate(new Date(calYear, calMonth + 1, 1))}
-                    style={{ padding: 6 }}
+                    onPress={goNextMonth}
+                    disabled={!canGoNextMonth}
+                    style={{ padding: 6, opacity: canGoNextMonth ? 1 : 0.3 }}
                   >
                     <Ionicons name="chevron-forward" size={20} color="#1E293B" />
                   </TouchableOpacity>
@@ -3481,7 +3632,8 @@ const SavingsDetail = () => {
                   ))}
                 </View>
 
-                {/* 7-Column Calendar Grid */}
+                {/* 7-Column Calendar Grid (Swipe Left/Right to Change Month) */}
+                <View {...calendarSwipeResponder.panHandlers}>
                 <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 10 }}>
                   <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
                     {cells.map((cell, idx) => {
@@ -3588,6 +3740,7 @@ const SavingsDetail = () => {
                     {!isFlexi && <View style={styles.journeyLegendItem}><View style={[styles.journeyLegendDot, { backgroundColor: "#CBD5E1" }]} /><Text style={styles.journeyLegendText}>Upcoming</Text></View>}
                   </View>
                 </ScrollView>
+                </View>
 
                 {/* Stacked Date Detail Sheet OVER Calendar (keeps Calendar open) */}
                 {calendarDetail && (
