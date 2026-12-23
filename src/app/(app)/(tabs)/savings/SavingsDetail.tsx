@@ -12,7 +12,7 @@ import {
   Alert,
   StatusBar,
   Animated,
-  PanResponder,
+  FlatList,
   RefreshControl,
   LayoutAnimation,
   ImageBackground,
@@ -241,6 +241,8 @@ const SavingsDetail = () => {
   const [expandedFlexiUnitKey, setExpandedFlexiUnitKey] = useState<string | null>(null);
   const journeyScrollRef = useRef<ScrollView>(null);
   const [journeyViewportWidth, setJourneyViewportWidth] = useState(0);
+  const calendarPagerRef = useRef<FlatList<number>>(null);
+  const [calendarPagerWidth, setCalendarPagerWidth] = useState(0);
   const [showCalendarModal, setShowCalendarModal] = useState(false);
   const [calendarMonthDate, setCalendarMonthDate] = useState(() => new Date());
   const [calendarDetail, setCalendarDetail] = useState<{
@@ -3501,46 +3503,38 @@ const SavingsDetail = () => {
         </View>
       </Modal>
 
-      {/* Calendar Schedule Pop-up Modal (7-Column Flight/Train Style with Date + Amount + 6 Colors + Swipe) */}
+      {/* Calendar Schedule Pop-up Modal (Smooth Horizontal Paging Calendar with Start/End Bounds) */}
       {showCalendarModal && (() => {
         const minCalDateRaw = paymentJourney[0]?.date || getLocalCalendarDate(params.joiningDate || inversement?.joiningDate) || new Date();
         const maxCalDateRaw = paymentJourney[paymentJourney.length - 1]?.date || getLocalCalendarDate(params.maturityDate || inversement?.end_date) || minCalDateRaw;
         const minCalYm = minCalDateRaw.getFullYear() * 12 + minCalDateRaw.getMonth();
         const maxCalYm = Math.max(minCalYm, maxCalDateRaw.getFullYear() * 12 + maxCalDateRaw.getMonth());
+        const monthYms = Array.from({ length: maxCalYm - minCalYm + 1 }, (_, i) => minCalYm + i);
+
         const rawYm = calendarMonthDate.getFullYear() * 12 + calendarMonthDate.getMonth();
         const clampedYm = Math.min(maxCalYm, Math.max(minCalYm, rawYm));
+        const activeMonthIndex = clampedYm - minCalYm;
         const calYear = Math.floor(clampedYm / 12);
         const calMonth = clampedYm % 12;
-        const canGoPrevMonth = clampedYm > minCalYm;
-        const canGoNextMonth = clampedYm < maxCalYm;
+        const canGoPrevMonth = activeMonthIndex > 0;
+        const canGoNextMonth = activeMonthIndex < monthYms.length - 1;
+        const monthLabel = new Date(calYear, calMonth, 1).toLocaleDateString("en-IN", { month: "long", year: "numeric" });
+
+        const goToMonthIndex = (targetIdx: number) => {
+          const safeIdx = Math.min(monthYms.length - 1, Math.max(0, targetIdx));
+          const ym = monthYms[safeIdx];
+          setCalendarMonthDate(new Date(Math.floor(ym / 12), ym % 12, 1));
+          if (calendarPagerWidth > 0) {
+            calendarPagerRef.current?.scrollToIndex({ index: safeIdx, animated: true });
+          }
+        };
 
         const goPrevMonth = () => {
-          if (canGoPrevMonth) {
-            setCalendarMonthDate(new Date(calYear, calMonth - 1, 1));
-          }
+          if (canGoPrevMonth) goToMonthIndex(activeMonthIndex - 1);
         };
         const goNextMonth = () => {
-          if (canGoNextMonth) {
-            setCalendarMonthDate(new Date(calYear, calMonth + 1, 1));
-          }
+          if (canGoNextMonth) goToMonthIndex(activeMonthIndex + 1);
         };
-
-        const calendarSwipeResponder = PanResponder.create({
-          onMoveShouldSetPanResponder: (_evt, gestureState) =>
-            Math.abs(gestureState.dx) > 18 && Math.abs(gestureState.dx) > Math.abs(gestureState.dy) * 1.4,
-          onPanResponderRelease: (_evt, gestureState) => {
-            if (gestureState.dx < -45) {
-              goNextMonth();
-            } else if (gestureState.dx > 45) {
-              goPrevMonth();
-            }
-          },
-        });
-
-        const monthStart = new Date(calYear, calMonth, 1);
-        const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
-        const leadingBlanks = monthStart.getDay();
-        const monthLabel = monthStart.toLocaleDateString("en-IN", { month: "long", year: "numeric" });
 
         const unitByDueDate = new Map<string, JourneyUnit>();
         paymentJourney.forEach((u) => {
@@ -3574,14 +3568,122 @@ const SavingsDetail = () => {
         };
 
         const defaultEmiAmt = Number(params.emiAmount || inversement?.installmentAmount || 0);
-        const totalCells = Math.ceil((leadingBlanks + daysInMonth) / 7) * 7;
-        const cells = Array.from({ length: totalCells }, (_, idx) => {
-          const dayNum = idx - leadingBlanks + 1;
-          if (dayNum < 1 || dayNum > daysInMonth) return null;
-          const d = new Date(calYear, calMonth, dayNum);
-          const key = getCalendarDateKey(d) || "";
-          return { dayNum, key, dueUnit: unitByDueDate.get(key) || null, actualPaid: paidByActualDate.get(key) || null };
-        });
+        const pageW = calendarPagerWidth > 0 ? calendarPagerWidth : Math.max(260, Math.min(width - 48, 360));
+
+        const renderMonthPage = ({ item: pageYm }: { item: number }) => {
+          const pYear = Math.floor(pageYm / 12);
+          const pMonth = pageYm % 12;
+          const pStart = new Date(pYear, pMonth, 1);
+          const daysInMonth = new Date(pYear, pMonth + 1, 0).getDate();
+          const leadingBlanks = pStart.getDay();
+          const totalCells = Math.ceil((leadingBlanks + daysInMonth) / 7) * 7;
+          const cells = Array.from({ length: totalCells }, (_, idx) => {
+            const dayNum = idx - leadingBlanks + 1;
+            if (dayNum < 1 || dayNum > daysInMonth) return null;
+            const d = new Date(pYear, pMonth, dayNum);
+            const key = getCalendarDateKey(d) || "";
+            return { dayNum, key, dueUnit: unitByDueDate.get(key) || null, actualPaid: paidByActualDate.get(key) || null };
+          });
+
+          return (
+            <View style={{ width: pageW }}>
+              <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
+                {cells.map((cell, idx) => {
+                  if (!cell) {
+                    return <View key={`blank-${pageYm}-${idx}`} style={{ width: "14.285%", padding: 2, height: 54 }} />;
+                  }
+                  const { dayNum, dueUnit, actualPaid } = cell;
+                  let bgColor = "#F8FAFC";
+                  let borderColor = "#E2E8F0";
+                  let textColor = "#334155";
+                  let amtText = "";
+                  let badgeText = "";
+                  const tapUnit = actualPaid?.unit || dueUnit;
+
+                  if (actualPaid) {
+                    const isBulkOrLate = actualPaid.count > 1 || actualPaid.isLate || actualPaid.todayIncluded;
+                    bgColor = isBulkOrLate ? "#CCFBF1" : "#DCFCE7";
+                    borderColor = isBulkOrLate ? "#0D9488" : "#15803D";
+                    textColor = isBulkOrLate ? "#0F766E" : "#166534";
+                    amtText = formatShortAmt(actualPaid.amount);
+                    if (actualPaid.count > 1) badgeText = `×${actualPaid.count}`;
+                  } else if (!isFlexi && dueUnit) {
+                    if (dueUnit.status === "paid") {
+                      const isLate = Boolean(dueUnit.isLatePayment || dueUnit.todayIncluded || (dueUnit.sameDayPaidCount || 0) > 1);
+                      bgColor = isLate ? "#CCFBF1" : "#DCFCE7";
+                      borderColor = isLate ? "#0D9488" : "#15803D";
+                      textColor = isLate ? "#0F766E" : "#166534";
+                      const duePaidAmt = dueUnit.payments.reduce((s, p) => s + (Number(p.amountPaid) || 0), 0);
+                      amtText = formatShortAmt(duePaidAmt);
+                    } else if (dueUnit.isCurrentPeriod) {
+                      bgColor = "#DBEAFE";
+                      borderColor = "#2563EB";
+                      textColor = "#1E40AF";
+                      amtText = formatShortAmt(defaultEmiAmt);
+                    } else if (dueUnit.status === "locked") {
+                      bgColor = "#EDE9FE";
+                      borderColor = "#7C3AED";
+                      textColor = "#5B21B6";
+                      amtText = formatShortAmt(defaultEmiAmt);
+                    } else if (dueUnit.status === "missed") {
+                      bgColor = "#FEE2E2";
+                      borderColor = "#DC2626";
+                      textColor = "#991B1B";
+                      amtText = formatShortAmt(defaultEmiAmt);
+                    } else {
+                      bgColor = "#F1F5F9";
+                      borderColor = "#CBD5E1";
+                      textColor = "#475569";
+                      amtText = formatShortAmt(defaultEmiAmt);
+                    }
+                  }
+
+                  const canTapCell = Boolean(actualPaid || (!isFlexi && dueUnit));
+                  return (
+                    <View key={cell.key} style={{ width: "14.285%", padding: 2 }}>
+                      <TouchableOpacity
+                        activeOpacity={canTapCell ? 0.7 : 1}
+                        disabled={!canTapCell}
+                        onPress={() => {
+                          if (canTapCell) {
+                            setCalendarDetail({
+                              dateKey: cell.key,
+                              dateObj: new Date(pYear, pMonth, dayNum),
+                              payments: actualPaid?.payments || dueUnit?.payments || [],
+                              unit: tapUnit,
+                            });
+                          }
+                        }}
+                        style={{
+                          height: 52,
+                          borderRadius: 8,
+                          backgroundColor: bgColor,
+                          borderWidth: dueUnit?.isCurrentPeriod || actualPaid ? 1.5 : 1,
+                          borderColor,
+                          alignItems: "center",
+                          justifyContent: "center",
+                          paddingHorizontal: 2,
+                        }}
+                      >
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
+                          <Text style={{ fontSize: 12, fontWeight: "700", color: textColor }}>{dayNum}</Text>
+                          {badgeText ? (
+                            <Text style={{ fontSize: 8, fontWeight: "800", color: textColor }}>{badgeText}</Text>
+                          ) : null}
+                        </View>
+                        {amtText ? (
+                          <Text numberOfLines={1} style={{ fontSize: 9, fontWeight: "700", color: textColor, marginTop: 2 }}>
+                            {amtText}
+                          </Text>
+                        ) : null}
+                      </TouchableOpacity>
+                    </View>
+                  );
+                })}
+              </View>
+            </View>
+          );
+        };
 
         return (
           <Modal
@@ -3632,102 +3734,36 @@ const SavingsDetail = () => {
                   ))}
                 </View>
 
-                {/* 7-Column Calendar Grid (Swipe Left/Right to Change Month) */}
-                <View {...calendarSwipeResponder.panHandlers}>
+                {/* Smooth Horizontal Paging Calendar Grid */}
                 <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 10 }}>
-                  <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
-                    {cells.map((cell, idx) => {
-                      if (!cell) {
-                        return <View key={`blank-${idx}`} style={{ width: "14.285%", padding: 2, height: 54 }} />;
+                  <View
+                    onLayout={(e) => {
+                      const w = Math.floor(e.nativeEvent.layout.width);
+                      if (w > 0 && w !== calendarPagerWidth) {
+                        setCalendarPagerWidth(w);
                       }
-                      const { dayNum, dueUnit, actualPaid } = cell;
-                      let bgColor = "#F8FAFC";
-                      let borderColor = "#E2E8F0";
-                      let textColor = "#334155";
-                      let amtText = "";
-                      let badgeText = "";
-                      const tapUnit = actualPaid?.unit || dueUnit;
-
-                      if (actualPaid) {
-                        const isBulkOrLate = actualPaid.count > 1 || actualPaid.isLate || actualPaid.todayIncluded;
-                        bgColor = isBulkOrLate ? "#CCFBF1" : "#DCFCE7";
-                        borderColor = isBulkOrLate ? "#0D9488" : "#15803D";
-                        textColor = isBulkOrLate ? "#0F766E" : "#166534";
-                        amtText = formatShortAmt(actualPaid.amount);
-                        if (actualPaid.count > 1) badgeText = `×${actualPaid.count}`;
-                      } else if (!isFlexi && dueUnit) {
-                        if (dueUnit.status === "paid") {
-                          const isLate = Boolean(dueUnit.isLatePayment || dueUnit.todayIncluded || (dueUnit.sameDayPaidCount || 0) > 1);
-                          bgColor = isLate ? "#CCFBF1" : "#DCFCE7";
-                          borderColor = isLate ? "#0D9488" : "#15803D";
-                          textColor = isLate ? "#0F766E" : "#166534";
-                          const duePaidAmt = dueUnit.payments.reduce((s, p) => s + (Number(p.amountPaid) || 0), 0);
-                          amtText = formatShortAmt(duePaidAmt);
-                        } else if (dueUnit.isCurrentPeriod) {
-                          bgColor = "#DBEAFE";
-                          borderColor = "#2563EB";
-                          textColor = "#1E40AF";
-                          amtText = formatShortAmt(defaultEmiAmt);
-                        } else if (dueUnit.status === "locked") {
-                          bgColor = "#EDE9FE";
-                          borderColor = "#7C3AED";
-                          textColor = "#5B21B6";
-                          amtText = formatShortAmt(defaultEmiAmt);
-                        } else if (dueUnit.status === "missed") {
-                          bgColor = "#FEE2E2";
-                          borderColor = "#DC2626";
-                          textColor = "#991B1B";
-                          amtText = formatShortAmt(defaultEmiAmt);
-                        } else {
-                          bgColor = "#F1F5F9";
-                          borderColor = "#CBD5E1";
-                          textColor = "#475569";
-                          amtText = formatShortAmt(defaultEmiAmt);
+                    }}
+                  >
+                    <FlatList
+                      ref={calendarPagerRef}
+                      data={monthYms}
+                      keyExtractor={(item) => String(item)}
+                      horizontal
+                      pagingEnabled
+                      showsHorizontalScrollIndicator={false}
+                      bounces={false}
+                      initialScrollIndex={activeMonthIndex}
+                      getItemLayout={(_data, index) => ({ length: pageW, offset: pageW * index, index })}
+                      onMomentumScrollEnd={(e) => {
+                        const offsetX = e.nativeEvent.contentOffset.x;
+                        const newIdx = Math.min(monthYms.length - 1, Math.max(0, Math.round(offsetX / pageW)));
+                        const ym = monthYms[newIdx];
+                        if (ym !== undefined) {
+                          setCalendarMonthDate(new Date(Math.floor(ym / 12), ym % 12, 1));
                         }
-                      }
-
-                      const canTapCell = Boolean(actualPaid || (!isFlexi && dueUnit));
-                      return (
-                        <View key={cell.key} style={{ width: "14.285%", padding: 2 }}>
-                          <TouchableOpacity
-                            activeOpacity={canTapCell ? 0.7 : 1}
-                            disabled={!canTapCell}
-                            onPress={() => {
-                              if (canTapCell) {
-                                setCalendarDetail({
-                                  dateKey: cell.key,
-                                  dateObj: new Date(calYear, calMonth, dayNum),
-                                  payments: actualPaid?.payments || dueUnit?.payments || [],
-                                  unit: tapUnit,
-                                });
-                              }
-                            }}
-                            style={{
-                              height: 52,
-                              borderRadius: 8,
-                              backgroundColor: bgColor,
-                              borderWidth: dueUnit?.isCurrentPeriod || actualPaid ? 1.5 : 1,
-                              borderColor,
-                              alignItems: "center",
-                              justifyContent: "center",
-                              paddingHorizontal: 2,
-                            }}
-                          >
-                            <View style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
-                              <Text style={{ fontSize: 12, fontWeight: "700", color: textColor }}>{dayNum}</Text>
-                              {badgeText ? (
-                                <Text style={{ fontSize: 8, fontWeight: "800", color: textColor }}>{badgeText}</Text>
-                              ) : null}
-                            </View>
-                            {amtText ? (
-                              <Text numberOfLines={1} style={{ fontSize: 9, fontWeight: "700", color: textColor, marginTop: 2 }}>
-                                {amtText}
-                              </Text>
-                            ) : null}
-                          </TouchableOpacity>
-                        </View>
-                      );
-                    })}
+                      }}
+                      renderItem={renderMonthPage}
+                    />
                   </View>
 
                   {/* 6-Color Legend inside Calendar Pop-up */}
@@ -3740,7 +3776,6 @@ const SavingsDetail = () => {
                     {!isFlexi && <View style={styles.journeyLegendItem}><View style={[styles.journeyLegendDot, { backgroundColor: "#CBD5E1" }]} /><Text style={styles.journeyLegendText}>Upcoming</Text></View>}
                   </View>
                 </ScrollView>
-                </View>
 
                 {/* Stacked Date Detail Sheet OVER Calendar (keeps Calendar open) */}
                 {calendarDetail && (
