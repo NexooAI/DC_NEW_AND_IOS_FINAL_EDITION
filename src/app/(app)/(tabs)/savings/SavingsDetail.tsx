@@ -1501,7 +1501,10 @@ const SavingsDetail = () => {
     const getStatus = (date: Date, phase: "flexi" | "fixed", payments: Transaction[]): JourneyUnit["status"] => {
       if (payments.length > 0) return "paid";
       if (date > today) return "future";
-      return phase === "fixed" ? "pending" : "open";
+      if (phase === "fixed") {
+        return date < today ? "missed" : "pending";
+      }
+      return "open";
     };
 
     const getScheduledStatus = (scheduled: any, date: Date, payments: Transaction[]): JourneyUnit["status"] => {
@@ -1509,6 +1512,7 @@ const SavingsDetail = () => {
       if (backendStatus === "PAID" || payments.length > 0) return "paid";
       if (backendStatus === "MISSED") return "missed";
       if (date > today) return "future";
+      if (date < today && !scheduled?.isCurrentPeriod) return "missed";
       return "pending";
     };
 
