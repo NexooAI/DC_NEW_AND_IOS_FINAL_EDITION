@@ -1635,11 +1635,12 @@ const SavingsDetail = () => {
               : installmentInfo.frequencyType === "weekly"
                 ? new Date(date.getFullYear(), date.getMonth(), date.getDate() + 7)
                 : addCalendarMonths(start, index + 1));
-        const slotPaymentIds = Array.isArray(scheduled?.paymentIds) ? scheduled.paymentIds : [];
+        const hasServerPaymentIds = Array.isArray(scheduled?.paymentIds);
+        const slotPaymentIds = hasServerPaymentIds ? scheduled.paymentIds : [];
         const mappedPayments = slotPaymentIds
           .map((id: any) => paymentById.get(Number(id)))
           .filter(Boolean) as Transaction[];
-        const payments = mappedPayments.length > 0
+        const payments = hasServerPaymentIds
           ? mappedPayments
           : (byDate.get(getCalendarDateKey(date) || "") || []);
         const isCurrentPeriod = typeof scheduled?.isCurrentPeriod === "boolean"
