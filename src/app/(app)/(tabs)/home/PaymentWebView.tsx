@@ -134,7 +134,7 @@ export default function PaymentWebView() {
     };
   }, []);
 
-  const navigateToSuccess = useCallback((txnIdValue: string, responseData?: any) => {
+  const navigateToSuccess = useCallback(async (txnIdValue: string, responseData?: any) => {
     if (isPaymentProcessed.current) return;
     isPaymentProcessed.current = true;
     setIsVerifyingPayment(false);
@@ -146,17 +146,17 @@ export default function PaymentWebView() {
 
     useGlobalStore.getState().clearPaymentSession();
 
-    // If this gateway payment was initiated for missed-payment catch-up, mark those rows resolved
+    // If this gateway payment was initiated for missed-payment catch-up, mark those rows resolved before navigating
     if (userDetails?.missedPaymentOrderId) {
-      apiClient
-        .post("/missed-payments/resolve", {
+      try {
+        await apiClient.post("/missed-payments/resolve", {
           missedPaymentOrderId: userDetails.missedPaymentOrderId,
           gatewayOrderId: orderId,
           transactionId: txnIdValue || orderId,
-        })
-        .catch((err) => {
-          console.warn("⚠️ [PaymentWebView] Failed to resolve missed_payments:", err?.message || err);
         });
+      } catch (err: any) {
+        console.warn("⚠️ [PaymentWebView] Failed to resolve missed_payments:", err?.message || err);
+      }
     }
 
     console.log(`[PaymentWebView] Navigating to payment-success. txnId: ${txnIdValue}, orderId: ${orderId}`);
