@@ -380,22 +380,18 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
         if (
           missedRes?.data?.success &&
           missedData?.eligible &&
-          (Number(missedData.missedCount || 0) > 0 || Number(missedData.payableCount || 0) > 0)
+          Number(missedData.payableCount || 0) > 0
         ) {
           const freq = String(missedData.frequency || "period").toLowerCase();
           const unitLabel =
             freq === "daily" ? "day(s)" : freq === "weekly" ? "week(s)" : "month(s)";
           const payableAmountText = Number(missedData.totalPayableAmount || 0).toLocaleString("en-IN");
-          const lockedText =
-            Number(missedData.lockedCount || 0) > 0
-              ? ` (${missedData.lockedCount} older locked)`
-              : "";
 
           setIsLoading(false);
           setAlertConfig({
             visible: true,
             title: "Pending Missed Payments",
-            message: `You have ${missedData.missedCount} missed ${unitLabel} (${missedData.payableCount} payable • ₹${payableAmountText})${lockedText}. Please view details to pay your pending dues.`,
+            message: `You have ${missedData.payableCount} payable missed ${unitLabel} (₹${payableAmountText}). Please view details to pay your pending dues.`,
             type: "warning",
             buttons: [
               {
@@ -423,7 +419,7 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
       const payload = {
         userId: user.id,
         investmentId: item.id,
-        isAdvance: Number(item.monthsPaid || (item as any).lastInstallment || 0) > 0,
+        isAdvance: false,
       };
 
       const response = await api.post("investments/check-payment", payload);
@@ -648,7 +644,7 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
   const primaryActionColor = theme.colors.primary || "#850111";
 
   useEffect(() => {
-    if (missedCount <= 0) {
+    if (payableMissedCount <= 0) {
       blinkAnim.setValue(1);
       return;
     }
@@ -660,7 +656,37 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
     );
     loop.start();
     return () => loop.stop();
-  }, [missedCount, blinkAnim]);
+  }, [payableMissedCount, blinkAnim]);
+
+  const currentPeriodPaidInfo = useMemo(() => {
+    if (isFlexiOrHybrid || isDepositScheme || isMaturedOrClosed) {
+      return { paid: false, label: "" };
+    }
+    const explicitPaid = Boolean((item as any).isCurrentPeriodPaid ?? (item as any).paidForCurrentPeriod);
+    const freqType = installmentInfo.frequencyType;
+    const periodTag = freqType === "daily" ? "Paid Today" : freqType === "weekly" ? "Paid This Week" : "Paid This Month";
+    if (explicitPaid) {
+      return { paid: true, label: periodTag };
+    }
+    const rawLastPay = (item as any).lastPaymentDate || (item as any).last_payment_date || (item as any).lastPaidDate;
+    if (!rawLastPay) return { paid: false, label: "" };
+    const lastPay = new Date(rawLastPay);
+    if (Number.isNaN(lastPay.getTime())) return { paid: false, label: "" };
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const startOfLastPay = new Date(lastPay.getFullYear(), lastPay.getMonth(), lastPay.getDate());
+    const diffDays = Math.floor((startOfToday.getTime() - startOfLastPay.getTime()) / 86400000);
+    if (freqType === "daily" && diffDays === 0) {
+      return { paid: true, label: "Paid Today" };
+    }
+    if (freqType === "weekly" && diffDays >= 0 && diffDays < 7) {
+      return { paid: true, label: "Paid This Week" };
+    }
+    if (freqType === "monthly" && lastPay.getFullYear() === now.getFullYear() && lastPay.getMonth() === now.getMonth()) {
+      return { paid: true, label: "Paid This Month" };
+    }
+    return { paid: false, label: "" };
+  }, [isFlexiOrHybrid, isDepositScheme, isMaturedOrClosed, item, installmentInfo.frequencyType]);
 
   // Safety mechanism: Reset loading if it's been true for too long (e.g., navigation failed or user returned)
   useEffect(() => {
@@ -801,14 +827,21 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
               </View>
             </View>
             <View style={styles.headerRight}>
-              {missedCount > 0 && (
+              {payableMissedCount > 0 ? (
                 <Animated.View style={[styles.missedCornerPill, { opacity: blinkAnim }]}>
                   <Ionicons name="warning" size={11} color="#FFFFFF" />
                   <Text style={styles.missedCornerPillText}>
-                    {missedCount} Missed
+                    {payableMissedCount} Missed
                   </Text>
                 </Animated.View>
-              )}
+              ) : currentPeriodPaidInfo.paid ? (
+                <View style={[styles.statusBadge, { backgroundColor: "#DCFCE7", flexDirection: "row", alignItems: "center", gap: 3 }]}>
+                  <Ionicons name="checkmark-circle" size={12} color="#15803D" />
+                  <Text style={[styles.statusText, { color: "#15803D" }]}>
+                    {currentPeriodPaidInfo.label}
+                  </Text>
+                </View>
+              ) : null}
               {displayStatus === "ACTIVE" ? (
                 <View style={styles.activeStatusDot} accessibilityLabel="Active scheme" />
               ) : (
@@ -1162,6 +1195,48 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
             },
           ]}
         >
+          {canPayNow && (
+            <TouchableOpacity
+              style={[
+                styles.payNowButtonLarge,
+                (isLoading || (currentPeriodPaidInfo.paid && payableMissedCount === 0)) && styles.disabledButton,
+                { borderWidth: 1, borderColor: currentPeriodPaidInfo.paid && payableMissedCount === 0 ? "#15803D" : primaryActionColor },
+              ]}
+              onPress={handlePayNow}
+              disabled={isLoading || (currentPeriodPaidInfo.paid && payableMissedCount === 0)}
+            >
+              <LinearGradient
+                colors={
+                  currentPeriodPaidInfo.paid && payableMissedCount === 0
+                    ? ["#15803D", "#166534"]
+                    : isLoading
+                      ? ["#6B6B6B", "#4A4A4A", "#2E2E2E"]
+                      : [primaryActionColor, primaryActionColor]
+                }
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 0 }}
+                style={styles.payNowButtonGradient}
+              >
+                {isLoading ? (
+                  <ActivityIndicator size="small" color="#fff" />
+                ) : currentPeriodPaidInfo.paid && payableMissedCount === 0 ? (
+                  <>
+                    <Ionicons name="checkmark-circle" size={18} color="#FFFFFF" />
+                    <Text style={styles.payNowButtonTextLarge}>
+                      {currentPeriodPaidInfo.label}
+                    </Text>
+                  </>
+                ) : (
+                  <>
+                    <Text style={styles.payNowButtonTextLarge}>
+                      {translations.payNow}
+                    </Text>
+                    <Ionicons name="card-outline" size={20} color="#FFFFFF" />
+                  </>
+                )}
+              </LinearGradient>
+            </TouchableOpacity>
+          )}
           <TouchableOpacity
             style={
               !canPayNow
@@ -1192,39 +1267,6 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
               />
             </LinearGradient>
           </TouchableOpacity>
-          {canPayNow && (
-            <TouchableOpacity
-              style={[
-                styles.payNowButtonLarge,
-                isLoading && styles.disabledButton,
-                { borderWidth: 1, borderColor: primaryActionColor },
-              ]}
-              onPress={handlePayNow}
-              disabled={isLoading}
-            >
-              <LinearGradient
-                colors={
-                  isLoading
-                    ? ["#6B6B6B", "#4A4A4A", "#2E2E2E"] // Disabled / Loading
-                    : [primaryActionColor, primaryActionColor]
-                }
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0 }}
-                style={styles.payNowButtonGradient}
-              >
-                {isLoading ? (
-                  <ActivityIndicator size="small" color="#fff" />
-                ) : (
-                  <>
-                    <Text style={styles.payNowButtonTextLarge}>
-                      {translations.payNow}
-                    </Text>
-                    <Ionicons name="card-outline" size={20} color="#FFFFFF" />
-                  </>
-                )}
-              </LinearGradient>
-            </TouchableOpacity>
-          )}
         </View>
       </View>
 

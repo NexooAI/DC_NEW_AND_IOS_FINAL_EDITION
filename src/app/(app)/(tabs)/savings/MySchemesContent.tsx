@@ -25,6 +25,7 @@ import {
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import { useRouter, useLocalSearchParams, useFocusEffect } from "expo-router";
 // AppHeader is now handled by the layout wrapper
 import { useTranslation } from "@/hooks/useTranslation";
@@ -978,9 +979,15 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
   const ListHeader = () => (
     <View style={styles.headerContainer}>
       {savings.length > 0 && (
-        <View
+        <LinearGradient
+          colors={[theme.colors.primary || "#850111", "#650510", "#3D0208"]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
           style={[styles.portfolioCard, hasBothWeightMetals && { paddingVertical: 16, paddingHorizontal: 16 }]}
         >
+          {/* Decorative Gold Curved Arcs on Right Side */}
+          <View pointerEvents="none" style={styles.portfolioArcTop} />
+          <View pointerEvents="none" style={styles.portfolioArcBottom} />
           {hasBothWeightMetals ? (
             <>
               {/* Expanded Card: Both Gold & Silver Weight Schemes exist */}
@@ -989,16 +996,16 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
                   <View style={styles.statIconContainer}>
                     <Image
                       source={require("../../../../../assets/images/saveasmoneyproduct.png")}
-                      style={{ width: 20, height: 20 }}
+                      style={{ width: 22, height: 22 }}
                     />
                   </View>
                   <View>
                     <Text style={styles.statLabel}>
-                      Current Balance
+                      Current balance
                     </Text>
                     <RollingAmountText
                       amount={totalInvested}
-                      style={[styles.statValue, { fontSize: 20 }]}
+                      style={[styles.statValue, { fontSize: 22 }]}
                     />
                   </View>
                 </View>
@@ -1009,7 +1016,7 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
                   styles.portfolioStats,
                   {
                     borderTopWidth: 1,
-                    borderTopColor: "rgba(255,255,255,0.18)",
+                    borderTopColor: "rgba(212, 175, 55, 0.32)",
                     paddingTop: 12,
                     marginTop: 2,
                   },
@@ -1017,10 +1024,10 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
               >
                 <View style={styles.statItem}>
                   <View style={[styles.statIconContainer, styles.goldStatIcon, { width: 38, height: 38 }]}>
-                    <CoinDropPotIcon metal="gold" size={32} />
+                    <CoinDropPotIcon metal="gold" size={30} />
                   </View>
                   <View style={styles.statInfo}>
-                    <Text style={styles.statLabel}>{translations.gold || "Gold"}</Text>
+                    <Text style={styles.statLabel}>{translations.gold || "Gold"} balance</Text>
                     <AnimatedWeightText weight={totalGoldWeight} style={styles.statValue} />
                     <Text style={[styles.statAmount, styles.goldStatAmount]}>
                       ₹{goldInvested.toLocaleString("en-IN")}
@@ -1032,10 +1039,10 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
 
                 <View style={styles.statItem}>
                   <View style={[styles.statIconContainer, styles.silverStatIcon, { width: 38, height: 38 }]}>
-                    <CoinDropPotIcon metal="silver" size={32} />
+                    <CoinDropPotIcon metal="silver" size={30} />
                   </View>
                   <View style={styles.statInfo}>
-                    <Text style={styles.statLabel}>{t("silver") || "Silver"}</Text>
+                    <Text style={styles.statLabel}>{t("silver") || "Silver"} balance</Text>
                     <AnimatedWeightText weight={totalSilverWeight} style={styles.statValue} />
                     <Text style={[styles.statAmount, styles.silverStatAmount]}>
                       ₹{silverInvested.toLocaleString("en-IN")}
@@ -1051,12 +1058,12 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
                 <View style={styles.statIconContainer}>
                   <Image
                     source={require("../../../../../assets/images/saveasmoneyproduct.png")}
-                    style={{ width: 20, height: 20 }}
+                    style={{ width: 22, height: 22 }}
                   />
                 </View>
                 <View style={styles.statInfo}>
                   <Text style={styles.statLabel}>
-                    Current Balance
+                    Current balance
                   </Text>
                   <RollingAmountText
                     amount={totalInvested}
@@ -1072,12 +1079,12 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
                     <View style={[styles.statIconContainer, { width: 38, height: 38 }]}>
                       <CoinDropPotIcon
                         metal={hasWeightSilverScheme ? "silver" : "gold"}
-                        size={32}
+                        size={30}
                       />
                     </View>
                     <View style={styles.statInfo}>
                       <Text style={styles.statLabel}>
-                        {hasWeightSilverScheme ? (t("silver") || "Silver") : (translations.gold || "Gold")}
+                        {hasWeightSilverScheme ? (t("silver") || "Silver") : (translations.gold || "Gold")} balance
                       </Text>
                       <AnimatedWeightText
                         weight={hasWeightSilverScheme ? totalSilverWeight : totalGoldWeight}
@@ -1089,7 +1096,7 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
               )}
             </View>
           )}
-        </View>
+        </LinearGradient>
       )}
 
       {/* Top Filter Tabs: Active / Matured / Claimed / Dropped */}
@@ -1631,23 +1638,44 @@ const getStyles = (theme: any) => {
       paddingHorizontal: 10,
     },
     portfolioCard: {
-      borderRadius: 24,
+      borderRadius: 20,
       padding: 16,
-      marginBottom: 20,
-      backgroundColor: "#FFFFFF",
+      marginBottom: 16,
+      overflow: "hidden",
+      position: "relative",
       borderWidth: 1,
-      borderColor: "#E2E8F0",
+      borderColor: "rgba(212, 175, 55, 0.38)",
       ...Platform.select({
         ios: {
-          shadowColor: "#000",
+          shadowColor: "#4A040B",
           shadowOffset: { width: 0, height: 8 },
-          shadowOpacity: 0.25,
+          shadowOpacity: 0.28,
           shadowRadius: 12,
         },
         android: {
           elevation: 8,
         },
       }),
+    },
+    portfolioArcTop: {
+      position: "absolute",
+      right: -36,
+      top: -48,
+      width: 112,
+      height: 112,
+      borderRadius: 56,
+      borderWidth: 12,
+      borderColor: "rgba(212, 175, 55, 0.22)",
+    },
+    portfolioArcBottom: {
+      position: "absolute",
+      right: -36,
+      bottom: -52,
+      width: 112,
+      height: 112,
+      borderRadius: 56,
+      borderWidth: 12,
+      borderColor: "rgba(212, 175, 55, 0.22)",
     },
     portfolioHeader: {
       flexDirection: "row",
@@ -1700,12 +1728,10 @@ const getStyles = (theme: any) => {
       flexDirection: "row",
       justifyContent: "space-between",
       alignItems: "center",
-      backgroundColor: "#F8FAFC",
-      borderRadius: 16,
-      padding: 16,
+      backgroundColor: "transparent",
+      paddingVertical: 4,
+      paddingHorizontal: 2,
       marginBottom: 0,
-      borderWidth: 1,
-      borderColor: "#E2E8F0",
     },
     statItem: {
       flex: 1,
@@ -1713,45 +1739,45 @@ const getStyles = (theme: any) => {
       alignItems: "center",
     },
     statIconContainer: {
-      width: 36,
-      height: 36,
-      borderRadius: 18,
-      backgroundColor: "#F1F5F9",
+      width: 38,
+      height: 38,
+      borderRadius: 19,
+      backgroundColor: "rgba(255, 215, 0, 0.14)",
       justifyContent: "center",
       alignItems: "center",
-      marginRight: 12,
+      marginRight: 10,
       borderWidth: 1,
-      borderColor: "#CBD5E1",
+      borderColor: "rgba(255, 215, 0, 0.35)",
     },
     statInfo: {
       flex: 1,
     },
     statLabel: {
       fontSize: 12,
-      color: "#475569",
-      marginBottom: 4,
+      color: "rgba(255, 255, 255, 0.85)",
+      marginBottom: 3,
       fontWeight: "500",
-      letterSpacing: 0.3,
+      letterSpacing: 0.2,
     },
     statValue: {
-      fontSize: 16,
+      fontSize: 21,
       fontWeight: "800",
-      color: "#1E293B",
-      letterSpacing: 0.5,
+      color: "#FFFFFF",
+      letterSpacing: 0.3,
     },
     statDivider: {
       width: 1,
-      height: 36,
-      backgroundColor: "#CBD5E1",
-      marginHorizontal: 16,
+      height: 44,
+      backgroundColor: "rgba(212, 175, 55, 0.48)",
+      marginHorizontal: 14,
     },
     goldStatIcon: {
-      backgroundColor: "#FFF3D7",
-      borderColor: "#E9C46A",
+      backgroundColor: "rgba(255, 215, 0, 0.16)",
+      borderColor: "rgba(255, 215, 0, 0.42)",
     },
     silverStatIcon: {
-      backgroundColor: "#EEF3F7",
-      borderColor: "#C4CEDA",
+      backgroundColor: "rgba(255, 255, 255, 0.14)",
+      borderColor: "rgba(255, 255, 255, 0.35)",
     },
     statAmount: {
       fontSize: 11,
@@ -1759,10 +1785,10 @@ const getStyles = (theme: any) => {
       marginTop: 2,
     },
     goldStatAmount: {
-      color: "#7A4E00",
+      color: "#FDE68A",
     },
     silverStatAmount: {
-      color: "#405469",
+      color: "#E2E8F0",
     },
     portfolioFooter: {
       flexDirection: "row",
