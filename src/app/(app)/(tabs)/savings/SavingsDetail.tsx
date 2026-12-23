@@ -2205,7 +2205,7 @@ const SavingsDetail = () => {
         : "Installment Progress";
     const unitColor = (unit: JourneyUnit) => {
       if (unit.status === "paid") {
-        if (unit.isLatePayment || unit.todayIncluded || (unit.sameDayPaidCount || 0) > 1) return "#0D9488";
+        if (unit.isLatePayment) return "#14B8A6";
         return "#15803D";
       }
       if (unit.isCurrentPeriod) return "#2563EB";
@@ -3615,9 +3615,9 @@ const SavingsDetail = () => {
 
                   if (useDueUnit && dueUnit) {
                     if (dueUnit.status === "paid") {
-                      const isLate = Boolean(dueUnit.isLatePayment || dueUnit.todayIncluded || (dueUnit.sameDayPaidCount || 0) > 1);
+                      const isLate = Boolean(dueUnit.isLatePayment);
                       bgColor = isLate ? "#CCFBF1" : "#DCFCE7";
-                      borderColor = isLate ? "#0D9488" : "#15803D";
+                      borderColor = isLate ? "#14B8A6" : "#15803D";
                       textColor = isLate ? "#0F766E" : "#166534";
                       const duePaidAmt = dueUnit.payments.reduce((s, p) => s + (Number(p.amountPaid) || 0), 0);
                       amtText = formatShortAmt(duePaidAmt);
@@ -3797,7 +3797,7 @@ const SavingsDetail = () => {
                   {/* 6-Color Legend inside Calendar Pop-up */}
                   <View style={[styles.journeyLegendRow, { marginTop: 12 }]}>
                     <View style={styles.journeyLegendItem}><View style={[styles.journeyLegendDot, { backgroundColor: "#15803D" }]} /><Text style={styles.journeyLegendText}>Paid</Text></View>
-                    <View style={styles.journeyLegendItem}><View style={[styles.journeyLegendDot, { backgroundColor: "#0D9488" }]} /><Text style={styles.journeyLegendText}>Late / Bulk</Text></View>
+                    <View style={styles.journeyLegendItem}><View style={[styles.journeyLegendDot, { backgroundColor: "#14B8A6" }]} /><Text style={styles.journeyLegendText}>Late / Bulk</Text></View>
                     {!isFlexi && <View style={styles.journeyLegendItem}><View style={[styles.journeyLegendDot, { backgroundColor: "#2563EB" }]} /><Text style={styles.journeyLegendText}>Current</Text></View>}
                     {!isFlexi && <View style={styles.journeyLegendItem}><View style={[styles.journeyLegendDot, { backgroundColor: "#DC2626" }]} /><Text style={styles.journeyLegendText}>Missed</Text></View>}
                     {!isFlexi && <View style={styles.journeyLegendItem}><View style={[styles.journeyLegendDot, { backgroundColor: "#7C3AED" }]} /><Text style={styles.journeyLegendText}>Unallowed</Text></View>}
