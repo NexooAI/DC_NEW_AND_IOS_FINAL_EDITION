@@ -1,5 +1,5 @@
 import { useAppTheme } from "@/store/global.store";
-import React, { useState } from "react";
+import React, { useState, useCallback } from "react";
 import {
     View,
     Text,
@@ -9,13 +9,14 @@ import {
     Dimensions,
     Platform,
     StatusBar,
+    BackHandler,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { theme } from "@/constants/theme";
 import { COLORS } from "@/constants/colors";
 import { useTranslation } from "@/hooks/useTranslation";
 import { LinearGradient } from "expo-linear-gradient";
-import { useRouter, useLocalSearchParams } from "expo-router";
+import { useRouter, useLocalSearchParams, useFocusEffect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import FocusAwareStatusBar from "@/common/components/FocusAwareStatusBar";
 
@@ -46,13 +47,24 @@ export default function SchemesHub() {
         }).start();
     };
 
-    const handleBackPress = () => {
+    const handleBackPress = useCallback(() => {
         if (activeTab === "Join Schemes") {
             navigateTab("My Schemes");
         } else {
             router.replace("/(app)/(tabs)/home");
         }
-    };
+    }, [activeTab, router]);
+
+    useFocusEffect(
+        useCallback(() => {
+            const onBackPress = () => {
+                handleBackPress();
+                return true;
+            };
+            const sub = BackHandler.addEventListener("hardwareBackPress", onBackPress);
+            return () => sub.remove();
+        }, [handleBackPress])
+    );
 
     React.useEffect(() => {
         if (params.tab === "join" && activeTab !== "Join Schemes") {
