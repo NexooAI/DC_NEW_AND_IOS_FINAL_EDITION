@@ -3609,16 +3609,11 @@ const SavingsDetail = () => {
                   let textColor = isOutsideScheme ? "#94A3B8" : "#334155";
                   let amtText = "";
                   let badgeText = "";
-                  const tapUnit = actualPaid?.unit || dueUnit;
+                  const useDueUnit = Boolean(!isFlexi && dueUnit);
+                  const tapUnit = useDueUnit ? dueUnit : (actualPaid?.unit || dueUnit);
+                  const effectiveActualPaid = useDueUnit ? null : actualPaid;
 
-                  if (actualPaid) {
-                    const isBulkOrLate = actualPaid.count > 1 || actualPaid.isLate || actualPaid.todayIncluded;
-                    bgColor = isBulkOrLate ? "#CCFBF1" : "#DCFCE7";
-                    borderColor = isBulkOrLate ? "#0D9488" : "#15803D";
-                    textColor = isBulkOrLate ? "#0F766E" : "#166534";
-                    amtText = formatShortAmt(actualPaid.amount);
-                    if (actualPaid.count > 1) badgeText = `×${actualPaid.count}`;
-                  } else if (!isFlexi && dueUnit) {
+                  if (useDueUnit && dueUnit) {
                     if (dueUnit.status === "paid") {
                       const isLate = Boolean(dueUnit.isLatePayment || dueUnit.todayIncluded || (dueUnit.sameDayPaidCount || 0) > 1);
                       bgColor = isLate ? "#CCFBF1" : "#DCFCE7";
@@ -3647,9 +3642,16 @@ const SavingsDetail = () => {
                       textColor = "#92400E";
                       amtText = formatShortAmt(defaultEmiAmt);
                     }
+                  } else if (effectiveActualPaid) {
+                    const isBulkOrLate = effectiveActualPaid.count > 1 || effectiveActualPaid.isLate || effectiveActualPaid.todayIncluded;
+                    bgColor = isBulkOrLate ? "#CCFBF1" : "#DCFCE7";
+                    borderColor = isBulkOrLate ? "#0D9488" : "#15803D";
+                    textColor = isBulkOrLate ? "#0F766E" : "#166534";
+                    amtText = formatShortAmt(effectiveActualPaid.amount);
+                    if (effectiveActualPaid.count > 1) badgeText = `×${effectiveActualPaid.count}`;
                   }
 
-                  const canTapCell = Boolean(actualPaid || (!isFlexi && dueUnit));
+                  const canTapCell = Boolean(effectiveActualPaid || useDueUnit);
                   return (
                     <View key={cell.key} style={{ width: "14.285%", padding: 2 }}>
                       <TouchableOpacity
@@ -3660,7 +3662,7 @@ const SavingsDetail = () => {
                             setCalendarDetail({
                               dateKey: cell.key,
                               dateObj: new Date(pYear, pMonth, dayNum),
-                              payments: actualPaid?.payments || dueUnit?.payments || [],
+                              payments: useDueUnit ? (dueUnit?.payments || []) : (effectiveActualPaid?.payments || []),
                               unit: tapUnit,
                             });
                           }
@@ -3669,12 +3671,12 @@ const SavingsDetail = () => {
                           height: 54,
                           borderRadius: 8,
                           backgroundColor: bgColor,
-                          borderWidth: isStartDay || isEndDay || dueUnit?.isCurrentPeriod || actualPaid ? 1.5 : 1,
+                          borderWidth: isStartDay || isEndDay || dueUnit?.isCurrentPeriod || effectiveActualPaid ? 1.5 : 1,
                           borderColor: isStartDay ? "#0F766E" : isEndDay ? "#B45309" : borderColor,
                           alignItems: "center",
                           justifyContent: "center",
                           paddingHorizontal: 2,
-                          opacity: isOutsideScheme && !actualPaid ? 0.5 : 1,
+                          opacity: isOutsideScheme && !effectiveActualPaid ? 0.5 : 1,
                         }}
                       >
                         {(isStartDay || isEndDay) && (
@@ -3688,7 +3690,7 @@ const SavingsDetail = () => {
                               fontSize: 12,
                               fontWeight: "700",
                               color: textColor,
-                              textDecorationLine: isOutsideScheme && !actualPaid ? "line-through" : "none",
+                              textDecorationLine: isOutsideScheme && !effectiveActualPaid ? "line-through" : "none",
                             }}
                           >
                             {dayNum}
