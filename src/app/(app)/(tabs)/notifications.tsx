@@ -8,6 +8,7 @@ import {
   ActivityIndicator,
   RefreshControl,
   ScrollView,
+  SectionList,
   Platform,
   StatusBar,
 } from "react-native";
@@ -19,7 +20,6 @@ import { moderateScale } from "react-native-size-matters";
 import { theme } from "@/constants/theme";
 import api, { userAPI } from "@/services/api";
 import useGlobalStore, { useAppTheme, getAppConfig } from "@/store/global.store";
-import { useUnreadNotifications } from "@/hooks/useUnreadNotifications";
 import { useTranslation } from "@/hooks/useTranslation";
 import { useAppVisibility } from "@/hooks/useAppVisibility";
 import { logger } from '@/utils/logger';
@@ -475,9 +475,8 @@ export default function NotificationsScreen() {
   const theme = useAppTheme();
   const router = useRouter();
   const { notificationId: openedNotificationId } = useLocalSearchParams<{ notificationId?: string }>();
-  const { user } = useGlobalStore();
+  const { user, setUnreadNotificationsCount } = useGlobalStore();
   const { isVisible } = useAppVisibility();
-  const { refreshCount } = useUnreadNotifications();
   const { t, locale } = useTranslation();
   
   const [notifications, setNotifications] = useState<Notification[]>([]);
@@ -508,48 +507,24 @@ export default function NotificationsScreen() {
     }
   }, [filterOptions, activeFilter]);
 
-  // Fetch Fallback Gold & Silver Rates from API (Checking both /home and /rates with separate try-catch)
+  // Fetch lightweight fallback Gold & Silver Rates from /rates only (avoid heavy /home call)
   const fetchLiveRates = async () => {
     try {
-      let ratesData: any = {};
-
-      // 1. Fetch from /home (passing userId to avoid 400 Bad Request)
-      if (user?.id) {
-        try {
-          const homeResponse = await api.get(`/home?userId=${user.id}`, { skipLoading: true } as any);
-          if (homeResponse.data?.data?.currentRates) {
-            ratesData = { ...homeResponse.data.data.currentRates };
-          }
-        } catch (homeError) {
-          logger.error("Error fetching live rates from /home:", homeError);
+      const ratesResponse = await api.get('/rates', { skipLoading: true } as any);
+      if (ratesResponse.data?.data && ratesResponse.data.data.length > 0) {
+        const sortedRates = [...ratesResponse.data.data].sort((a: any, b: any) =>
+          new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+        );
+        const latestRate = sortedRates[0];
+        if (latestRate) {
+          setLiveRates({
+            gold_rate: latestRate.gold_rate,
+            silver_rate: latestRate.silver_rate,
+          });
         }
       }
-
-      // 2. Fetch from /rates to double check or fill in missing rates (especially silver_rate)
-      try {
-        const ratesResponse = await api.get('/rates', { skipLoading: true } as any);
-        if (ratesResponse.data?.data && ratesResponse.data.data.length > 0) {
-          const sortedRates = [...ratesResponse.data.data].sort((a: any, b: any) =>
-            new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-          );
-          const latestRate = sortedRates[0];
-          if (latestRate) {
-            ratesData = {
-              ...ratesData,
-              gold_rate: ratesData.gold_rate || latestRate.gold_rate,
-              silver_rate: ratesData.silver_rate || latestRate.silver_rate,
-            };
-          }
-        }
-      } catch (ratesError) {
-        logger.error("Error fetching live rates from /rates:", ratesError);
-      }
-
-      if (Object.keys(ratesData).length > 0) {
-        setLiveRates(ratesData);
-      }
-    } catch (e) {
-      logger.error("Error in fetchLiveRates fallback:", e);
+    } catch (ratesError) {
+      logger.error("Error fetching live rates from /rates:", ratesError);
     }
   };
 
@@ -570,7 +545,7 @@ export default function NotificationsScreen() {
       }
 
       logger.log("🔔 Fetching notifications from API for user:", user.id);
-      const response = await api.get(`/notifications/${user.id}`, { params: { format: 'all' } });
+      const response = await api.get(`/notifications/${user.id}`, { params: { format: 'all' }, skipLoading: true } as any);
       logger.log("✅ Notifications API response:", response.data);
 
       const responseData = response.data;
@@ -611,6 +586,7 @@ export default function NotificationsScreen() {
 
       setCategorizedNotifications(categorizedData);
       setNotifications(notificationsList);
+      setUnreadNotificationsCount(notificationsList.filter((n) => n.status === "unread").length);
     } catch (error: any) {
       logger.error("Error fetching notifications:", error);
       setError(error.response?.data?.message || t("notificationLoadFailed"));
@@ -630,14 +606,19 @@ export default function NotificationsScreen() {
   const markAsRead = async (id: string) => {
     try {
       const notificationId = parseInt(id);
-      setNotifications((prev) =>
-        prev.map((notification) =>
-          notification.id === notificationId ? { ...notification, status: "read" } : notification
-        )
-      );
+      let updatedUnreadCount: number | null = null;
+      setNotifications((prev) => {
+        const next = prev.map((notification) =>
+          notification.id === notificationId ? { ...notification, status: "read" as const } : notification
+        );
+        updatedUnreadCount = next.filter((n) => n.status === "unread").length;
+        return next;
+      });
+      if (updatedUnreadCount !== null) {
+        setUnreadNotificationsCount(updatedUnreadCount);
+      }
 
       await userAPI.markNotificationAsRead(id);
-      refreshCount();
     } catch (error) {
       logger.error(`Error marking notification ${id} as read:`, error);
       fetchNotifications();
@@ -691,9 +672,9 @@ export default function NotificationsScreen() {
     });
   }, [notifications, activeFilter]);
 
-  // Group filtered notifications by Date
-  const groupedByDate = useMemo(() => {
-    return filteredNotifications.reduce((acc: { [date: string]: Notification[] }, n) => {
+  // Group filtered notifications by Date for virtualized SectionList
+  const sections = useMemo(() => {
+    const grouped = filteredNotifications.reduce((acc: { [date: string]: Notification[] }, n) => {
       const date = formatDate(n.created_at, t);
       if (!acc[date]) {
         acc[date] = [];
@@ -701,6 +682,7 @@ export default function NotificationsScreen() {
       acc[date].push(n);
       return acc;
     }, {});
+    return Object.entries(grouped).map(([title, data]) => ({ title, data }));
   }, [filteredNotifications, t, locale]);
 
   return (
@@ -808,35 +790,26 @@ export default function NotificationsScreen() {
 
         {/* Main List */}
         <View style={{ flex: 1, backgroundColor: '#FAF9F5' }}>
-          <ScrollView
-            style={{ flex: 1 }}
-            contentContainerStyle={{
-              paddingHorizontal: 20,
-              paddingTop: 16,
-              paddingBottom: 40,
-            }}
-            showsVerticalScrollIndicator={false}
-            refreshControl={
-              <RefreshControl
-                refreshing={refreshing}
-                onRefresh={() => fetchNotifications(true)}
-                colors={['#D4AF37']}
-                tintColor="#D4AF37"
-              />
-            }
-          >
-            {/* Loading */}
-            {loading && !refreshing && (
-              <View style={{ flex: 1, justifyContent: "center", alignItems: "center", paddingVertical: 80 }}>
-                <ActivityIndicator size="large" color="#D4AF37" />
-                <Text style={{ marginTop: 16, fontSize: 14, color: "#666" }}>
-                  {t("loading")}
-                </Text>
-              </View>
-            )}
-
-            {/* Error */}
-            {error && !loading && (
+          {loading && !refreshing ? (
+            <View style={{ flex: 1, justifyContent: "center", alignItems: "center", paddingVertical: 80 }}>
+              <ActivityIndicator size="large" color="#D4AF37" />
+              <Text style={{ marginTop: 16, fontSize: 14, color: "#666" }}>
+                {t("loading")}
+              </Text>
+            </View>
+          ) : error ? (
+            <ScrollView
+              style={{ flex: 1 }}
+              contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: 40 }}
+              refreshControl={
+                <RefreshControl
+                  refreshing={refreshing}
+                  onRefresh={() => fetchNotifications(true)}
+                  colors={['#D4AF37']}
+                  tintColor="#D4AF37"
+                />
+              }
+            >
               <View style={{ paddingVertical: 40, alignItems: "center" }}>
                 <Ionicons name="cloud-offline-outline" size={48} color="#FF4B4B" />
                 <Text style={{ marginTop: 16, fontSize: 14, color: "#666" }}>{error}</Text>
@@ -853,44 +826,69 @@ export default function NotificationsScreen() {
                   <Text style={{ color: "white", fontWeight: "700" }}>{t("tryAgain")}</Text>
                 </TouchableOpacity>
               </View>
-            )}
-
-            {/* Notifications Grouped by Date */}
-            {!loading && !error && filteredNotifications.length > 0 && (
-              Object.entries(groupedByDate).map(([date, items]) => (
-                <View key={date} style={{ marginBottom: 20 }}>
-                  {/* Date Heading */}
-                  <Text style={{
-                    fontSize: 11,
-                    fontWeight: "800",
-                    color: "#9CA3AF",
-                    marginBottom: 12,
-                    textTransform: "uppercase",
-                    letterSpacing: 1,
-                  }}>
-                    {date}
-                  </Text>
-                  
-                  {/* Render Standalone Cards */}
-                  {items.map((item, idx) => (
-                    <NotificationItem
-                      key={item.id}
-                      index={idx}
-                      item={item}
-                      onPress={handleNotificationPress}
-                      onDelete={deleteNotification}
-                      showSilver={showSilver}
-                      liveRates={liveRates}
-                      unreadLabel={t("notificationUnread")}
-                    />
-                  ))}
-                </View>
-              ))
-            )}
-
-            {/* Empty State */}
-            {!loading && !error && filteredNotifications.length === 0 && (
-              <View style={{ flex: 1, justifyContent: "center", alignItems: "center", marginTop: 80 }}>
+            </ScrollView>
+          ) : sections.length > 0 ? (
+            <SectionList
+              sections={sections}
+              keyExtractor={(item) => String(item.id)}
+              renderSectionHeader={({ section: { title } }) => (
+                <Text style={{
+                  fontSize: 11,
+                  fontWeight: "800",
+                  color: "#9CA3AF",
+                  marginTop: 8,
+                  marginBottom: 12,
+                  textTransform: "uppercase",
+                  letterSpacing: 1,
+                }}>
+                  {title}
+                </Text>
+              )}
+              renderItem={({ item, index }) => (
+                <NotificationItem
+                  index={index}
+                  item={item}
+                  onPress={handleNotificationPress}
+                  onDelete={deleteNotification}
+                  showSilver={showSilver}
+                  liveRates={liveRates}
+                  unreadLabel={t("notificationUnread")}
+                />
+              )}
+              initialNumToRender={12}
+              maxToRenderPerBatch={10}
+              windowSize={7}
+              removeClippedSubviews={Platform.OS === 'android'}
+              stickySectionHeadersEnabled={false}
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={{
+                paddingHorizontal: 20,
+                paddingTop: 16,
+                paddingBottom: 40,
+              }}
+              refreshControl={
+                <RefreshControl
+                  refreshing={refreshing}
+                  onRefresh={() => fetchNotifications(true)}
+                  colors={['#D4AF37']}
+                  tintColor="#D4AF37"
+                />
+              }
+            />
+          ) : (
+            <ScrollView
+              style={{ flex: 1 }}
+              contentContainerStyle={{ flex: 1, justifyContent: "center", alignItems: "center", paddingHorizontal: 20 }}
+              refreshControl={
+                <RefreshControl
+                  refreshing={refreshing}
+                  onRefresh={() => fetchNotifications(true)}
+                  colors={['#D4AF37']}
+                  tintColor="#D4AF37"
+                />
+              }
+            >
+              <View style={{ justifyContent: "center", alignItems: "center" }}>
                 <View style={{
                   width: 90,
                   height: 90,
@@ -909,8 +907,8 @@ export default function NotificationsScreen() {
                   {t("notificationEmptyDescription")}
                 </Text>
               </View>
-            )}
-          </ScrollView>
+            </ScrollView>
+          )}
         </View>
 
         {/* Detail Modal */}
