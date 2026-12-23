@@ -434,7 +434,7 @@ export default function JoinSavings() {
   // Slider animation value
   const sliderValue = useRef(new Animated.Value(0)).current;
   const sliderWidth = useRef(0);
-  const amountInputRef = useRef<TextInput>(null);
+  const amountInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const [countdown, setCountdown] = useState<number | null>(null);
   const countdownTimerRef = useRef<NodeJS.Timeout | null>(null);
   const kycRedirectTimeoutRef = useRef<NodeJS.Timeout | null>(null);

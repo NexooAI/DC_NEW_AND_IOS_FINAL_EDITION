@@ -1663,7 +1663,7 @@ export default function SchemeList({ isNested = false }: { isNested?: boolean })
 
   return (
     <View style={styles.container}>
-      {!isNested && <StatusBar barStyle="dark-content" backgroundColor={theme.colors.quaternary || "#F2E6D2"} />}
+      {!isNested && <StatusBar barStyle="dark-content" />}
       <Stack.Screen options={{ headerShown: false }} />
       {/* Header */}
       {!isNested && (
@@ -2018,7 +2018,7 @@ export default function SchemeList({ isNested = false }: { isNested?: boolean })
                 tintColor="#667eea"
               />
             }
-            ListHeaderComponent={null}
+            ListHeaderComponent={undefined}
             ListFooterComponent={
               <View style={styles.listFooter}>
                 <Text style={styles.footerText}>

@@ -457,7 +457,7 @@ export default function GiftsScreen() {
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background || '#F9FAFB' }]} edges={['top', 'left', 'right']}>
-      <StatusBar barStyle="dark-content" backgroundColor={theme.colors.background || '#F9FAFB'} />
+      <StatusBar barStyle="dark-content" />
 
       {/* Screen Header */}
       <ScreenHeader

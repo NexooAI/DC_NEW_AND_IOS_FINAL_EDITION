@@ -225,8 +225,8 @@ export default function RewardsScreen() {
         useCallback(() => {
             StatusBar.setBarStyle("dark-content");
             if (Platform.OS === "android") {
-                StatusBar.setBackgroundColor("#F2E6D2");
-                StatusBar.setTranslucent(false);
+                (StatusBar as any).setBackgroundColor?.("#F2E6D2");
+                (StatusBar as any).setTranslucent?.(false);
             }
 
             fetchRewards(true);
@@ -268,7 +268,7 @@ export default function RewardsScreen() {
 
     return (
         <SafeAreaView style={styles.container} edges={["bottom"]}>
-            <StatusBar barStyle="dark-content" backgroundColor="#F2E6D2" />
+            <StatusBar barStyle="dark-content" />
             <LinearGradient
                 colors={["#F2E6D2", "#F5DEB3"]}
                 style={StyleSheet.absoluteFillObject}

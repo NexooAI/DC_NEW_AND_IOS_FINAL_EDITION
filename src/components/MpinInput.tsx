@@ -1,6 +1,6 @@
 import { useAppTheme } from "@/store/global.store";
 import React, { useState, useRef, useEffect } from "react";
-import { View, TextInput, StyleSheet, NativeSyntheticEvent, TextInputKeyPressEventData } from "react-native";
+import { View, TextInput, StyleSheet, NativeSyntheticEvent, TextInputKeyPressEvent } from "react-native";
 
 interface MpinInputProps {
   length?: number;
@@ -20,7 +20,7 @@ const MpinInput: React.FC<MpinInputProps> = ({
   const theme = useAppTheme();
   styles = getStyles(theme);
   const [pins, setPins] = useState(Array(length).fill(""));
-  const inputRefs = useRef<TextInput[]>([]);
+  const inputRefs = useRef<React.ComponentRef<typeof TextInput>[]>([]);
 
   useEffect(() => {
     inputRefs.current = inputRefs.current.slice(0, length);
@@ -50,7 +50,7 @@ const MpinInput: React.FC<MpinInputProps> = ({
   };
 
   const handleKeyPress = (
-    e: NativeSyntheticEvent<TextInputKeyPressEventData>,
+    e: TextInputKeyPressEvent,
     index: number
   ) => {
     // Handle backspace on empty field - move to previous field and clear it

@@ -472,7 +472,7 @@ export default function ReferCodeScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
-      <StatusBar barStyle="dark-content" backgroundColor={theme.colors.background || "#fff"} />
+      <StatusBar barStyle="dark-content" />
       <ScreenHeader title={t("referAndEarn") || "Refer & Earn"} />
 
       <View style={[styles.tabsContainer, { backgroundColor: theme.colors.white, zIndex: 10 }]}>

@@ -215,10 +215,10 @@ export default function Register() {
   const params = useLocalSearchParams();
   const { language } = useGlobalStore();
   const inputRefs = [
-    useRef<TextInput>(null),
-    useRef<TextInput>(null),
-    useRef<TextInput>(null),
-    useRef<TextInput>(null),
+    useRef<React.ComponentRef<typeof TextInput>>(null),
+    useRef<React.ComponentRef<typeof TextInput>>(null),
+    useRef<React.ComponentRef<typeof TextInput>>(null),
+    useRef<React.ComponentRef<typeof TextInput>>(null),
   ];
 
   // Add useEffect to handle pre-filled mobile number
@@ -513,7 +513,7 @@ export default function Register() {
         backgroundColor: "#850111",
       }}
     >
-      <StatusBar barStyle="light-content" backgroundColor="#850111" />
+      <StatusBar barStyle="light-content" />
       <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
         <View style={{ flex: 1, position: 'relative' }}>
           {/* Background Models Grid Watermark Layer (1, 2, 3 Grid Models) */}

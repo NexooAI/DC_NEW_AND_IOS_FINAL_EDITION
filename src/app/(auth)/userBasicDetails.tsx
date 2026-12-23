@@ -202,10 +202,10 @@ export default function BasicDetailsForm() {
   const [clipboardOtp, setClipboardOtp] = useState("");
   const [pins, setPins] = useState(["", "", "", ""]);
   const inputRefs = [
-    useRef<TextInput>(null),
-    useRef<TextInput>(null),
-    useRef<TextInput>(null),
-    useRef<TextInput>(null),
+    useRef<React.ComponentRef<typeof TextInput>>(null),
+    useRef<React.ComponentRef<typeof TextInput>>(null),
+    useRef<React.ComponentRef<typeof TextInput>>(null),
+    useRef<React.ComponentRef<typeof TextInput>>(null),
   ];
 
   const fillOtp = (code: string) => {
@@ -281,8 +281,8 @@ export default function BasicDetailsForm() {
   };
 
   const router = useRouter();
-  const referralInputRef = useRef<TextInput>(null);
-  const emailInputRef = useRef<TextInput>(null);
+  const referralInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const emailInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const { mobile, emp_code, employee_code, referral_code, empCode, code } = useLocalSearchParams();
   const mobileStr = Array.isArray(mobile) ? mobile[0] : mobile || "";
 
@@ -469,7 +469,7 @@ export default function BasicDetailsForm() {
   };
 
   // Handle text input focus
-  const handleInputFocus = (inputRef?: React.RefObject<TextInput | null>) => {
+  const handleInputFocus = (inputRef?: React.RefObject<React.ComponentRef<typeof TextInput> | null>) => {
     if (inputRef?.current) {
       setTimeout(() => {
         inputRef.current?.focus();
@@ -1149,7 +1149,7 @@ export default function BasicDetailsForm() {
         colors={['#FAF9F6', '#FAF9F6']}
         style={styles.gradient}
       >
-        <StatusBar barStyle="light-content" backgroundColor="#850111" />
+        <StatusBar barStyle="light-content" />
         {showError && (
           <ErrorAlert message={errorMessage} onClose={hideErrorAlert} />
         )}

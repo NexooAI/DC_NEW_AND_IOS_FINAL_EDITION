@@ -13,7 +13,7 @@ import {
   Animated,
   Easing,
   NativeSyntheticEvent,
-  TextInputKeyPressEventData,
+  TextInputKeyPressEvent,
   TouchableWithoutFeedback,
   Keyboard,
   ScrollView,
@@ -186,7 +186,7 @@ const OtpInput = ({
   length?: number;
   secureTextEntry?: boolean;
 }) => {
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
 
   // Auto-focus logic
   useEffect(() => {
@@ -260,7 +260,7 @@ const MpinInput = ({
   value?: string;
 }) => {
   const [values, setValues] = useState(Array(length).fill(""));
-  const inputs = useRef<(TextInput | null)[]>([]);
+  const inputs = useRef<(React.ComponentRef<typeof TextInput> | null)[]>([]);
 
   // Sync internal state with external value prop
   useEffect(() => {
@@ -308,7 +308,7 @@ const MpinInput = ({
   };
 
   const handleKeyPress = (
-    e: NativeSyntheticEvent<TextInputKeyPressEventData>,
+    e: TextInputKeyPressEvent,
     index: number
   ) => {
     if (e.nativeEvent.key === "Backspace" && !values[index] && index > 0) {
@@ -1128,7 +1128,7 @@ export default function ForgotMpin() {
         backgroundColor: '#FAF9F6',
       }}
     >
-      <StatusBar barStyle="light-content" backgroundColor="#850111" />
+      <StatusBar barStyle="light-content" />
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
         style={styles.keyboardAvoid}

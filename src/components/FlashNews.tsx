@@ -31,7 +31,7 @@ const FlashNews: React.FC<FlashNewsProps> = ({ news = [], onNewsPress }) => {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const fadeAnim = useRef(new Animated.Value(1)).current;
-  const scrollViewRef = useRef<ScrollView>(null);
+  const scrollViewRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const { screenWidth } = useResponsiveLayout();
 
   // Sample news data if none provided

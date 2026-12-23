@@ -14,7 +14,7 @@ import {
   Animated,
   Easing,
   NativeSyntheticEvent,
-  TextInputKeyPressEventData,
+  TextInputKeyPressEvent,
   TouchableWithoutFeedback,
   Keyboard,
   Modal,
@@ -694,10 +694,10 @@ export default function MpinVerify() {
 
   // Create refs for each of the 4 MPIN input fields
   const mpinInputRefs = [
-    useRef<TextInput>(null),
-    useRef<TextInput>(null),
-    useRef<TextInput>(null),
-    useRef<TextInput>(null),
+    useRef<React.ComponentRef<typeof TextInput>>(null),
+    useRef<React.ComponentRef<typeof TextInput>>(null),
+    useRef<React.ComponentRef<typeof TextInput>>(null),
+    useRef<React.ComponentRef<typeof TextInput>>(null),
   ];
 
   const showErrorModal = (title: string, message: string) => {
@@ -1076,7 +1076,7 @@ export default function MpinVerify() {
   };
 
   const handleMpinKeyPress = (
-    e: NativeSyntheticEvent<TextInputKeyPressEventData>,
+    e: TextInputKeyPressEvent,
     index: number
   ): void => {
     if (e.nativeEvent.key === "Backspace" && !mpinPins[index] && index > 0) {
@@ -1140,7 +1140,7 @@ export default function MpinVerify() {
     <View
       style={[styles.backgroundImage, { backgroundColor: "#FAF9F6" }]}
     >
-      <StatusBar barStyle="light-content" backgroundColor="#850111" />
+      <StatusBar barStyle="light-content" />
       <LinearGradient
         colors={[
           "#FAF9F6",

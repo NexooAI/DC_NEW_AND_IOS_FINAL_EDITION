@@ -239,7 +239,7 @@ const SavingsDetail = () => {
   const [isLoadingRedemptionBranches, setIsLoadingRedemptionBranches] = useState(false);
   const [selectedJourneyUnit, setSelectedJourneyUnit] = useState<JourneyUnit | null>(null);
   const [expandedFlexiUnitKey, setExpandedFlexiUnitKey] = useState<string | null>(null);
-  const journeyScrollRef = useRef<ScrollView>(null);
+  const journeyScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const [journeyViewportWidth, setJourneyViewportWidth] = useState(0);
   const calendarPagerRef = useRef<FlatList<number>>(null);
   const [calendarPagerWidth, setCalendarPagerWidth] = useState(0);
@@ -3049,7 +3049,7 @@ const SavingsDetail = () => {
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor={theme.colors.quaternary || '#F2E6D2'} />
+      <StatusBar barStyle="dark-content" />
       {/* Header Container that includes the top safe area with quaternary color */}
       <View style={{ backgroundColor: theme.colors.quaternary || '#F2E6D2', zIndex: 10 }}>
         <SafeAreaView edges={['top']} style={{ backgroundColor: 'transparent' }}>

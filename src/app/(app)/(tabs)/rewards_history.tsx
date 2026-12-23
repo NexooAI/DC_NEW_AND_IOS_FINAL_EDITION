@@ -45,8 +45,8 @@ export default function RewardsHistoryScreen() {
         useCallback(() => {
             StatusBar.setBarStyle("dark-content");
             if (Platform.OS === "android") {
-                StatusBar.setBackgroundColor("#F2E6D2");
-                StatusBar.setTranslucent(false);
+                (StatusBar as any).setBackgroundColor?.("#F2E6D2");
+                (StatusBar as any).setTranslucent?.(false);
             }
             fetchTransactions();
         }, [fetchTransactions])
@@ -128,7 +128,7 @@ export default function RewardsHistoryScreen() {
 
     return (
         <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
-            <StatusBar barStyle="dark-content" backgroundColor="#F2E6D2" />
+            <StatusBar barStyle="dark-content" />
             <View style={styles.headerContainer}>
                 <View style={styles.header}>
                     <TouchableOpacity style={styles.backButton} onPress={() => router.replace("/(app)/(tabs)/rewards")}>

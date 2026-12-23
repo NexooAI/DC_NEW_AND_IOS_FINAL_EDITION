@@ -1413,8 +1413,8 @@ export default function Home() {
       // Keep status bar aligned with the primary maroon header when Home is focused
       StatusBar.setBarStyle("light-content");
       if (Platform.OS === "android") {
-        StatusBar.setBackgroundColor(theme.colors.primary || "#850111");
-        StatusBar.setTranslucent(false);
+        (StatusBar as any).setBackgroundColor?.(theme.colors.primary || "#850111");
+        (StatusBar as any).setTranslucent?.(false);
       }
 
       // Skip refresh on initial mount (handled by useEffect below)

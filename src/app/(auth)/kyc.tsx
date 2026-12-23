@@ -15,7 +15,7 @@ import {
   Keyboard,
   Animated,
   NativeSyntheticEvent,
-  TextInputKeyPressEventData,
+  TextInputKeyPressEvent,
 } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useLocalSearchParams } from "expo-router";
@@ -108,7 +108,7 @@ export default function BasicDetailsForm() {
   const router = useRouter();
   const { mobile } = useLocalSearchParams();
   const mobileStr = Array.isArray(mobile) ? mobile[0] : mobile || "";
-  const scrollRef = React.useRef<ScrollView>(null);
+  const scrollRef = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
 
   useFocusEffect(
     React.useCallback(() => {

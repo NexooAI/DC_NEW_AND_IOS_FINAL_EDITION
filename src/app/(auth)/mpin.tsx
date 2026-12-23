@@ -12,7 +12,7 @@ import {
   Dimensions,
   TextInput,
   NativeSyntheticEvent,
-  TextInputKeyPressEventData,
+  TextInputKeyPressEvent,
   Keyboard,
   Pressable,
   StatusBar,
@@ -51,7 +51,7 @@ const MpinInput = ({
   resetTrigger?: number;
 }) => {
   const [values, setValues] = useState<string[]>(Array(length).fill(""));
-  const inputs = useRef<Array<TextInput | null>>(Array(length).fill(null));
+  const inputs = useRef<Array<React.ComponentRef<typeof TextInput> | null>>(Array(length).fill(null));
 
   // Reset when resetTrigger changes
   useEffect(() => {
@@ -78,7 +78,7 @@ const MpinInput = ({
   };
 
   const handleKeyPress = (
-    e: NativeSyntheticEvent<TextInputKeyPressEventData>,
+    e: TextInputKeyPressEvent,
     index: number
   ) => {
     if (e.nativeEvent.key === "Backspace" && !values[index] && index > 0) {
@@ -224,7 +224,7 @@ export default function MpinSetup() {
         backgroundColor: '#FFFFFF',
       }}
     >
-      <StatusBar barStyle="light-content" backgroundColor={theme.colors.primary} />
+      <StatusBar barStyle="light-content" />
       <View style={styles.gradient}>
         <KeyboardAvoidingView
           behavior={undefined}

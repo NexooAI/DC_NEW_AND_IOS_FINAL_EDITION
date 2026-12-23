@@ -27,9 +27,9 @@ export default function FocusAwareStatusBar({
       StatusBar.setBarStyle(barStyle);
       if (Platform.OS === "android") {
         if (backgroundColor) {
-          StatusBar.setBackgroundColor(backgroundColor);
+          (StatusBar as any).setBackgroundColor?.(backgroundColor);
         }
-        StatusBar.setTranslucent(translucent);
+        (StatusBar as any).setTranslucent?.(translucent);
       }
       return () => {
         setIsFocused(false);
@@ -42,8 +42,6 @@ export default function FocusAwareStatusBar({
   return (
     <StatusBar
       barStyle={barStyle}
-      backgroundColor={backgroundColor}
-      translucent={translucent}
       {...props}
     />
   );

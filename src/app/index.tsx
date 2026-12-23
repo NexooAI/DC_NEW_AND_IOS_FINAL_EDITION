@@ -355,7 +355,7 @@ export default function AuthGuard() {
         end={{ x: 1, y: 1 }}
         style={styles.gradient}
       >
-        <StatusBar barStyle="light-content" backgroundColor="#850111" />
+        <StatusBar barStyle="light-content" />
         <Animated.View
           style={[
             styles.container,

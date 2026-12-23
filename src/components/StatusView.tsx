@@ -376,7 +376,7 @@ const StatusView: React.FC<StatusViewProps> = React.memo(
         onRequestClose={onClose}
         statusBarTranslucent
       >
-        <StatusBar barStyle="light-content" backgroundColor="black" hidden={false} />
+        <StatusBar barStyle="light-content" hidden={false} />
         
         <View style={styles.container}>
             {/* Background Image Layer */}

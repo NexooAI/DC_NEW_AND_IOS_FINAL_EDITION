@@ -77,6 +77,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
                 NSCameraUsageDescription: "This app needs access to your camera so you can take photos of receipts, jewellery, or documents for order verification, profile pictures, and customer support.",
                 NSPhotoLibraryAddUsageDescription: "This app needs permission to save images to your photo library so you can keep copies of receipts, order confirmations, or jewellery images for your records.",
                 NSFaceIDUsageDescription: "This app uses Face ID / Touch ID to securely authenticate you without entering your MPIN.",
+                NSLocationWhenInUseUsageDescription: "This app uses your location to show nearby showroom branches on the store locator map.",
                 "NSAppTransportSecurity": {
                     "NSAllowsArbitraryLoads": false,
                     "NSAllowsArbitraryLoadsInWebContent": true,
@@ -107,6 +108,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
                     "phonepe",
                     "tez",
                     "paytm",
+                    "paytmmp",
                     "bhim",
                     "upi",
                     "gpay"

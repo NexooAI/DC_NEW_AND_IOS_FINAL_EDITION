@@ -105,8 +105,8 @@ export default function Dashboard() {
     useCallback(() => {
       StatusBar.setBarStyle("light-content");
       if (Platform.OS === "android") {
-        StatusBar.setBackgroundColor("#2e0406");
-        StatusBar.setTranslucent(false);
+        (StatusBar as any).setBackgroundColor?.("#2e0406");
+        (StatusBar as any).setTranslucent?.(false);
       }
 
       const onBackPress = () => {
@@ -303,8 +303,6 @@ export default function Dashboard() {
     >
       <StatusBar
         barStyle="light-content"
-        backgroundColor={DARK}
-        translucent={false}
       />
 
       <View style={{ flex: 1, backgroundColor: theme.colors.quaternary }}>

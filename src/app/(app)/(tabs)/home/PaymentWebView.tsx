@@ -361,7 +361,7 @@ export default function PaymentWebView() {
     const handleAppStateChange = (nextAppState: AppStateStatus) => {
       console.log(`[PaymentWebView] AppState: ${appState.current} -> ${nextAppState}`);
       if (
-        appState.current.match(/inactive|background/) &&
+        appState.current?.match(/inactive|background/) &&
         nextAppState === "active"
       ) {
         console.log("🔄 App returned to foreground from UPI/background. Triggering instant status check...");
@@ -561,7 +561,7 @@ export default function PaymentWebView() {
 
   return (
     <>
-      <StatusBar barStyle="dark-content" backgroundColor={theme.colors.quaternary || "#F2E6D2"} />
+      <StatusBar barStyle="dark-content" />
       <Modal visible={true} animationType="slide" presentationStyle="fullScreen" onRequestClose={handleBackPress}>
         <View style={styles.container}>
           {/* Loading overlay when cancelling */}

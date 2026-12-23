@@ -198,7 +198,7 @@ export default function TicketsScreen() {
   if (!userId) {
     return (
       <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
-        <StatusBar barStyle="dark-content" backgroundColor={theme.colors.background || '#fafafa'} />
+        <StatusBar barStyle="dark-content" />
         <View style={[StyleSheet.absoluteFill, { backgroundColor: theme.colors.background || '#fafafa' }]} />
 
         <View style={styles.header}>
@@ -285,7 +285,7 @@ export default function TicketsScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
-      <StatusBar barStyle="dark-content" backgroundColor={theme.colors.background || '#fafafa'} />
+      <StatusBar barStyle="dark-content" />
       <View style={[StyleSheet.absoluteFill, { backgroundColor: theme.colors.background || '#fafafa' }]} />
 
       <View style={styles.header}>

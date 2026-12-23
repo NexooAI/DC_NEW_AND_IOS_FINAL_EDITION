@@ -26,7 +26,7 @@ const HallmarkSlider: React.FC<HallmarkSliderProps> = () => {
   const theme = useAppTheme();
   styles = getStyles(theme);
   const { t } = useTranslation();
-  const scrollViewRef = useRef<ScrollView>(null);
+  const scrollViewRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const [currentIndex, setCurrentIndex] = useState(0);
   const screenWidth = Dimensions.get("window").width;
   const itemWidth = screenWidth * 0.8; // 80% of screen width for each item

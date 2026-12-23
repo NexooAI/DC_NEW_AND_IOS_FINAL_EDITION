@@ -516,7 +516,7 @@ export default function LuckyDraw() {
 
   return (
     <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
-      <StatusBar barStyle="dark-content" backgroundColor={theme.colors.quaternary || "#F2E6D2"} />
+      <StatusBar barStyle="dark-content" />
       <View style={[StyleSheet.absoluteFill, { backgroundColor: theme.colors.quaternary }]} />
 
       {/* Background Decor */}

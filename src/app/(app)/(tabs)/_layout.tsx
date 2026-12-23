@@ -97,7 +97,7 @@ export default function TabsLayout() {
                 <Ionicons
                   name={isActive ? "home" : "home-outline"}
                   size={size}
-                  color={isActive ? color : (focused ? "#cbd5e1" : color)}
+                  color={(isActive ? color : (focused ? "#cbd5e1" : color)) as any}
                 />
               );
             },
@@ -123,7 +123,7 @@ export default function TabsLayout() {
               <Ionicons
                 name={focused ? "wallet" : "wallet-outline"}
                 size={size}
-                color={color}
+                color={color as any}
               />
             ),
             tabBarLabel: t("schemes.title") || "Schemes",
@@ -148,7 +148,7 @@ export default function TabsLayout() {
               <Ionicons
                 name={focused ? "grid" : "grid-outline"}
                 size={size}
-                color={color}
+                color={color as any}
               />
             ),
             tabBarLabel: t("dashboard") || "Dashboard",
@@ -214,7 +214,7 @@ export default function TabsLayout() {
                 <Ionicons
                   name={focused ? "gift" : "gift-outline"}
                   size={size}
-                  color={color}
+                  color={color as any}
                 />
               );
             },
@@ -252,7 +252,7 @@ export default function TabsLayout() {
               <Ionicons
                 name={focused ? "person" : "person-outline"}
                 size={size}
-                color={color}
+                color={color as any}
               />
             ),
             tabBarLabel: t("profile") || "Profile",

@@ -89,9 +89,9 @@ export default function DigiGoldPaymentCalculator() {
     const [isAtLimit, setIsAtLimit] = useState<"min" | "max" | null>(null); // Track if at min or max limit
 
     // Refs for TextInputs to handle keyboard scrolling
-    const weightInputRef = useRef<TextInput>(null);
-    const amountInputRef = useRef<TextInput>(null);
-    const scrollViewRef = useRef<ScrollView>(null);
+    const weightInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+    const amountInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+    const scrollViewRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
     const weightInputLayout = useRef({ y: 0 });
     const amountInputLayout = useRef({ y: 0 });
 

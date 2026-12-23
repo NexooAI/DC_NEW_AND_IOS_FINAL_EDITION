@@ -12,7 +12,7 @@ import {
   Alert,
   Animated,
   NativeSyntheticEvent,
-  TextInputKeyPressEventData,
+  TextInputKeyPressEvent,
   Linking,
   Modal,
   AppState,
@@ -701,7 +701,7 @@ export default function Login() {
 
   // Refs for OTP inputs
   const inputRefs = [
-    useRef<TextInput>(null),
+    useRef<React.ComponentRef<typeof TextInput>>(null),
   ];
 
   // Modal state
@@ -1289,7 +1289,7 @@ export default function Login() {
         backgroundColor: '#FAF9F6',
       }}
     >
-      <StatusBar barStyle="light-content" backgroundColor="#850111" />
+      <StatusBar barStyle="light-content" />
       <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
         <View style={{ flex: 1, position: 'relative' }}>
           <SimpleLanguageSwitcher />
