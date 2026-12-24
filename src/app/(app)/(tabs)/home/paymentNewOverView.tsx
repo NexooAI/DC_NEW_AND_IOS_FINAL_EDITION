@@ -1170,8 +1170,60 @@ export default function PaymentNewOverView() {
         if (isMountedRef.current) {
           Alert.alert("Error", "User details not available. Please go back and try again.");
           setIsProcessing(false);
+          isProcessingRef.current = false;
         }
         return;
+      }
+
+      // Enforce KYC verification before any mobile payment initiation (e.g., shop-created accounts paying 2nd installment)
+      const kycUserId = userDetails.userId || user?.id;
+      if (kycUserId) {
+        try {
+          const kycResponse = await api.get(`/kyc/status/${kycUserId}`);
+          const isKycCompleted = Boolean(
+            kycResponse?.data &&
+            (kycResponse.data.kyc_status === "Completed" || kycResponse.data.data)
+          );
+          if (!isKycCompleted) {
+            if (isMountedRef.current) {
+              setIsProcessing(false);
+              isProcessingRef.current = false;
+              Alert.alert(
+                t("kycRequired", { defaultValue: "KYC Required" }),
+                t("kycRequiredForPaymentMessage", {
+                  defaultValue: "Please complete your KYC verification before proceeding to payment.",
+                }),
+                [
+                  { text: t("cancel", { defaultValue: "Cancel" }), style: "cancel" },
+                  {
+                    text: t("completeKyc", { defaultValue: "Complete KYC" }),
+                    onPress: () => router.push("/home/kyc" as any),
+                  },
+                ]
+              );
+            }
+            return;
+          }
+        } catch {
+          if (isMountedRef.current) {
+            setIsProcessing(false);
+            isProcessingRef.current = false;
+            Alert.alert(
+              t("kycRequired", { defaultValue: "KYC Required" }),
+              t("kycRequiredForPaymentMessage", {
+                defaultValue: "Please complete your KYC verification before proceeding to payment.",
+              }),
+              [
+                { text: t("cancel", { defaultValue: "Cancel" }), style: "cancel" },
+                {
+                  text: t("completeKyc", { defaultValue: "Complete KYC" }),
+                  onPress: () => router.push("/home/kyc" as any),
+                },
+              ]
+            );
+          }
+          return;
+        }
       }
 
       // Bill Payment Flow

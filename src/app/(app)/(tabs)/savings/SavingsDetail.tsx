@@ -1001,7 +1001,53 @@ const SavingsDetail = () => {
     }, [])
   );
 
+  const ensureKycCompletedForPayment = async (): Promise<boolean> => {
+    if (!user?.id) return false;
+    try {
+      const kycResponse = await api.get(`/kyc/status/${user.id}`);
+      const isKycCompleted = Boolean(
+        kycResponse?.data &&
+        (kycResponse.data.kyc_status === "Completed" || kycResponse.data.data)
+      );
+      if (!isKycCompleted) {
+        Alert.alert(
+          t("kycRequired", { defaultValue: "KYC Required" }),
+          t("kycRequiredForPaymentMessage", {
+            defaultValue: "Please complete your KYC verification before proceeding to payment.",
+          }),
+          [
+            { text: t("cancel", { defaultValue: "Cancel" }), style: "cancel" },
+            {
+              text: t("completeKyc", { defaultValue: "Complete KYC" }),
+              onPress: () => router.push("/home/kyc" as any),
+            },
+          ]
+        );
+        return false;
+      }
+      return true;
+    } catch {
+      Alert.alert(
+        t("kycRequired", { defaultValue: "KYC Required" }),
+        t("kycRequiredForPaymentMessage", {
+          defaultValue: "Please complete your KYC verification before proceeding to payment.",
+        }),
+        [
+          { text: t("cancel", { defaultValue: "Cancel" }), style: "cancel" },
+          {
+            text: t("completeKyc", { defaultValue: "Complete KYC" }),
+            onPress: () => router.push("/home/kyc" as any),
+          },
+        ]
+      );
+      return false;
+    }
+  };
+
   const PaymentNow = async () => {
+    const kycOk = await ensureKycCompletedForPayment();
+    if (!kycOk) return;
+
     if (isFixed && !isSchemeMatured && missedPaymentSummary.allowedCount > 0) {
       const currentPaid = paymentJourney.some((u) => u.isCurrentPeriod && u.status === "paid");
       setChoiceIncludeToday(!currentPaid);
