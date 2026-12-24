@@ -7,9 +7,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     const isIos = process.env.EAS_BUILD_PLATFORM === 'ios' || process.env.PLATFORM === 'ios';
 
     const mapsApiKey = process.env.GOOGLE_MAPS_API_KEY || "AIzaSyDZp5TNifbLmZ1_caqazWck87DXbtatlWA";
-    const bundleIdentifier = themeConfig.bundleIdentifier || "com.nexooai.srimurugangoldhouse";
-    const projectId = themeConfig.projectId || "18a93bd7-51d4-4464-ba6c-a7cb4533c799";
-    const owner = themeConfig.owner || "sudhakarg";
+    const bundleIdentifier = themeConfig.bundleIdentifier || "com.nexooai.sureshfashionjewellery";
+    const projectId = themeConfig.projectId || "b4458122-cebb-42a2-bacb-e0e0d9f72766";
+    const owner = themeConfig.owner || "mnvgroups07";
     const version = isIos ? ((themeConfig as any).iosVersion) : ((themeConfig as any).androidVersion);
 
     return {
@@ -20,7 +20,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         platforms: ["ios", "android"],
         orientation: "portrait",
         userInterfaceStyle: "automatic",
-        scheme: themeConfig.slug || "sri-murugan-gold-house",
+        scheme: themeConfig.slug || "suresh-fashion-jewellery-digi-gold",
 
         icon: themeConfig.icon || "./assets/images/icon.png",
 
@@ -62,9 +62,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
             icon: themeConfig.icon || "./assets/images/icon.png",
             bundleIdentifier: bundleIdentifier,
             associatedDomains: [
-                "applinks:api.prod.srimurugangoldhouse.in",
-                "applinks:srimurugangoldhouse.in",
-                "applinks:srimurugangoldhouse.com",
+                "applinks:api.prod.silversuresh.com",
+                "applinks:master.silversuresh.com",
+                "applinks:silversuresh.com",
             ],
             googleServicesFile: "./GoogleService-Info.plist",
             buildNumber: (themeConfig as any).buildNumber,
