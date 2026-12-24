@@ -27,6 +27,12 @@ export const HeaderV2: React.FC<HeaderV2Props> = ({
   const { user } = useGlobalStore();
   const appConfig = getAppConfig();
   const [languageModalVisible, setLanguageModalVisible] = useState(false);
+  const [festivalLogoFailed, setFestivalLogoFailed] = useState(false);
+  const activeFestivalLogoUrl = (appConfig as any)?.activeFestivalLogoUrl as string | null | undefined;
+  const logoSource =
+    activeFestivalLogoUrl && !festivalLogoFailed
+      ? { uri: activeFestivalLogoUrl }
+      : require("../../../assets/images/logo.png");
 
   const handleLanguagePress = () => {
     if (onLanguagePress) {
@@ -57,9 +63,10 @@ export const HeaderV2: React.FC<HeaderV2Props> = ({
       {/* Left / Center Branding: Logo + Name + Tagline */}
       <View style={styles.brandContainer}>
         <Image
-          source={require("../../../assets/images/logo.png")}
-          style={styles.logo}
+          source={logoSource}
+          style={[styles.logo, activeFestivalLogoUrl && !festivalLogoFailed ? { borderRadius: 8 } : null]}
           resizeMode="contain"
+          onError={() => setFestivalLogoFailed(true)}
         />
         <View style={styles.brandTextContainer}>
           <Text style={styles.brandTitle} numberOfLines={1}>
