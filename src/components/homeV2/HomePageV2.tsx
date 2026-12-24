@@ -8,6 +8,7 @@ import {
   Linking,
   Text,
   TouchableOpacity,
+  Platform,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
@@ -277,11 +278,14 @@ export const HomePageV2: React.FC<HomePageV2Props> = ({
     }
   };
 
+  const primaryColor = theme?.colors?.primary || "#850111";
+  const secondaryColor = theme?.colors?.secondary || "#D4AF37";
+
   return (
-    <SafeAreaView style={styles.safeArea} edges={["top"]}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: primaryColor }]} edges={["top"]}>
       <FocusAwareStatusBar
         barStyle="light-content"
-        backgroundColor={theme.colors.primary || "#850111"}
+        backgroundColor={primaryColor}
       />
 
       {/* 1. Header (Always visible) */}
@@ -300,8 +304,8 @@ export const HomePageV2: React.FC<HomePageV2Props> = ({
           <RefreshControl
             refreshing={refreshing}
             onRefresh={onRefresh}
-            colors={["#850111", "#D4AF37"]}
-            tintColor="#850111"
+            colors={[primaryColor, secondaryColor]}
+            tintColor={primaryColor}
           />
         }
       >
@@ -316,7 +320,7 @@ export const HomePageV2: React.FC<HomePageV2Props> = ({
             activeOpacity={0.7}
           >
             <Text style={styles.poweredByText}>{t("poweredBy") || "Powered by"} </Text>
-            <Text style={styles.poweredByLink}>{theme?.constants?.providerName || "Sakscode IT Solutions Pvt Ltd"}</Text>
+            <Text style={[styles.poweredByLink, { color: primaryColor }]}>{theme?.constants?.providerName || "Sakscode IT Solutions Pvt Ltd"}</Text>
           </TouchableOpacity>
         </View>
 
@@ -368,7 +372,7 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   bottomSpacer: {
-    height: 30,
+    height: 110,
   },
 });
 

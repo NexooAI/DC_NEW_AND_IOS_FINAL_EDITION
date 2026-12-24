@@ -58,8 +58,11 @@ export const HeaderV2: React.FC<HeaderV2Props> = ({
     }
   };
 
+  const primaryColor = theme.colors.primary || "#850111";
+  const secondaryColor = theme.colors.secondary || "#D4AF37";
+
   return (
-    <View style={styles.headerContainer}>
+    <View style={[styles.headerContainer, { backgroundColor: primaryColor, borderBottomColor: secondaryColor }]}>
       {/* Left / Center Branding: Logo + Name + Tagline */}
       <View style={styles.brandContainer}>
         <Image
@@ -69,10 +72,10 @@ export const HeaderV2: React.FC<HeaderV2Props> = ({
           onError={() => setFestivalLogoFailed(true)}
         />
         <View style={styles.brandTextContainer}>
-          <Text style={styles.brandTitle} numberOfLines={1}>
+          <Text style={styles.brandTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
             {appConfig.constants.customerName || "Sri Murugan Gold House"}
           </Text>
-          <Text style={styles.brandTagline}>
+          <Text style={styles.brandTagline} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
             {t("generationsOfTrust", { defaultValue: "தலைமுறை தலைமுறையாய் உங்கள் நம்பிக்கை" })}
           </Text>
         </View>
@@ -97,8 +100,8 @@ export const HeaderV2: React.FC<HeaderV2Props> = ({
         >
           <Ionicons name="notifications-outline" size={20} color="#FFFFFF" />
           {unreadCount > 0 && (
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>
+            <View style={[styles.badge, { borderColor: primaryColor }]}>
+              <Text style={[styles.badgeText, { color: primaryColor }]}>
                 {unreadCount > 99 ? "99+" : unreadCount}
               </Text>
             </View>

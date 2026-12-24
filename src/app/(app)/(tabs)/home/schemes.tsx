@@ -289,7 +289,7 @@ export const getSchemeInterestSlabs = (scheme: Scheme | any): InterestSlab[] => 
     try {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) return parsed;
-    } catch {}
+    } catch { }
   }
   return [];
 };
@@ -349,11 +349,11 @@ export const getSchemeDurationDisplay = (
 
   const freqStr = String(
     firstChit?.PAYMENT_FREQUENCY ||
-      scheme.PAYMENT_FREQUENCY ||
-      scheme.SCHEMETYPE ||
-      scheme.INS_TYPE ||
-      scheme.savingType ||
-      ""
+    scheme.PAYMENT_FREQUENCY ||
+    scheme.SCHEMETYPE ||
+    scheme.INS_TYPE ||
+    scheme.savingType ||
+    ""
   ).toLowerCase();
 
   const typeLabel = getSchemeTypeLabel(scheme).toLowerCase();
@@ -566,8 +566,8 @@ export default function SchemeList({ isNested = false }: { isNested?: boolean })
         SILVER_COIN_BADGE,
         DIAMOND_COIN_BADGE,
         GOLD_COIN_BADGE,
-      ])?.catch?.(() => {});
-    } catch {}
+      ])?.catch?.(() => { });
+    } catch { }
   }, []);
 
   useEffect(() => {
@@ -1029,7 +1029,7 @@ export default function SchemeList({ isNested = false }: { isNested?: boolean })
 
     if (tabs.length > 0) {
       let planType = schemePlanType;
-      
+
       if (!userSelectedTab) {
         const isFlexiParam = schemeType?.toLowerCase().includes("flexi");
         const isDepositParam = schemeType?.toLowerCase().includes("deposit") || schemeType?.toLowerCase().includes("lumpsum");
@@ -1346,12 +1346,12 @@ export default function SchemeList({ isNested = false }: { isNested?: boolean })
           ]}
         >
           {isActive && (
-             <LinearGradient
-                colors={['#FFD700', '#DAA520']}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0 }}
-                style={StyleSheet.absoluteFill}
-             />
+            <LinearGradient
+              colors={['#FFD700', '#DAA520']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={StyleSheet.absoluteFill}
+            />
           )}
           <Text style={[
             styles.pillTabText,
@@ -1439,13 +1439,13 @@ export default function SchemeList({ isNested = false }: { isNested?: boolean })
 
   const getMinMaxAmount = (item: Scheme) => {
     if (!item.chits || item.chits.length === 0) return { min: 0, max: 0 };
-    
+
     const amounts = item.chits
       .map(c => parseFloat(c.AMOUNT || "0"))
       .filter(a => a > 0);
-    
+
     if (amounts.length === 0) return { min: 0, max: 0 };
-    
+
     return {
       min: Math.min(...amounts),
       max: Math.max(...amounts)
@@ -1461,14 +1461,13 @@ export default function SchemeList({ isNested = false }: { isNested?: boolean })
     const firstChit =
       item.chits?.find((c: any) => c?.ACTIVE === "Y" || c?.ACTIVE === "1") ||
       item.chits?.[0];
-    const freqSource = `${firstChit?.PAYMENT_FREQUENCY || ""} ${item.SCHEMETYPE || ""} ${
-      item.SCHEMENAME && typeof item.SCHEMENAME === "object" ? item.SCHEMENAME.en || "" : item.SCHEMENAME || ""
-    }`.toLowerCase();
+    const freqSource = `${firstChit?.PAYMENT_FREQUENCY || ""} ${item.SCHEMETYPE || ""} ${item.SCHEMENAME && typeof item.SCHEMENAME === "object" ? item.SCHEMENAME.en || "" : item.SCHEMENAME || ""
+      }`.toLowerCase();
     const fixedFreqKey = freqSource.includes("daily")
       ? "Daily"
       : freqSource.includes("weekly")
-      ? "Weekly"
-      : "Monthly";
+        ? "Weekly"
+        : "Monthly";
     const typeDisplay = itemIsFixed
       ? (t(fixedFreqKey) || fixedFreqKey)
       : (t(schemeTypeLabel) || schemeTypeLabel);
@@ -1476,10 +1475,10 @@ export default function SchemeList({ isNested = false }: { isNested?: boolean })
     const planLabel = itemIsFlexi
       ? (t("Flexi") || "Flexi")
       : itemIsFixed
-      ? isFixedWeightScheme
-        ? (language === "ta" ? "பிக்சட் எடை" : "Fixed Weight")
-        : (language === "ta" ? "பிக்சட் தொகை" : "Fixed Amount")
-      : typeDisplay;
+        ? isFixedWeightScheme
+          ? (language === "ta" ? "பிக்சட் எடை" : "Fixed Weight")
+          : (language === "ta" ? "பிக்சட் தொகை" : "Fixed Amount")
+        : typeDisplay;
     const showSeparateFreqPill = itemIsFixed;
     const interestSlabs = getSchemeInterestSlabs(item);
     const isBonusScheme = interestSlabs.length > 0;
@@ -1492,7 +1491,7 @@ export default function SchemeList({ isNested = false }: { isNested?: boolean })
     const isDiamond = metalType === "diamond";
     const isPlatinum = metalType === "platinum";
     const isOldGold = metalType === "old_gold";
-    
+
     let metalLabel = t("gold") || "Gold";
     let metalColor = "#FFD700";
     let metalBg = "rgba(255, 215, 0, 0.1)";
@@ -1565,7 +1564,7 @@ export default function SchemeList({ isNested = false }: { isNested?: boolean })
               <Text style={styles.newSchemeName} numberOfLines={2}>
                 {(getTranslatedText(item.SCHEMENAME, language) || "Unnamed Scheme").toUpperCase()}
               </Text>
-              
+
               <View style={styles.inlineInfoRow}>
                 <View style={[styles.infoPill, { borderColor: metalColor, backgroundColor: metalBg }]}>
                   <Ionicons name="sparkles-outline" size={12} color={metalColor} />
@@ -1634,7 +1633,7 @@ export default function SchemeList({ isNested = false }: { isNested?: boolean })
           </View>
 
           <View style={styles.cardActionRow}>
-             <TouchableOpacity
+            <TouchableOpacity
               onPress={() => showDetailModal(item, gradientColors)}
               style={styles.knowMoreButtonClean}
             >
@@ -1801,63 +1800,63 @@ export default function SchemeList({ isNested = false }: { isNested?: boolean })
           icon: string;
           onSelect: () => void;
         }> = [
-          {
-            key: "all",
-            label: t("allOnly") || "All",
-            count: planTypeCounts.all,
-            icon: "grid-outline",
-            onSelect: () => {
-              setSchemePlanType("all");
-              setUserSelectedTab(true);
-              setActiveTab(t("allOnly") || "All");
+            {
+              key: "all",
+              label: t("allOnly") || "All",
+              count: planTypeCounts.all,
+              icon: "grid-outline",
+              onSelect: () => {
+                setSchemePlanType("all");
+                setUserSelectedTab(true);
+                setActiveTab(t("allOnly") || "All");
+              },
             },
-          },
-          ...(metalHasFixed ? [{
-            key: "fixed" as const,
-            label: t("Fixed") || "Fixed",
-            count: planTypeCounts.fixed,
-            icon: "calendar-outline",
-            onSelect: () => {
-              setSchemePlanType("fixed");
-              setUserSelectedTab(true);
-              const firstFixed = availableTabs.find(tab => tab.toLowerCase() !== "flexi" && tab.toLowerCase() !== "deposit" && tab.toLowerCase() !== "one-time");
-              if (firstFixed) setActiveTab(firstFixed);
-            },
-          }] : []),
-          ...(metalHasFlexi ? [{
-            key: "flexi" as const,
-            label: t("Flexi") || "Flexi",
-            count: planTypeCounts.flexi,
-            icon: "infinite-outline",
-            onSelect: () => {
-              setSchemePlanType("flexi");
-              setUserSelectedTab(true);
-              setActiveTab("Flexi");
-            },
-          }] : []),
-          ...(metalHasDeposit ? [{
-            key: "deposit" as const,
-            label: t("Deposit") || "Deposit",
-            count: planTypeCounts.deposit,
-            icon: "cash-outline",
-            onSelect: () => {
-              setSchemePlanType("deposit");
-              setUserSelectedTab(true);
-              setActiveTab(t("Deposit") || "Deposit");
-            },
-          }] : []),
-          ...(metalHasHybrid ? [{
-            key: "hybrid" as const,
-            label: t("Hybrid") || "Hybrid",
-            count: planTypeCounts.hybrid,
-            icon: "git-branch-outline",
-            onSelect: () => {
-              setSchemePlanType("hybrid");
-              setUserSelectedTab(true);
-              setActiveTab("Hybrid");
-            },
-          }] : []),
-        ];
+            ...(metalHasFixed ? [{
+              key: "fixed" as const,
+              label: t("Fixed") || "Fixed",
+              count: planTypeCounts.fixed,
+              icon: "calendar-outline",
+              onSelect: () => {
+                setSchemePlanType("fixed");
+                setUserSelectedTab(true);
+                const firstFixed = availableTabs.find(tab => tab.toLowerCase() !== "flexi" && tab.toLowerCase() !== "deposit" && tab.toLowerCase() !== "one-time");
+                if (firstFixed) setActiveTab(firstFixed);
+              },
+            }] : []),
+            ...(metalHasFlexi ? [{
+              key: "flexi" as const,
+              label: t("Flexi") || "Flexi",
+              count: planTypeCounts.flexi,
+              icon: "infinite-outline",
+              onSelect: () => {
+                setSchemePlanType("flexi");
+                setUserSelectedTab(true);
+                setActiveTab("Flexi");
+              },
+            }] : []),
+            ...(metalHasDeposit ? [{
+              key: "deposit" as const,
+              label: t("Deposit") || "Deposit",
+              count: planTypeCounts.deposit,
+              icon: "cash-outline",
+              onSelect: () => {
+                setSchemePlanType("deposit");
+                setUserSelectedTab(true);
+                setActiveTab(t("Deposit") || "Deposit");
+              },
+            }] : []),
+            ...(metalHasHybrid ? [{
+              key: "hybrid" as const,
+              label: t("Hybrid") || "Hybrid",
+              count: planTypeCounts.hybrid,
+              icon: "git-branch-outline",
+              onSelect: () => {
+                setSchemePlanType("hybrid");
+                setUserSelectedTab(true);
+                setActiveTab("Hybrid");
+              },
+            }] : []),
+          ];
         const activeOption = planOptions.find(opt => opt.key === schemePlanType) || planOptions[0];
 
         return (
@@ -1930,7 +1929,7 @@ export default function SchemeList({ isNested = false }: { isNested?: boolean })
 
       {/* Sub-tabs for Fixed Schemes - Hidden per user request */}
       {false && selectedMetal !== "all" && schemePlanType === "fixed" && (
-        <View 
+        <View
           style={[
             styles.tabsWrapper,
             styles.iosTabsWrapper,
@@ -2050,7 +2049,7 @@ export default function SchemeList({ isNested = false }: { isNested?: boolean })
         <View style={styles.modalOverlay}>
           {/* Close button stacked directly above the card content */}
           <View style={{ alignItems: 'center', paddingBottom: 10, zIndex: 1000 }}>
-            <TouchableOpacity 
+            <TouchableOpacity
               style={{
                 width: 42,
                 height: 42,
@@ -2063,7 +2062,7 @@ export default function SchemeList({ isNested = false }: { isNested?: boolean })
                 shadowOpacity: 0.25,
                 shadowRadius: 4,
                 elevation: 5,
-              }} 
+              }}
               onPress={closeDetailModal}
             >
               <Ionicons name="close" size={26} color="#fff" />
@@ -2073,7 +2072,7 @@ export default function SchemeList({ isNested = false }: { isNested?: boolean })
             colors={selectedSchemeGradient}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
-            style={styles.modalContentModern}
+            style={[styles.modalContentModern, { backgroundColor: selectedSchemeGradient?.[0] || '#5B0E2D' }]}
           >
             <View style={{
               flexDirection: 'row',
@@ -2087,17 +2086,17 @@ export default function SchemeList({ isNested = false }: { isNested?: boolean })
               borderTopLeftRadius: 24,
               borderTopRightRadius: 24,
             }}>
-              <Text 
-                style={{ 
-                  fontSize: 15, 
-                  fontWeight: '800', 
-                  color: '#FFFFFF', 
-                  flex: 1, 
+              <Text
+                style={{
+                  fontSize: 15,
+                  fontWeight: '800',
+                  color: '#FFFFFF',
+                  flex: 1,
                   marginRight: 12,
                   lineHeight: 19
-                }} 
-                numberOfLines={2} 
-                adjustsFontSizeToFit 
+                }}
+                numberOfLines={2}
+                adjustsFontSizeToFit
                 minimumFontScale={0.75}
               >
                 {(getTranslatedText(selectedScheme?.SCHEMENAME, language) || "Scheme Details").toUpperCase()}
@@ -2133,7 +2132,7 @@ export default function SchemeList({ isNested = false }: { isNested?: boolean })
                   }}
                 >
                   <Text style={{ fontSize: 12, fontWeight: '800', color: '#000' }}>
-                    {selectedScheme?.SCHEME_PLAN_TYPE_ID === 4 
+                    {selectedScheme?.SCHEME_PLAN_TYPE_ID === 4
                       ? (language === "ta" ? "விசாரிக்க" : "Enquire")
                       : (t("joinNow") || "Join Now")
                     }
@@ -2142,10 +2141,10 @@ export default function SchemeList({ isNested = false }: { isNested?: boolean })
               </TouchableOpacity>
             </View>
 
-            <ScrollView 
-                style={styles.modalScroll}
-                showsVerticalScrollIndicator={false}
-                contentContainerStyle={styles.modalScrollContent}
+            <ScrollView
+              style={styles.modalScroll}
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={styles.modalScrollContent}
             >
               {selectedScheme && (
                 <>
@@ -2253,7 +2252,7 @@ export default function SchemeList({ isNested = false }: { isNested?: boolean })
                       </View>
                     );
                   })()}
-                  
+
                   <View style={{ height: 100 }} />
                 </>
               )}
@@ -2282,7 +2281,7 @@ export default function SchemeList({ isNested = false }: { isNested?: boolean })
                 {language === "ta" ? "எங்களை தொடர்பு கொள்ளவும்" : "Contact / Enquiry"}
               </Text>
               <Text style={styles.modernSlogan}>
-                {language === "ta" 
+                {language === "ta"
                   ? "கீழே உள்ள எங்களின் கிளைகளைத் தொடர்பு கொண்டு இத்திட்டத்தில் இணையுங்கள்"
                   : "Visit or call any of our branches to enroll in this scheme"
                 }
@@ -2290,14 +2289,14 @@ export default function SchemeList({ isNested = false }: { isNested?: boolean })
               <View style={styles.titleUnderlineGradient} />
             </View>
 
-            <ScrollView 
+            <ScrollView
               style={styles.modalScroll}
               showsVerticalScrollIndicator={false}
               contentContainerStyle={{ paddingBottom: 30 }}
             >
               {(() => {
                 const displayBranches = (selectedBranches && selectedBranches.length > 0) ? selectedBranches : allBranches;
-                
+
                 if (displayBranches && displayBranches.length > 0) {
                   return displayBranches.map((branch: any, idx: number) => {
                     const bName = branch.branchName || branch.branch_name || branch.name || (language === "ta" ? "கிளை" : "Branch");
@@ -2334,10 +2333,10 @@ export default function SchemeList({ isNested = false }: { isNested?: boolean })
 
                         <View style={{ flexDirection: 'row', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
                           {!!bPhone && (
-                            <TouchableOpacity 
+                            <TouchableOpacity
                               style={[styles.branchActionButton, { backgroundColor: '#850111' }]}
                               onPress={() => {
-                                try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); } catch(e) {}
+                                try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); } catch (e) { }
                                 Linking.openURL(`tel:${bPhone}`);
                               }}
                             >
@@ -2349,14 +2348,14 @@ export default function SchemeList({ isNested = false }: { isNested?: boolean })
                           )}
 
                           {!!bPhone && (
-                            <TouchableOpacity 
+                            <TouchableOpacity
                               style={[styles.branchActionButton, { backgroundColor: '#25D366' }]}
                               onPress={() => {
-                                try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); } catch(e) {}
+                                try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); } catch (e) { }
                                 const cleanNum = bPhone.replace(/[^0-9]/g, "");
                                 const num = cleanNum.length === 10 ? `91${cleanNum}` : cleanNum;
                                 const schemeTitle = selectedScheme ? (getTranslatedText(selectedScheme.SCHEMENAME, language) || "Old Gold Scheme") : "Old Gold Scheme";
-                                const msg = language === "ta" 
+                                const msg = language === "ta"
                                   ? `வணக்கம், ${schemeTitle} பற்றிய விவரங்களை அறிந்துகொள்ள விரும்புகிறேன்.`
                                   : `Hello, I would like to enquire about ${schemeTitle}.`;
                                 Linking.openURL(`https://api.whatsapp.com/send?phone=${num}&text=${encodeURIComponent(msg)}`);
@@ -2369,7 +2368,7 @@ export default function SchemeList({ isNested = false }: { isNested?: boolean })
                             </TouchableOpacity>
                           )}
 
-                          <TouchableOpacity 
+                          <TouchableOpacity
                             style={[styles.branchActionButton, { backgroundColor: '#F1F5F9' }]}
                             onPress={() => {
                               setBranchModalVisible(false);
@@ -2400,17 +2399,17 @@ export default function SchemeList({ isNested = false }: { isNested?: boolean })
                       {language === "ta" ? "வாடிக்கையாளர் சேவை மையம்" : "Customer Support & Enquiry"}
                     </Text>
                     <Text style={{ fontSize: 13, color: '#64748B', textAlign: 'center', marginBottom: 16, lineHeight: 18 }}>
-                      {language === "ta" 
+                      {language === "ta"
                         ? "பழைய தங்க மாற்றம் மற்றும் திட்ட விவரங்களுக்கு நேரடியாக தொடர்பு கொள்ளவும்:"
                         : "For Old Gold exchange and scheme details, please contact our helpline:"
                       }
                     </Text>
 
                     <View style={{ flexDirection: 'row', gap: 10, width: '100%' }}>
-                      <TouchableOpacity 
+                      <TouchableOpacity
                         style={{ flex: 1, backgroundColor: '#850111', paddingVertical: 12, borderRadius: 12, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6 }}
                         onPress={() => {
-                          try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); } catch(e) {}
+                          try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); } catch (e) { }
                           Linking.openURL("tel:9842112345");
                         }}
                       >
@@ -2420,10 +2419,10 @@ export default function SchemeList({ isNested = false }: { isNested?: boolean })
                         </Text>
                       </TouchableOpacity>
 
-                      <TouchableOpacity 
+                      <TouchableOpacity
                         style={{ flex: 1, backgroundColor: '#25D366', paddingVertical: 12, borderRadius: 12, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6 }}
                         onPress={() => {
-                          try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); } catch(e) {}
+                          try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); } catch (e) { }
                           const msg = language === "ta" ? "வணக்கம், திட்டம் பற்றிய விவரங்கள் தேவை." : "Hello, I need details about scheme enquiry.";
                           Linking.openURL(`https://api.whatsapp.com/send?phone=919842112345&text=${encodeURIComponent(msg)}`);
                         }}
@@ -2443,1086 +2442,1087 @@ export default function SchemeList({ isNested = false }: { isNested?: boolean })
   );
 }
 
-function getStyles(theme: any) { return StyleSheet.create({
-  planDropdownWrapper: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    marginHorizontal: 14,
-    marginTop: 6,
-    marginBottom: 2,
-    position: 'relative',
-    zIndex: 50,
-  },
-  planDropdownTrigger: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 20,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.08,
-    shadowRadius: 3,
-    elevation: 2,
-  },
-  planDropdownTriggerText: {
-    fontSize: 12.5,
-    fontWeight: '700',
-    color: '#1E293B',
-  },
-  planDropdownCountBadge: {
-    backgroundColor: '#FFF1F2',
-    borderRadius: 10,
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-  },
-  planDropdownCountText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#850111',
-  },
-  planDropdownMenu: {
-    position: 'absolute',
-    top: 38,
-    right: 0,
-    minWidth: 155,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    paddingVertical: 4,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.14,
-    shadowRadius: 8,
-    elevation: 10,
-    zIndex: 999,
-  },
-  planDropdownItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 9,
-    paddingHorizontal: 12,
-  },
-  planDropdownItemActive: {
-    backgroundColor: '#FFF1F2',
-  },
-  planDropdownItemLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  planDropdownItemText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#334155',
-  },
-  planDropdownItemTextActive: {
-    color: '#850111',
-    fontWeight: '700',
-  },
-  planDropdownItemCount: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#64748B',
-  },
-  planTypeWrapper: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    backgroundColor: 'transparent',
-    paddingVertical: 6,
-    paddingHorizontal: 2,
-    marginHorizontal: 14,
-    marginTop: 8,
-    gap: 10,
-    alignSelf: 'flex-start',
-  },
-  planTypeButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-    borderRadius: 10,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1.5,
-    borderColor: '#CBD5E1',
-    gap: 5,
-    position: 'relative',
-    overflow: 'visible',
-  },
-  planTypeButtonActive: {
-    backgroundColor: '#850111',
-    borderColor: '#850111',
-    shadowColor: '#850111',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  planTypeText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#334155',
-  },
-  planTypeTextActive: {
-    color: '#FFF',
-    fontWeight: '800',
-  },
-  cornerCountBadge: {
-    position: 'absolute',
-    top: -7,
-    right: -6,
-    minWidth: 18,
-    height: 18,
-    borderRadius: 9,
-    backgroundColor: '#850111',
-    borderWidth: 1.5,
-    borderColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 4,
-    zIndex: 10,
-  },
-  cornerCountBadgeActive: {
-    backgroundColor: '#D4AF37',
-    borderColor: '#FFFFFF',
-  },
-  cornerCountBadgeText: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: '#FFFFFF',
-    lineHeight: 12,
-  },
-  cornerCountBadgeTextActive: {
-    color: '#1E293B',
-  },
-  metalTabsWrapper: {
-    backgroundColor: theme.colors.background,
-    paddingTop: 12,
-    paddingBottom: 8,
-    paddingHorizontal: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: theme.colors.borderLight || '#f0f0f0',
-  },
-  metalTabsScroll: {
-    flexGrow: 1,
-    gap: 10,
-    paddingTop: 6,
-    paddingRight: 10,
-    alignItems: 'center',
-  },
-  metalTabPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 18,
-    backgroundColor: '#FFFDF9',
-    borderWidth: 1.5,
-    borderColor: 'rgba(212, 175, 55, 0.45)',
-    gap: 5,
-    position: 'relative',
-    overflow: 'visible',
-  },
-  metalTabPillGoldActive: {
-    backgroundColor: '#FFF9E6',
-    borderColor: '#FFD700',
-  },
-  metalTabPillSilverActive: {
-    backgroundColor: '#F1F5F9',
-    borderColor: '#94A3B8',
-  },
-  metalTabPillDiamondActive: {
-    backgroundColor: '#E0F2FE',
-    borderColor: '#38BDF8',
-  },
-  metalTabPillPlatinumActive: {
-    backgroundColor: '#F3F4F6',
-    borderColor: '#9CA3AF',
-  },
-  metalTabPillOldGoldActive: {
-    backgroundColor: '#FFEBE0',
-    borderColor: '#F59E0B',
-  },
-  metalTabPillAllActive: {
-    backgroundColor: '#850111',
-    borderColor: '#850111',
-  },
-  metalTabText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: theme.colors.textSecondary || '#495057',
-  },
-  metalTabTextActive: {
-    color: '#1A1A1A',
-    fontWeight: '700',
-  },
-  stickyModalFooter: {
-    backgroundColor: theme.colors.background,
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: Platform.OS === 'ios' ? 34 : 20,
-    borderTopWidth: 1,
-    borderTopColor: theme.colors.borderLight || '#F1F3F5',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.05,
-    shadowRadius: 5,
-    elevation: 10,
-  },
-  stickyTitleText: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: theme.colors.textSecondary || '#1E293B',
-  },
-  container: {
-    flex: 1,
-    backgroundColor: 'transparent',
-  },
-  headerGradient: {
-    paddingTop: Platform.OS === 'ios' ? 12 : 30,
-    paddingBottom: 12,
-    paddingHorizontal: 20,
-    // Removed borderBottomLeftRadius and borderBottomRightRadius to remain flat
-    shadowColor: "#000",
-    shadowOffset: {
-      width: 0,
+function getStyles(theme: any) {
+  return StyleSheet.create({
+    planDropdownWrapper: {
+      flexDirection: 'row',
+      justifyContent: 'flex-end',
+      marginHorizontal: 14,
+      marginTop: 6,
+      marginBottom: 2,
+      position: 'relative',
+      zIndex: 50,
+    },
+    planDropdownTrigger: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      paddingVertical: 6,
+      paddingHorizontal: 12,
+      borderRadius: 20,
+      backgroundColor: '#FFFFFF',
+      borderWidth: 1,
+      borderColor: '#E2E8F0',
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: 1 },
+      shadowOpacity: 0.08,
+      shadowRadius: 3,
+      elevation: 2,
+    },
+    planDropdownTriggerText: {
+      fontSize: 12.5,
+      fontWeight: '700',
+      color: '#1E293B',
+    },
+    planDropdownCountBadge: {
+      backgroundColor: '#FFF1F2',
+      borderRadius: 10,
+      paddingHorizontal: 6,
+      paddingVertical: 1,
+    },
+    planDropdownCountText: {
+      fontSize: 11,
+      fontWeight: '700',
+      color: '#850111',
+    },
+    planDropdownMenu: {
+      position: 'absolute',
+      top: 38,
+      right: 0,
+      minWidth: 155,
+      backgroundColor: '#FFFFFF',
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: '#E2E8F0',
+      paddingVertical: 4,
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.14,
+      shadowRadius: 8,
+      elevation: 10,
+      zIndex: 999,
+    },
+    planDropdownItem: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingVertical: 9,
+      paddingHorizontal: 12,
+    },
+    planDropdownItemActive: {
+      backgroundColor: '#FFF1F2',
+    },
+    planDropdownItemLeft: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+    },
+    planDropdownItemText: {
+      fontSize: 13,
+      fontWeight: '600',
+      color: '#334155',
+    },
+    planDropdownItemTextActive: {
+      color: '#850111',
+      fontWeight: '700',
+    },
+    planDropdownItemCount: {
+      fontSize: 12,
+      fontWeight: '600',
+      color: '#64748B',
+    },
+    planTypeWrapper: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      backgroundColor: 'transparent',
+      paddingVertical: 6,
+      paddingHorizontal: 2,
+      marginHorizontal: 14,
+      marginTop: 8,
+      gap: 10,
+      alignSelf: 'flex-start',
+    },
+    planTypeButton: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingVertical: 8,
+      paddingHorizontal: 14,
+      borderRadius: 10,
+      backgroundColor: '#FFFFFF',
+      borderWidth: 1.5,
+      borderColor: '#CBD5E1',
+      gap: 5,
+      position: 'relative',
+      overflow: 'visible',
+    },
+    planTypeButtonActive: {
+      backgroundColor: '#850111',
+      borderColor: '#850111',
+      shadowColor: '#850111',
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.2,
+      shadowRadius: 4,
+      elevation: 3,
+    },
+    planTypeText: {
+      fontSize: 13,
+      fontWeight: '700',
+      color: '#334155',
+    },
+    planTypeTextActive: {
+      color: '#FFF',
+      fontWeight: '800',
+    },
+    cornerCountBadge: {
+      position: 'absolute',
+      top: -7,
+      right: -6,
+      minWidth: 18,
+      height: 18,
+      borderRadius: 9,
+      backgroundColor: '#850111',
+      borderWidth: 1.5,
+      borderColor: '#FFFFFF',
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: 4,
+      zIndex: 10,
+    },
+    cornerCountBadgeActive: {
+      backgroundColor: '#D4AF37',
+      borderColor: '#FFFFFF',
+    },
+    cornerCountBadgeText: {
+      fontSize: 10,
+      fontWeight: '800',
+      color: '#FFFFFF',
+      lineHeight: 12,
+    },
+    cornerCountBadgeTextActive: {
+      color: '#1E293B',
+    },
+    metalTabsWrapper: {
+      backgroundColor: theme.colors.background,
+      paddingTop: 12,
+      paddingBottom: 8,
+      paddingHorizontal: 12,
+      borderBottomWidth: 1,
+      borderBottomColor: theme.colors.borderLight || '#f0f0f0',
+    },
+    metalTabsScroll: {
+      flexGrow: 1,
+      gap: 10,
+      paddingTop: 6,
+      paddingRight: 10,
+      alignItems: 'center',
+    },
+    metalTabPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: 12,
+      paddingVertical: 7,
+      borderRadius: 18,
+      backgroundColor: '#FFFDF9',
+      borderWidth: 1.5,
+      borderColor: 'rgba(212, 175, 55, 0.45)',
+      gap: 5,
+      position: 'relative',
+      overflow: 'visible',
+    },
+    metalTabPillGoldActive: {
+      backgroundColor: '#FFF9E6',
+      borderColor: '#FFD700',
+    },
+    metalTabPillSilverActive: {
+      backgroundColor: '#F1F5F9',
+      borderColor: '#94A3B8',
+    },
+    metalTabPillDiamondActive: {
+      backgroundColor: '#E0F2FE',
+      borderColor: '#38BDF8',
+    },
+    metalTabPillPlatinumActive: {
+      backgroundColor: '#F3F4F6',
+      borderColor: '#9CA3AF',
+    },
+    metalTabPillOldGoldActive: {
+      backgroundColor: '#FFEBE0',
+      borderColor: '#F59E0B',
+    },
+    metalTabPillAllActive: {
+      backgroundColor: '#850111',
+      borderColor: '#850111',
+    },
+    metalTabText: {
+      fontSize: 13,
+      fontWeight: '600',
+      color: theme.colors.textSecondary || '#495057',
+    },
+    metalTabTextActive: {
+      color: '#1A1A1A',
+      fontWeight: '700',
+    },
+    stickyModalFooter: {
+      backgroundColor: theme.colors.background,
+      paddingHorizontal: 20,
+      paddingTop: 12,
+      paddingBottom: Platform.OS === 'ios' ? 34 : 20,
+      borderTopWidth: 1,
+      borderTopColor: theme.colors.borderLight || '#F1F3F5',
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: -4 },
+      shadowOpacity: 0.05,
+      shadowRadius: 5,
+      elevation: 10,
+    },
+    stickyTitleText: {
+      fontSize: 18,
+      fontWeight: '800',
+      color: theme.colors.textSecondary || '#1E293B',
+    },
+    container: {
+      flex: 1,
+      backgroundColor: 'transparent',
+    },
+    headerGradient: {
+      paddingTop: Platform.OS === 'ios' ? 12 : 30,
+      paddingBottom: 12,
+      paddingHorizontal: 20,
+      // Removed borderBottomLeftRadius and borderBottomRightRadius to remain flat
+      shadowColor: "#000",
+      shadowOffset: {
+        width: 0,
+        height: 4,
+      },
+      shadowOpacity: 0.2,
+      shadowRadius: 8,
+      elevation: 8,
+    },
+    headerTitle: {
+      fontSize: 20,
+      fontWeight: '800',
+      color: '#fff',
+      marginBottom: 0,
+      textShadowColor: 'rgba(0,0,0,0.2)',
+      textShadowOffset: { width: 0, height: 2 },
+      textShadowRadius: 4,
+    },
+    headerSubtitle: {
+      fontSize: 14,
+      color: 'rgba(255,255,255,0.9)',
+    },
+    tabsWrapper: {
+      backgroundColor: theme.colors.white,
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+      borderBottomWidth: 1,
+      borderBottomColor: '#f0f0f0',
+      position: 'relative',
+      shadowColor: "#000",
+      shadowOffset: {
+        width: 0,
+        height: 2,
+      },
+      shadowOpacity: 0.05,
+      shadowRadius: 3,
+      elevation: 3,
+    },
+    tabsScrollContainer: {
+      paddingHorizontal: 8,
+    },
+    tabWrapper: {
+      marginHorizontal: 6,
+    },
+    tabContainer: {
+      minWidth: 100,
+      height: 44,
+      borderRadius: 22,
+      overflow: 'hidden',
+    },
+    inactiveTabContainer: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: 20,
+      borderRadius: 22,
+      backgroundColor: '#f0f0f0',
+      borderWidth: 1,
+      borderColor: '#e0e0e0',
+    },
+
+
+    tabText: {
+      fontSize: 14,
+      fontWeight: '600',
+    },
+
+
+
+    // iOS Specific Styles
+    iosTabsWrapper: {
+      backgroundColor: '#f2f2f7', // System Gray 6
+      paddingVertical: 10,
+      borderBottomWidth: 0,
+      shadowOpacity: 0,
+      elevation: 0,
+    },
+    iosTabsScrollContainer: {
+      paddingHorizontal: 16,
+    },
+    iosTabContainer: {
+      height: 32,
+      borderRadius: 8,
+      backgroundColor: 'transparent',
+    },
+    iosInactiveTabContainer: {
+      backgroundColor: 'transparent',
+      borderWidth: 0,
+      paddingHorizontal: 12,
+    },
+    iosActiveTabContainer: {
+      backgroundColor: COLORS.info,
+      borderRadius: 8,
+      shadowColor: "#000",
+      shadowOffset: {
+        width: 0,
+        height: 1,
+      },
+      shadowOpacity: 0.1,
+      shadowRadius: 2,
+      elevation: 0, // No elevation on iOS for this specific look, using shadow
+    },
+    iosActiveTabContent: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: 16,
+    },
+    iosActiveTabText: {
+      fontSize: 13,
+      fontWeight: '600',
+      color: '#fff',
+    },
+    iosTabText: {
+      fontSize: 13,
+      fontWeight: '400',
+    },
+    iosCardHeader: {
+      padding: 20,
+      backgroundColor: theme.colors.white, // Or a very light gradient if preferred
+      borderBottomWidth: 1,
+      borderBottomColor: '#f2f2f7',
+    },
+    iosSchemeBadge: {
+      backgroundColor: '#007AFF', // System Blue
+      borderWidth: 0,
+      borderRadius: 6,
+      paddingVertical: 4,
+      paddingHorizontal: 8,
+    },
+    iosSchemeBadgeText: {
+      color: '#fff',
+      fontSize: 11,
+      fontWeight: '600',
+      textTransform: 'none',
+    },
+    contentContainer: {
+      flex: 1,
+      paddingHorizontal: 16,
+    },
+    resultsCount: {
+      fontSize: 14,
+      color: '#666',
+      marginVertical: 16,
+      textAlign: 'center',
+      fontWeight: '500',
+    },
+    pillTabWrapper: {
+      marginRight: 10,
+    },
+    pillTabContainer: {
+      paddingHorizontal: 20,
+      paddingVertical: 10,
+      backgroundColor: 'rgba(0,0,0,0.05)',
+      borderRadius: 25,
+      borderWidth: 1,
+      borderColor: 'rgba(0,0,0,0.12)',
+      overflow: 'hidden',
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    pillTabActiveContainer: {
+      borderColor: '#FFD700',
+      backgroundColor: 'transparent',
+    },
+    pillTabText: {
+      fontSize: 14,
+      fontWeight: '700',
+      color: '#666',
+    },
+    pillTabActiveText: {
+      color: '#000',
+      fontWeight: '900',
+    },
+    schemeCardContainer: {
+      width: width - 40,
+      borderRadius: 24,
+      marginBottom: 20,
+      overflow: "hidden",
+      shadowColor: "#000",
+      shadowOffset: { width: 0, height: 10 },
+      shadowOpacity: 0.3,
+      shadowRadius: 15,
+      elevation: 10,
+    },
+    schemeCardGradient: {
+      padding: 16,
+      minHeight: 185,
+      justifyContent: "space-between",
+    },
+    cardHeader: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "flex-start",
+    },
+    cardMainInfo: {
+      flex: 1,
+      gap: 8,
+    },
+    bonusBadgeRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      marginBottom: 8,
+    },
+    bonusBadgePill: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      backgroundColor: "rgba(212, 175, 55, 0.22)",
+      borderWidth: 1,
+      borderColor: "rgba(255, 215, 0, 0.55)",
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      borderRadius: 8,
+      alignSelf: "flex-start",
+    },
+    bonusBadgeText: {
+      color: "#FFD700",
+      fontSize: 10,
+      fontWeight: "800",
+      letterSpacing: 0.6,
+      textTransform: "uppercase",
+    },
+    newSchemeName: {
+      fontSize: 16,
+      fontWeight: "800",
+      color: "#fff",
+      letterSpacing: 0.3,
+      lineHeight: 22,
+    },
+    minAmountLabel: {
+      fontSize: 13,
+      color: "rgba(255,255,255,0.92)",
+      fontWeight: "600",
+      lineHeight: 19,
+    },
+    amountRangeContainer: {
+      flexDirection: 'column',
+      alignItems: 'flex-start',
+      marginTop: 2,
+    },
+    inlineInfoRow: {
+      flexDirection: 'row',
+      gap: 8,
+      marginTop: 2,
+      flexWrap: 'wrap',
+    },
+    infoPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: 'rgba(0,0,0,0.3)',
+      paddingHorizontal: 9,
+      paddingVertical: 5,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: 'rgba(255,215,0,0.3)',
+      gap: 5,
+    },
+    infoPillText: {
+      color: '#FFD700',
+      fontSize: 12,
+      fontWeight: '800',
+    },
+    cardSideInfo: {
+      marginLeft: 12,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingTop: 4,
+    },
+    coinIcon: {
+      width: 48,
+      height: 48,
+      resizeMode: 'contain',
+      opacity: 0.95,
+    },
+    cardActionRow: {
+      marginTop: 10,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'flex-end',
+    },
+    knowMoreButtonClean: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: 'rgba(255,255,255,0.1)',
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderRadius: 20,
+      gap: 8,
+    },
+    knowMoreButtonTextClean: {
+      fontSize: 14,
+      fontWeight: '800',
+      color: '#FFD700',
+      textTransform: 'uppercase',
+    },
+    durationTagText: {
+      fontSize: 14,
+      fontWeight: '700',
+      color: '#8B4513', // Saddle Brown
+    },
+    cardWatermark: {
+      position: 'absolute',
+      top: -10,
+      right: 40,
+      width: 250,
+      height: 250,
+      opacity: 0.1,
+      transform: [{ rotate: '-15deg' }],
+    },
+    durationTag: {
+      backgroundColor: '#FFE5B4', // Light golden
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+      borderRadius: 8,
+      alignSelf: 'flex-start',
+    },
+    newTableWrapper: {
+      backgroundColor: 'rgba(255,255,255,0.05)',
+      borderRadius: 12,
+      padding: 10,
+      marginBottom: 15,
+    },
+    actionButtonRow: {
+      flexDirection: 'row',
+      justifyContent: 'flex-end',
+      gap: 12,
+      marginTop: 5,
+    },
+    newCancelButton: {
+      paddingHorizontal: 20,
+      paddingVertical: 10,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: 'rgba(255,255,255,0.5)',
+    },
+    newCancelButtonText: {
+      color: '#FFF',
+      fontWeight: '600',
+    },
+    newJoinNowButton: {
+      backgroundColor: '#FFE5B4',
+      paddingHorizontal: 20,
+      paddingVertical: 10,
+      borderRadius: 8,
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.2,
+      shadowRadius: 4,
+      elevation: 4,
+    },
+    newJoinNowButtonText: {
+      color: '#8B4513',
+      fontWeight: '800',
+    },
+    tableContainer: {
+      borderRadius: 12,
+      overflow: 'hidden',
+      borderWidth: 1,
+      borderColor: '#e0e0e0',
+      marginBottom: 12,
+      backgroundColor: theme.colors.white,
+      shadowColor: "#000",
+      shadowOffset: {
+        width: 0,
+        height: 1,
+      },
+      shadowOpacity: 0.05,
+      shadowRadius: 2,
+      elevation: 2,
+    },
+    tableHeader: {
+      flexDirection: 'row',
+      backgroundColor: 'rgba(255,255,255,0.1)',
+      paddingVertical: 12,
+      paddingHorizontal: 16,
+    },
+    tableHeaderText: {
+      flex: 1,
+      fontSize: 14,
+      fontWeight: '700',
+      color: '#fff',
+      textAlign: 'center',
+    },
+    tableRow: {
+      flexDirection: 'row',
+      paddingVertical: 12,
+      paddingHorizontal: 16,
+      borderBottomWidth: 1,
+      borderBottomColor: 'rgba(255,255,255,0.1)',
+    },
+    tableCell: {
+      flex: 1,
+      fontSize: 13,
+      color: '#E0E0E0',
+      textAlign: 'center',
+    },
+    emptyState: {
+      flex: 1,
+      justifyContent: 'center',
+      alignItems: 'center',
+      padding: 40,
+      gap: 16,
+    },
+    emptyStateTitle: {
+      fontSize: 20,
+      fontWeight: '700',
+      color: '#666',
+      textAlign: 'center',
+    },
+    emptyStateText: {
+      fontSize: 14,
+      color: '#999',
+      textAlign: 'center',
+      lineHeight: 20,
+    },
+    listContainer: {
+      paddingVertical: 16,
+    },
+    listFooter: {
+      paddingVertical: 30,
+      alignItems: 'center',
+    },
+    footerText: {
+      fontSize: 12,
+      color: '#999',
+      fontStyle: 'italic',
+    },
+    fab: {
+      position: 'absolute',
+      bottom: 30,
+      right: 20,
+      width: 56,
+      height: 56,
+      borderRadius: 28,
+      backgroundColor: '#667eea',
+      alignItems: 'center',
+      justifyContent: 'center',
+      shadowColor: "#000",
+      shadowOffset: {
+        width: 0,
+        height: 4,
+      },
+      shadowOpacity: 0.3,
+      shadowRadius: 8,
+      elevation: 8,
+    },
+    swipeHint: {
+      position: 'absolute',
+      bottom: 100,
+      alignSelf: 'center',
+      backgroundColor: 'rgba(102, 126, 234, 0.9)',
+      paddingVertical: 8,
+      paddingHorizontal: 16,
+      borderRadius: 20,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      shadowColor: "#000",
+      shadowOffset: {
+        width: 0,
+        height: 2,
+      },
+      shadowOpacity: 0.25,
+      shadowRadius: 4,
+      elevation: 5,
+    },
+    swipeHintText: {
+      color: '#fff',
+      fontSize: 12,
+      fontWeight: '500',
+    },
+    shimmerContainer: {
+      paddingVertical: 16,
+    },
+    shimmerCard: {
+      backgroundColor: theme.colors.white,
+      borderRadius: 20,
+      marginBottom: 20,
+      overflow: 'hidden',
+      shadowColor: "#000",
+      shadowOffset: {
+        width: 0,
+        height: 2,
+      },
+      shadowOpacity: 0.05,
+      shadowRadius: 4,
+      elevation: 2,
+    },
+    shimmerHeader: {
+      height: 140,
+      backgroundColor: '#e0e0e0',
+    },
+    shimmerContent: {
+      padding: 20,
+      gap: 12,
+    },
+    shimmerLine: {
+      height: 12,
+      backgroundColor: '#e0e0e0',
+      borderRadius: 6,
+      width: '100%',
+    },
+    shimmerButton: {
+      height: 50,
+      backgroundColor: '#e0e0e0',
+      borderRadius: 14,
+      marginTop: 8,
+    },
+    modalOverlay: {
+      flex: 1,
+      backgroundColor: 'rgba(0,0,0,0.6)',
+      justifyContent: 'flex-end',
+    },
+    modalContentModern: {
+      borderTopLeftRadius: 30,
+      borderTopRightRadius: 30,
+      overflow: "hidden",
+      height: '85%',
+    },
+    floatingCloseButton: {
+      position: 'absolute',
+      top: 20,
+      right: 20,
+      zIndex: 100,
+    },
+    closeButtonBlur: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      backgroundColor: 'rgba(255,255,255,0.9)',
+      justifyContent: 'center',
+      alignItems: 'center',
+      shadowColor: "#000",
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.1,
+      shadowRadius: 4,
+      elevation: 5,
+    },
+    modalScroll: {
+      flex: 1,
+    },
+    modalScrollContent: {
+      paddingBottom: 45,
+    },
+    modernHeader: {
+      paddingHorizontal: 24,
+      paddingTop: 16,
+      paddingBottom: 10,
+    },
+    modernTitle: {
+      fontSize: 28,
+      fontWeight: '900',
+      color: '#000',
+      letterSpacing: -0.5,
+    },
+    modernSlogan: {
+      fontSize: 14,
+      color: '#666',
+      fontWeight: '500',
+      marginTop: 4,
+    },
+    titleUnderlineGradient: {
       height: 4,
+      width: 50,
+      backgroundColor: '#FFD700',
+      borderRadius: 2,
+      marginTop: 15,
     },
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
-    elevation: 8,
-  },
-  headerTitle: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: '#fff',
-    marginBottom: 0,
-    textShadowColor: 'rgba(0,0,0,0.2)',
-    textShadowOffset: { width: 0, height: 2 },
-    textShadowRadius: 4,
-  },
-  headerSubtitle: {
-    fontSize: 14,
-    color: 'rgba(255,255,255,0.9)',
-  },
-  tabsWrapper: {
-    backgroundColor: theme.colors.white,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f0f0f0',
-    position: 'relative',
-    shadowColor: "#000",
-    shadowOffset: {
-      width: 0,
-      height: 2,
+    pillBadgesContainer: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 8,
+      paddingHorizontal: 24,
+      marginTop: 15,
     },
-    shadowOpacity: 0.05,
-    shadowRadius: 3,
-    elevation: 3,
-  },
-  tabsScrollContainer: {
-    paddingHorizontal: 8,
-  },
-  tabWrapper: {
-    marginHorizontal: 6,
-  },
-  tabContainer: {
-    minWidth: 100,
-    height: 44,
-    borderRadius: 22,
-    overflow: 'hidden',
-  },
-  inactiveTabContainer: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 20,
-    borderRadius: 22,
-    backgroundColor: '#f0f0f0',
-    borderWidth: 1,
-    borderColor: '#e0e0e0',
-  },
+    pillBadge: {
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      backgroundColor: '#FFF9E6',
+      borderRadius: 20,
+      borderWidth: 1,
+      borderColor: 'rgba(255, 215, 0, 0.3)',
+    },
+    pillBadgeText: {
+      fontSize: 12,
+      fontWeight: '700',
+      color: '#B8860B',
+    },
+    gridSection: {
+      paddingHorizontal: 24,
+      marginTop: 30,
+    },
+    gridSectionTitle: {
+      fontSize: 18,
+      fontWeight: '800',
+      color: '#000',
+      marginBottom: 15,
+    },
+    benefitsGrid: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 12,
+    },
+    gridBenefitItem: {
+      width: '48%',
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: '#F8F9FA',
+      padding: 12,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: '#F1F3F5',
+    },
+    gridIconContainer: {
+      width: 28,
+      height: 28,
+      borderRadius: 14,
+      backgroundColor: 'rgba(46, 204, 113, 0.1)',
+      justifyContent: 'center',
+      alignItems: 'center',
+      marginRight: 8,
+    },
+    gridBenefitText: {
+      fontSize: 12,
+      fontWeight: '600',
+      color: '#495057',
+      flex: 1,
+    },
+    modernSection: {
+      paddingHorizontal: 24,
+      marginTop: 30,
+    },
+    modernSectionTitle: {
+      fontSize: 16,
+      fontWeight: '800',
+      color: '#000',
+      textTransform: 'uppercase',
+      letterSpacing: 1,
+      marginBottom: 10,
+      opacity: 0.6,
+    },
+    modernDescription: {
+      fontSize: 15,
+      lineHeight: 24,
+      color: '#444',
+    },
+    tableRefinedContainer: {
+      borderRadius: 16,
+      overflow: 'hidden',
+      borderWidth: 1,
+      borderColor: '#F1F3F5',
+      backgroundColor: theme.colors.white,
+    },
+    tableRefinedHeader: {
+      flexDirection: 'row',
+      backgroundColor: '#F8F9FA',
+      paddingVertical: 14,
+      paddingHorizontal: 16,
+      borderBottomWidth: 1,
+      borderBottomColor: '#F1F3F5',
+    },
+    tableRefinedHeaderText: {
+      flex: 1,
+      fontSize: 13,
+      fontWeight: '800',
+      color: '#868E96',
+      textAlign: 'left',
+    },
+    tableRefinedRow: {
+      flexDirection: 'row',
+      paddingVertical: 14,
+      paddingHorizontal: 16,
+      borderBottomWidth: 1,
+      borderBottomColor: '#F1F3F5',
+    },
+    tableRowAlt: {
+      backgroundColor: theme.colors.background,
+    },
+    tableRefinedCell: {
+      flex: 1,
+      fontSize: 13,
+      color: '#495057',
+      fontWeight: '600',
+    },
+    stickyModalHeader: {
+      backgroundColor: theme.colors.white,
+      paddingHorizontal: 20,
+      paddingTop: 15,
+      paddingBottom: 15,
+      borderBottomWidth: 1,
+      borderBottomColor: '#F1F3F5',
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'flex-start',
+      zIndex: 10,
+    },
+    modalCancelButton: {
+      flex: 1,
+      paddingVertical: 16,
+      backgroundColor: '#F8F9FA',
+      borderRadius: 16,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    modalCancelButtonText: {
+      fontSize: 16,
+      fontWeight: '700',
+      color: '#ADB5BD',
+    },
+    modalJoinNowButton: {
+      flex: 2.5,
+      borderRadius: 16,
+      overflow: 'hidden',
+      elevation: 8,
+      shadowColor: '#DAA520',
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.3,
+      shadowRadius: 8,
+    },
+    modalJoinButtonGradient: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingVertical: 16,
+      gap: 10,
+    },
+    modalJoinButtonText: {
+      fontSize: 16,
+      fontWeight: '900',
+      color: '#000',
+      letterSpacing: 0.5,
+    },
+    branchCard: {
+      backgroundColor: theme.colors.white,
+      borderRadius: 16,
+      padding: 16,
+      marginBottom: 16,
+      borderWidth: 1,
+      borderColor: '#e9ecef',
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.05,
+      shadowRadius: 5,
+      elevation: 2,
+    },
+    branchCardModern: {
+      backgroundColor: '#FFFFFF',
+      borderRadius: 16,
+      padding: 16,
+      marginBottom: 14,
+      borderWidth: 1,
+      borderColor: '#E2E8F0',
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.04,
+      shadowRadius: 6,
+      elevation: 2,
+    },
+    branchCardHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      marginBottom: 10,
+    },
+    branchNameTextModern: {
+      fontSize: 16,
+      fontWeight: '700',
+      color: '#0F172A',
+    },
+    branchAddressTextModern: {
+      fontSize: 13,
+      color: '#475569',
+      lineHeight: 19,
+      marginVertical: 4,
+    },
+    branchActionButton: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingVertical: 8,
+      paddingHorizontal: 12,
+      borderRadius: 20,
+      gap: 6,
+    },
+    branchActionButtonText: {
+      color: '#FFFFFF',
+      fontSize: 12,
+      fontWeight: '700',
+    },
+    fallbackHelplineCard: {
+      backgroundColor: '#F8FAFC',
+      borderRadius: 16,
+      padding: 20,
+      alignItems: 'center',
+      borderWidth: 1,
+      borderColor: '#E2E8F0',
+      marginVertical: 10,
+    },
+    branchHeaderRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      marginBottom: 8,
+      gap: 8,
+    },
+    branchNameText: {
+      fontSize: 16,
+      fontWeight: '700',
+      color: '#212529',
+    },
+    branchAddressText: {
+      fontSize: 14,
+      color: '#495057',
+      marginBottom: 12,
+      lineHeight: 20,
+    },
+    branchCallButton: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: '#28a745',
+      paddingVertical: 10,
+      borderRadius: 8,
+      gap: 8,
+    },
+    branchCallButtonText: {
+      color: '#fff',
+      fontSize: 14,
+      fontWeight: '600',
+    },
+  })
+}
 
-
-  tabText: {
-    fontSize: 14,
-    fontWeight: '600',
-  },
-
-
-
-  // iOS Specific Styles
-  iosTabsWrapper: {
-    backgroundColor: '#f2f2f7', // System Gray 6
-    paddingVertical: 10,
-    borderBottomWidth: 0,
-    shadowOpacity: 0,
-    elevation: 0,
-  },
-  iosTabsScrollContainer: {
-    paddingHorizontal: 16,
-  },
-  iosTabContainer: {
-    height: 32,
-    borderRadius: 8,
-    backgroundColor: 'transparent',
-  },
-  iosInactiveTabContainer: {
-    backgroundColor: 'transparent',
-    borderWidth: 0,
-    paddingHorizontal: 12,
-  },
-  iosActiveTabContainer: {
-    backgroundColor: COLORS.info,
-    borderRadius: 8,
-    shadowColor: "#000",
-    shadowOffset: {
-      width: 0,
-      height: 1,
-    },
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
-    elevation: 0, // No elevation on iOS for this specific look, using shadow
-  },
-  iosActiveTabContent: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 16,
-  },
-  iosActiveTabText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#fff',
-  },
-  iosTabText: {
-    fontSize: 13,
-    fontWeight: '400',
-  },
-  iosCardHeader: {
-    padding: 20,
-    backgroundColor: theme.colors.white, // Or a very light gradient if preferred
-    borderBottomWidth: 1,
-    borderBottomColor: '#f2f2f7',
-  },
-  iosSchemeBadge: {
-    backgroundColor: '#007AFF', // System Blue
-    borderWidth: 0,
-    borderRadius: 6,
-    paddingVertical: 4,
-    paddingHorizontal: 8,
-  },
-  iosSchemeBadgeText: {
-    color: '#fff',
-    fontSize: 11,
-    fontWeight: '600',
-    textTransform: 'none',
-  },
-  contentContainer: {
-    flex: 1,
-    paddingHorizontal: 16,
-  },
-  resultsCount: {
-    fontSize: 14,
-    color: '#666',
-    marginVertical: 16,
-    textAlign: 'center',
-    fontWeight: '500',
-  },
-  pillTabWrapper: {
-    marginRight: 10,
-  },
-  pillTabContainer: {
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    backgroundColor: 'rgba(0,0,0,0.05)',
-    borderRadius: 25,
-    borderWidth: 1,
-    borderColor: 'rgba(0,0,0,0.12)',
-    overflow: 'hidden',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  pillTabActiveContainer: {
-    borderColor: '#FFD700',
-    backgroundColor: 'transparent',
-  },
-  pillTabText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#666',
-  },
-  pillTabActiveText: {
-    color: '#000',
-    fontWeight: '900',
-  },
-  schemeCardContainer: {
-    width: width - 40,
-    borderRadius: 24,
-    marginBottom: 20,
-    overflow: "hidden",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.3,
-    shadowRadius: 15,
-    elevation: 10,
-  },
-  schemeCardGradient: {
-    padding: 16,
-    minHeight: 185,
-    justifyContent: "space-between",
-  },
-  cardHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-  },
-  cardMainInfo: {
-    flex: 1,
-    gap: 8,
-  },
-  bonusBadgeRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 8,
-  },
-  bonusBadgePill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    backgroundColor: "rgba(212, 175, 55, 0.22)",
-    borderWidth: 1,
-    borderColor: "rgba(255, 215, 0, 0.55)",
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8,
-    alignSelf: "flex-start",
-  },
-  bonusBadgeText: {
-    color: "#FFD700",
-    fontSize: 10,
-    fontWeight: "800",
-    letterSpacing: 0.6,
-    textTransform: "uppercase",
-  },
-  newSchemeName: {
-    fontSize: 16,
-    fontWeight: "800",
-    color: "#fff",
-    letterSpacing: 0.3,
-    lineHeight: 22,
-  },
-  minAmountLabel: {
-    fontSize: 13,
-    color: "rgba(255,255,255,0.92)",
-    fontWeight: "600",
-    lineHeight: 19,
-  },
-  amountRangeContainer: {
-    flexDirection: 'column',
-    alignItems: 'flex-start',
-    marginTop: 2,
-  },
-  inlineInfoRow: {
-    flexDirection: 'row',
-    gap: 8,
-    marginTop: 2,
-    flexWrap: 'wrap',
-  },
-  infoPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(0,0,0,0.3)',
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(255,215,0,0.3)',
-    gap: 5,
-  },
-  infoPillText: {
-    color: '#FFD700',
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  cardSideInfo: {
-    marginLeft: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingTop: 4,
-  },
-  coinIcon: {
-    width: 48,
-    height: 48,
-    resizeMode: 'contain',
-    opacity: 0.95,
-  },
-  cardActionRow: {
-    marginTop: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-  },
-  knowMoreButtonClean: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.1)',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 20,
-    gap: 8,
-  },
-  knowMoreButtonTextClean: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: '#FFD700',
-    textTransform: 'uppercase',
-  },
-  durationTagText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#8B4513', // Saddle Brown
-  },
-  cardWatermark: {
-    position: 'absolute',
-    top: -10,
-    right: 40,
-    width: 250,
-    height: 250,
-    opacity: 0.1,
-    transform: [{ rotate: '-15deg' }],
-  },
-  durationTag: {
-    backgroundColor: '#FFE5B4', // Light golden
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
-    alignSelf: 'flex-start',
-  },
-  newTableWrapper: {
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    borderRadius: 12,
-    padding: 10,
-    marginBottom: 15,
-  },
-  actionButtonRow: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    gap: 12,
-    marginTop: 5,
-  },
-  newCancelButton: {
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.5)',
-  },
-  newCancelButtonText: {
-    color: '#FFF',
-    fontWeight: '600',
-  },
-  newJoinNowButton: {
-    backgroundColor: '#FFE5B4',
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: 8,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
-    elevation: 4,
-  },
-  newJoinNowButtonText: {
-    color: '#8B4513',
-    fontWeight: '800',
-  },
-  tableContainer: {
-    borderRadius: 12,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: '#e0e0e0',
-    marginBottom: 12,
-    backgroundColor: theme.colors.white,
-    shadowColor: "#000",
-    shadowOffset: {
-      width: 0,
-      height: 1,
-    },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-    elevation: 2,
-  },
-  tableHeader: {
-    flexDirection: 'row',
-    backgroundColor: 'rgba(255,255,255,0.1)',
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-  },
-  tableHeaderText: {
-    flex: 1,
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#fff',
-    textAlign: 'center',
-  },
-  tableRow: {
-    flexDirection: 'row',
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.1)',
-  },
-  tableCell: {
-    flex: 1,
-    fontSize: 13,
-    color: '#E0E0E0',
-    textAlign: 'center',
-  },
-  emptyState: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 40,
-    gap: 16,
-  },
-  emptyStateTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: '#666',
-    textAlign: 'center',
-  },
-  emptyStateText: {
-    fontSize: 14,
-    color: '#999',
-    textAlign: 'center',
-    lineHeight: 20,
-  },
-  listContainer: {
-    paddingVertical: 16,
-  },
-  listFooter: {
-    paddingVertical: 30,
-    alignItems: 'center',
-  },
-  footerText: {
-    fontSize: 12,
-    color: '#999',
-    fontStyle: 'italic',
-  },
-  fab: {
-    position: 'absolute',
-    bottom: 30,
-    right: 20,
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: '#667eea',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: "#000",
-    shadowOffset: {
-      width: 0,
-      height: 4,
-    },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 8,
-  },
-  swipeHint: {
-    position: 'absolute',
-    bottom: 100,
-    alignSelf: 'center',
-    backgroundColor: 'rgba(102, 126, 234, 0.9)',
-    paddingVertical: 8,
-    paddingHorizontal: 16,
-    borderRadius: 20,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    shadowColor: "#000",
-    shadowOffset: {
-      width: 0,
-      height: 2,
-    },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 5,
-  },
-  swipeHintText: {
-    color: '#fff',
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  shimmerContainer: {
-    paddingVertical: 16,
-  },
-  shimmerCard: {
-    backgroundColor: theme.colors.white,
-    borderRadius: 20,
-    marginBottom: 20,
-    overflow: 'hidden',
-    shadowColor: "#000",
-    shadowOffset: {
-      width: 0,
-      height: 2,
-    },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  shimmerHeader: {
-    height: 140,
-    backgroundColor: '#e0e0e0',
-  },
-  shimmerContent: {
-    padding: 20,
-    gap: 12,
-  },
-  shimmerLine: {
-    height: 12,
-    backgroundColor: '#e0e0e0',
-    borderRadius: 6,
-    width: '100%',
-  },
-  shimmerButton: {
-    height: 50,
-    backgroundColor: '#e0e0e0',
-    borderRadius: 14,
-    marginTop: 8,
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.6)',
-    justifyContent: 'flex-end',
-  },
-  modalContentModern: {
-    backgroundColor: theme.colors.white,
-    borderTopLeftRadius: 30,
-    borderTopRightRadius: 30,
-    overflow: "hidden",
-    height: '85%',
-  },
-  floatingCloseButton: {
-    position: 'absolute',
-    top: 20,
-    right: 20,
-    zIndex: 100,
-  },
-  closeButtonBlur: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.9)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 5,
-  },
-  modalScroll: {
-    flex: 1,
-  },
-  modalScrollContent: {
-    paddingBottom: 45,
-  },
-  modernHeader: {
-    paddingHorizontal: 24,
-    paddingTop: 16,
-    paddingBottom: 10,
-  },
-  modernTitle: {
-    fontSize: 28,
-    fontWeight: '900',
-    color: '#000',
-    letterSpacing: -0.5,
-  },
-  modernSlogan: {
-    fontSize: 14,
-    color: '#666',
-    fontWeight: '500',
-    marginTop: 4,
-  },
-  titleUnderlineGradient: {
-    height: 4,
-    width: 50,
-    backgroundColor: '#FFD700',
-    borderRadius: 2,
-    marginTop: 15,
-  },
-  pillBadgesContainer: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    paddingHorizontal: 24,
-    marginTop: 15,
-  },
-  pillBadge: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: '#FFF9E6',
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 215, 0, 0.3)',
-  },
-  pillBadgeText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#B8860B',
-  },
-  gridSection: {
-    paddingHorizontal: 24,
-    marginTop: 30,
-  },
-  gridSectionTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: '#000',
-    marginBottom: 15,
-  },
-  benefitsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-  },
-  gridBenefitItem: {
-    width: '48%',
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#F8F9FA',
-    padding: 12,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#F1F3F5',
-  },
-  gridIconContainer: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: 'rgba(46, 204, 113, 0.1)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 8,
-  },
-  gridBenefitText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#495057',
-    flex: 1,
-  },
-  modernSection: {
-    paddingHorizontal: 24,
-    marginTop: 30,
-  },
-  modernSectionTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#000',
-    textTransform: 'uppercase',
-    letterSpacing: 1,
-    marginBottom: 10,
-    opacity: 0.6,
-  },
-  modernDescription: {
-    fontSize: 15,
-    lineHeight: 24,
-    color: '#444',
-  },
-  tableRefinedContainer: {
-    borderRadius: 16,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: '#F1F3F5',
-    backgroundColor: theme.colors.white,
-  },
-  tableRefinedHeader: {
-    flexDirection: 'row',
-    backgroundColor: '#F8F9FA',
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F3F5',
-  },
-  tableRefinedHeaderText: {
-    flex: 1,
-    fontSize: 13,
-    fontWeight: '800',
-    color: '#868E96',
-    textAlign: 'left',
-  },
-  tableRefinedRow: {
-    flexDirection: 'row',
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F3F5',
-  },
-  tableRowAlt: {
-    backgroundColor: theme.colors.background,
-  },
-  tableRefinedCell: {
-    flex: 1,
-    fontSize: 13,
-    color: '#495057',
-    fontWeight: '600',
-  },
-  stickyModalHeader: {
-    backgroundColor: theme.colors.white,
-    paddingHorizontal: 20,
-    paddingTop: 15,
-    paddingBottom: 15,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F3F5',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-start',
-    zIndex: 10,
-  },
-  modalCancelButton: {
-    flex: 1,
-    paddingVertical: 16,
-    backgroundColor: '#F8F9FA',
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  modalCancelButtonText: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#ADB5BD',
-  },
-  modalJoinNowButton: {
-    flex: 2.5,
-    borderRadius: 16,
-    overflow: 'hidden',
-    elevation: 8,
-    shadowColor: '#DAA520',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-  },
-  modalJoinButtonGradient: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 16,
-    gap: 10,
-  },
-  modalJoinButtonText: {
-    fontSize: 16,
-    fontWeight: '900',
-    color: '#000',
-    letterSpacing: 0.5,
-  },
-  branchCard: {
-    backgroundColor: theme.colors.white,
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: '#e9ecef',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 5,
-    elevation: 2,
-  },
-  branchCardModern: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 14,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
-    elevation: 2,
-  },
-  branchCardHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 10,
-  },
-  branchNameTextModern: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#0F172A',
-  },
-  branchAddressTextModern: {
-    fontSize: 13,
-    color: '#475569',
-    lineHeight: 19,
-    marginVertical: 4,
-  },
-  branchActionButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 20,
-    gap: 6,
-  },
-  branchActionButtonText: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  fallbackHelplineCard: {
-    backgroundColor: '#F8FAFC',
-    borderRadius: 16,
-    padding: 20,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    marginVertical: 10,
-  },
-  branchHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 8,
-    gap: 8,
-  },
-  branchNameText: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#212529',
-  },
-  branchAddressText: {
-    fontSize: 14,
-    color: '#495057',
-    marginBottom: 12,
-    lineHeight: 20,
-  },
-  branchCallButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#28a745',
-    paddingVertical: 10,
-    borderRadius: 8,
-    gap: 8,
-  },
-  branchCallButtonText: {
-    color: '#fff',
-    fontSize: 14,
-    fontWeight: '600',
-  },
-}) }
-
-var styles = getStyles(theme);;
+var styles = getStyles(theme);;

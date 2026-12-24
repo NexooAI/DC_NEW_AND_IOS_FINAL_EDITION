@@ -76,15 +76,6 @@ export default function AppLayout() {
           drawerContent={renderDrawerContent}
         >
           <Drawer.Screen
-            name="dashboard"
-            options={{
-              lazy: true,
-              freezeOnBlur: false,
-              drawerLabel: "Dashboard",
-              title: "Dashboard",
-            }}
-          />
-          <Drawer.Screen
             name="(tabs)"
             options={{
               // Enable lazy loading for better performance
@@ -93,6 +84,15 @@ export default function AppLayout() {
               // Note: unmountOnBlur is not available for Drawer screens
               // Prevent concurrent rendering issues
               freezeOnBlur: false,
+            }}
+          />
+          <Drawer.Screen
+            name="dashboard"
+            options={{
+              lazy: true,
+              freezeOnBlur: false,
+              drawerLabel: "Dashboard",
+              title: "Dashboard",
             }}
           />
           <Drawer.Screen

@@ -157,7 +157,7 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
 
   const { top } = useSafeAreaInsets();
   // Reduced bottomPadding to prevent massive blank gap above menu tab bar
-  const bottomPadding = 20;
+  const bottomPadding = 110;
 
   // React to param changes to switch tabs even if component is already mounted
   useEffect(() => {

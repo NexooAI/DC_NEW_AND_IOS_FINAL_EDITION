@@ -3,7 +3,7 @@ import { StyleSheet, Platform, View, Alert } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import NavigationErrorBoundary from "@/components/NavigationErrorBoundary";
-import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import React from "react";
 import { useTranslation } from "@/hooks/useTranslation";
 import { useSegments, useRouter } from "expo-router";
@@ -11,7 +11,6 @@ import { theme } from "@/constants/theme";
 import { COLORS } from "@/constants/colors";
 import useGlobalStore, { useAppTheme, getAppConfig } from "@/store/global.store";
 import { useAppVisibility } from "@/hooks/useAppVisibility";
-import { BlurView } from "expo-blur";
 import CustomBottomBar, { HIDE_TAB_BAR_ROUTES } from "@/common/components/navigation/CustomBottomBar";
 
 export default function TabsLayout() {
@@ -52,7 +51,7 @@ export default function TabsLayout() {
   const shouldShowTabs = isTabVisible && !isHiddenRoute;
 
   return (
-    <SafeAreaView style={{ flex: 1 }} edges={shouldShowTabs ? ["bottom"] : []}>
+    <View style={{ flex: 1 }}>
       <Tabs
         tabBar={(props) => <CustomBottomBar {...props} />}
         screenOptions={{
@@ -77,8 +76,8 @@ export default function TabsLayout() {
           headerTintColor: COLORS.white,
           headerTitleAlign: 'center', // Center align the header title
           headerTitleStyle: {
-            fontWeight: "bold",
-            fontSize: Platform.OS === 'android' ? 16 : 18, // Slightly smaller font on Android
+            fontWeight: "700",
+            fontSize: 18,
           },
           headerShadowVisible: false,
           lazy: true,
@@ -281,7 +280,7 @@ export default function TabsLayout() {
           }}
         />
       </Tabs>
-    </SafeAreaView>
+    </View>
   );
 }
 

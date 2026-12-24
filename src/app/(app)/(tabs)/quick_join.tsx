@@ -228,6 +228,7 @@ function getStyles(theme: any) {
     scrollContent: {
       paddingHorizontal: moderateScale(20),
       paddingVertical: moderateScale(16),
+      paddingBottom: 110,
     },
 
     /* Beautified Scheme Selector Styles */

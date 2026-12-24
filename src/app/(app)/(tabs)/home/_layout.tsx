@@ -23,8 +23,8 @@ export default function HomeLayout() {
           headerTintColor: theme.colors.textDark,
           headerTitleAlign: 'center', // Center align the header title
           headerTitleStyle: {
-            fontWeight: "bold",
-            fontSize: Platform.OS === 'android' ? 16 : 18, // Slightly smaller font on Android
+            fontWeight: "700",
+            fontSize: 18,
           },
           headerShadowVisible: false,
         }}

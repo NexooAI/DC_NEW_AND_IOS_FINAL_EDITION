@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useMemo } from "react";
+import React, { useEffect, useRef, useMemo, useState } from "react";
 import {
   View,
   TouchableOpacity,
@@ -13,6 +13,10 @@ import { useTranslation } from "@/hooks/useTranslation";
 import useGlobalStore, { useAppTheme } from "@/store/global.store";
 import { useAppVisibility } from "@/hooks/useAppVisibility";
 import { LinearGradient } from "expo-linear-gradient";
+import { BlurView } from "expo-blur";
+import { GlassView, isLiquidGlassAvailable } from "expo-glass-effect";
+import * as Haptics from "expo-haptics";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useUnreadNotifications } from "@/hooks/useUnreadNotifications";
 import ResponsiveText from "@/components/ResponsiveText";
 import { getFullImageUrl } from "@/utils/imageUtils";
@@ -83,6 +87,7 @@ export default function CustomBottomBar(_props?: any) {
   const { t } = useTranslation();
   const router = useRouter();
   const segments = useSegments();
+  const insets = useSafeAreaInsets();
   const { user, isTabVisible } = useGlobalStore();
   const { unreadCount } = useUnreadNotifications();
   const { isVisible, visibleData } = useAppVisibility();
@@ -130,6 +135,8 @@ export default function CustomBottomBar(_props?: any) {
   const badgeAnimations = useRef(
     [0, 1, 2, 3, 4, 5].map(() => new Animated.Value(1))
   ).current;
+  const [barWidth, setBarWidth] = useState(0);
+  const indicatorTranslateX = useRef(new Animated.Value(0)).current;
 
   const hideTabBarRoutes = HIDE_TAB_BAR_ROUTES;
 
@@ -276,6 +283,10 @@ export default function CustomBottomBar(_props?: any) {
   const handleTabPress = (tab: Tab, index: number) => {
     if (isNavigating) return;
 
+    if (Platform.OS === "ios") {
+      Haptics.selectionAsync().catch(() => {});
+    }
+
     animateTabPress(index);
     if (tab.badge && tab.badge > 0) {
       animateBadge(index);
@@ -289,6 +300,28 @@ export default function CustomBottomBar(_props?: any) {
       navigate(`/(tabs)/${tab.name}`);
     }
   };
+
+  const activeTabIndex = Math.max(
+    0,
+    tabs.findIndex(
+      (tab) =>
+        current === tab.name ||
+        (tab.name === "dashboard_tab" && current === "dashboard")
+    )
+  );
+  const tabWidth = barWidth > 0 && tabs.length > 0 ? barWidth / tabs.length : 0;
+
+  useEffect(() => {
+    if (tabWidth > 0) {
+      Animated.spring(indicatorTranslateX, {
+        toValue: activeTabIndex * tabWidth,
+        useNativeDriver: true,
+        damping: 18,
+        stiffness: 180,
+        mass: 0.8,
+      }).start();
+    }
+  }, [activeTabIndex, tabWidth, indicatorTranslateX]);
 
   const fullPath = segments.join("/");
   const isHiddenRoute =
@@ -304,28 +337,47 @@ export default function CustomBottomBar(_props?: any) {
   const isFloating = bottomNavStyle === "v2_floating";
   const isCurved = bottomNavStyle === "v4_curved";
   const isCenterFab = bottomNavStyle === "v3_center_fab";
+  const iosBottomInset = Platform.OS === "ios" ? insets.bottom : 0;
+  const useLiquidGlass = isFloating && Platform.OS === "ios" && isLiquidGlassAvailable();
+
+  const handleBarLayout = (e: any) => {
+    const w = e.nativeEvent?.layout?.width || 0;
+    if (w > 0 && w !== barWidth) {
+      setBarWidth(w);
+    }
+  };
+
+  const renderSlidingIndicator = () => {
+    if (!isFloating || tabWidth <= 0) return null;
+    return (
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          styles.slidingPillIndicator,
+          useLiquidGlass
+            ? styles.slidingPillLiquidGlass
+            : styles.slidingPillDefault,
+          {
+            width: Math.max(0, tabWidth - 8),
+            transform: [{ translateX: indicatorTranslateX }],
+          },
+        ]}
+      />
+    );
+  };
 
   const containerStyle = [
     styles.container,
-    isFloating && styles.floatingContainer,
+    isFloating && [
+      styles.floatingContainer,
+      styles.floatingContainerAbsolute,
+      { paddingBottom: Platform.OS === "ios" ? Math.max(insets.bottom, 10) : Math.max(insets.bottom, 12) },
+    ],
     isCurved && styles.curvedContainer,
   ];
 
-  return (
-    <View style={containerStyle} pointerEvents="box-none">
-      <LinearGradient
-        colors={
-          isFloating
-            ? [theme.colors.primary || "#850111", "#4D000A", "#2E0005"]
-            : [theme.colors.primary, theme.colors.primary, theme.colors.primary]
-        }
-        style={[
-          styles.gradientContainer,
-          isFloating && styles.floatingGradient,
-          isCurved && styles.curvedGradient,
-        ]}
-      >
-        {tabs.map((tab, index) => {
+  const renderTabItems = () =>
+    tabs.map((tab, index) => {
           const isActive = current === tab.name || (tab.name === "dashboard_tab" && current === "dashboard");
           const isCenterButton = Boolean(tab.isCenter || (isCenterFab && tab.name === "quick_join"));
 
@@ -372,13 +424,14 @@ export default function CustomBottomBar(_props?: any) {
             );
           }
 
+          const activeColor = "#FFD700";
+          const inactiveColor = "#FFFFFF";
+          const itemColor = isActive ? activeColor : inactiveColor;
+
           return (
             <TouchableOpacity
               key={tab.name}
-              style={[
-                styles.tab,
-                isFloating && isActive && styles.floatingActiveTabBackdrop,
-              ]}
+              style={styles.tab}
               onPress={() => handleTabPress(tab, index)}
               activeOpacity={0.7}
             >
@@ -394,10 +447,10 @@ export default function CustomBottomBar(_props?: any) {
                   <TabProfileIcon
                     source={tab.name === "profile" ? getProfileImageSource() : undefined}
                     defaultIcon={isActive ? tab.iconActive : tab.icon}
-                    color={isActive ? theme.colors.secondary : theme.colors.textLight || "#ffffff"}
+                    color={itemColor}
                     size={24}
                     isActive={isActive}
-                    themeSecondary={theme.colors.secondary}
+                    themeSecondary={activeColor}
                   />
                   {tab.badge && (
                     <Animated.View
@@ -429,8 +482,8 @@ export default function CustomBottomBar(_props?: any) {
                 <ResponsiveText
                   variant="caption"
                   size="xs"
-                  weight="medium"
-                  color={isActive ? theme.colors.secondary : theme.colors.textLight || "#ffffff"}
+                  weight={isActive ? "bold" : "semibold"}
+                  color={itemColor}
                   align="center"
                   allowWrap={false}
                   maxLines={1}
@@ -452,8 +505,60 @@ export default function CustomBottomBar(_props?: any) {
               </Animated.View>
             </TouchableOpacity>
           );
-        })}
-      </LinearGradient>
+      });
+
+  const barContent = useLiquidGlass ? (
+    <GlassView
+      glassEffectStyle="regular"
+      colorScheme="dark"
+      isInteractive
+      tintColor="rgba(133, 1, 17, 0.72)"
+      onLayout={handleBarLayout}
+      style={[styles.gradientContainer, styles.floatingGradient, styles.liquidGlassBar]}
+    >
+      {renderSlidingIndicator()}
+      {renderTabItems()}
+    </GlassView>
+  ) : (
+    <LinearGradient
+      colors={
+        isFloating
+          ? Platform.OS === "ios"
+            ? ["rgba(133, 1, 17, 0.72)", "rgba(77, 0, 10, 0.78)", "rgba(46, 0, 5, 0.82)"]
+            : [theme.colors.primary || "#850111", "#4D000A", "#2E0005"]
+          : [theme.colors.primary, theme.colors.primary, theme.colors.primary]
+      }
+      onLayout={handleBarLayout}
+      style={[
+        styles.gradientContainer,
+        !isFloating && {
+          height: 60 + iosBottomInset,
+          paddingBottom: iosBottomInset,
+        },
+        isFloating && styles.floatingGradient,
+        isCurved && styles.curvedGradient,
+      ]}
+    >
+      {isFloating && Platform.OS === "ios" && (
+        <BlurView
+          intensity={50}
+          tint="dark"
+          style={StyleSheet.absoluteFillObject}
+          pointerEvents="none"
+        />
+      )}
+      {renderSlidingIndicator()}
+      {renderTabItems()}
+    </LinearGradient>
+  );
+
+  return (
+    <View style={containerStyle} pointerEvents="box-none">
+      {isFloating ? (
+        <View style={styles.floatingShadowWrapper}>{barContent}</View>
+      ) : (
+        barContent
+      )}
     </View>
   );
 }
@@ -471,9 +576,28 @@ function getStyles(theme: any) {
       position: "relative",
       paddingHorizontal: 12,
       paddingTop: 4,
-      paddingBottom: Platform.OS === "ios" ? 12 : 6,
+      paddingBottom: 12,
       backgroundColor: "transparent",
       borderTopWidth: 0,
+    },
+    floatingContainerAbsolute: {
+      position: "absolute",
+      bottom: 0,
+      left: 0,
+      right: 0,
+    },
+    liquidGlassBar: {
+      backgroundColor: "transparent",
+      borderColor: "rgba(255, 255, 255, 0.35)",
+      borderWidth: 1,
+    },
+    floatingShadowWrapper: {
+      borderRadius: 24,
+      shadowColor: "#DAA520",
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.32,
+      shadowRadius: 10,
+      elevation: 8,
     },
     curvedContainer: {
       borderTopLeftRadius: 24,
@@ -484,23 +608,18 @@ function getStyles(theme: any) {
     },
     gradientContainer: {
       flexDirection: "row",
-      height: Platform.OS === "ios" ? 75 : 60,
-      paddingBottom: Platform.OS === "ios" ? 15 : 0,
+      height: 60,
+      paddingBottom: 0,
       alignItems: "center",
       justifyContent: "space-around",
       overflow: "visible",
     },
     floatingGradient: {
       borderRadius: 24,
-      height: Platform.OS === "ios" ? 56 : 52,
+      height: Platform.OS === "ios" ? 58 : 56,
       paddingBottom: 0,
       borderWidth: 1.5,
       borderColor: "rgba(218, 165, 32, 0.6)",
-      shadowColor: "#DAA520",
-      shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: 0.3,
-      shadowRadius: 8,
-      elevation: 8,
       overflow: "hidden",
     },
     curvedGradient: {
@@ -514,13 +633,22 @@ function getStyles(theme: any) {
       paddingVertical: 4,
       position: "relative",
     },
-    floatingActiveTabBackdrop: {
-      backgroundColor: "rgba(218, 165, 32, 0.22)",
-      borderRadius: 18,
-      marginHorizontal: 3,
-      paddingVertical: 2,
+    slidingPillIndicator: {
+      position: "absolute",
+      top: 4,
+      bottom: 4,
+      left: 4,
+      borderRadius: 20,
+    },
+    slidingPillLiquidGlass: {
+      backgroundColor: "rgba(255, 215, 0, 0.25)",
       borderWidth: 1,
-      borderColor: "rgba(255, 215, 0, 0.35)",
+      borderColor: "rgba(255, 215, 0, 0.55)",
+    },
+    slidingPillDefault: {
+      backgroundColor: "rgba(255, 193, 7, 0.28)",
+      borderWidth: 1,
+      borderColor: "rgba(255, 215, 0, 0.55)",
     },
     tabContent: {
       alignItems: "center",

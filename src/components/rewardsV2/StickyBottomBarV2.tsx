@@ -1,5 +1,5 @@
 import React from "react";
-import { View, Text, StyleSheet, TouchableOpacity, Share, Linking, Alert } from "react-native";
+import { View, Text, StyleSheet, TouchableOpacity, Share, Linking, Alert, Platform } from "react-native";
 import { FontAwesome5, Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "@/hooks/useTranslation";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -49,7 +49,7 @@ export const StickyBottomBarV2: React.FC<StickyBottomBarV2Props> = ({
   };
 
   return (
-    <View style={[styles.container, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+    <View style={[styles.container, { paddingBottom: Math.max(insets.bottom + 76, 98) }]}>
       <View style={styles.actionRow}>
         {/* WhatsApp Invite Button */}
         <TouchableOpacity

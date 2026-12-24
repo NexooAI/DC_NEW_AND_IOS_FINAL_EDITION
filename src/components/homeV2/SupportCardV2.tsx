@@ -49,6 +49,8 @@ export const SupportCardV2: React.FC<SupportCardV2Props> = ({ onPress }) => {
     }
   };
 
+  const primaryColor = theme?.colors?.primary || "#850111";
+
   return (
     <View style={styles.container}>
       <TouchableOpacity
@@ -58,22 +60,22 @@ export const SupportCardV2: React.FC<SupportCardV2Props> = ({ onPress }) => {
       >
         {/* Left Headset Icon */}
         <View style={styles.iconCircle}>
-          <Ionicons name="headset" size={24} color="#850111" />
+          <Ionicons name="headset" size={24} color={primaryColor} />
         </View>
 
         {/* Center Text */}
         <View style={styles.textContainer}>
-          <Text style={styles.title}>
+          <Text style={[styles.title, { color: primaryColor }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
             {t("needHelp", { defaultValue: "Need Help?" })}
           </Text>
-          <Text style={styles.subtitle}>
+          <Text style={styles.subtitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
             {t("wereHereForYou", { defaultValue: "We're here for you" })}
           </Text>
         </View>
 
         {/* Right Action Button */}
-        <View style={styles.actionButton}>
-          <Text style={styles.actionText}>
+        <View style={[styles.actionButton, { borderColor: primaryColor, backgroundColor: primaryColor }]}>
+          <Text style={styles.actionText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>
             {t("contactSupport", { defaultValue: "Contact Support" })}
           </Text>
           <Ionicons name="arrow-forward" size={12} color="#FFFFFF" />

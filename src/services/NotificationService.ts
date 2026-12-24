@@ -1,3 +1,4 @@
+import { isRunningInExpoGo } from 'expo';
 import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
@@ -11,7 +12,7 @@ import { logger } from '@/utils/logger';
 import { themeConfig } from '@/constants/theme.config';
 
 // Check if running in Expo Go
-const isExpoGo = Constants.executionEnvironment === 'storeClient';
+const isExpoGo = isRunningInExpoGo() || Constants.executionEnvironment === 'storeClient';
 // Simple UUID generator function
 const generateUUID = (): string => {
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {

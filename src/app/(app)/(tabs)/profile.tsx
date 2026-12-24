@@ -1320,7 +1320,7 @@ const getStyles = (theme: any) => StyleSheet.create({
   },
   scrollContent: {
     flexGrow: 1,
-    paddingBottom: 10,
+    paddingBottom: 110,
     paddingTop: 10,
   },
   contentWrapper: {

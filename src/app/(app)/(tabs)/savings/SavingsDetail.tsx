@@ -2280,6 +2280,7 @@ const SavingsDetail = () => {
               <TouchableOpacity
                 onPress={() => {
                   setCalendarDetail(null);
+                  setCalendarMonthDate(new Date());
                   setShowCalendarModal(true);
                 }}
                 activeOpacity={0.75}
@@ -2355,33 +2356,43 @@ const SavingsDetail = () => {
                   0
                 );
                 const targetIdx = currentIdx >= 0 ? currentIdx : fallbackIdx;
-                if (targetIdx <= 0) return;
-                const targetUnit = paymentJourney[targetIdx];
-                const unitW = targetUnit?.phase === "fixed" ? 34 : 12;
-                const stride = unitW + 3;
-                const offsetX = Math.max(0, targetIdx * stride - (journeyViewportWidth - unitW) / 2);
+                if (targetIdx < 0) return;
+                let offsetBefore = 0;
+                for (let i = 0; i < targetIdx; i++) {
+                  offsetBefore += (paymentJourney[i]?.phase === "fixed" ? 48 : 12) + 3;
+                }
+                const unitW = paymentJourney[targetIdx]?.phase === "fixed" ? 48 : 12;
+                const offsetX = Math.max(0, offsetBefore - (journeyViewportWidth - unitW) / 2);
                 journeyScrollRef.current?.scrollTo({ x: offsetX, animated: false });
               }}
             >
               <View style={styles.journeyTrack}>
-                {paymentJourney.map((unit) => (
-                  <TouchableOpacity
-                    key={unit.key}
-                    activeOpacity={0.75}
-                    onPress={() => setSelectedJourneyUnit(unit)}
-                    style={[
-                      styles.journeyUnit,
-                      unit.phase === "fixed" && styles.journeyFixedUnit,
-                      { backgroundColor: unitColor(unit) },
-                      unit.isCurrentPeriod && { borderWidth: 2, borderColor: "#1E3A8A" },
-                    ]}
-                    accessibilityLabel={`${unit.label}, ${unit.status}`}
-                  >
-                    {unit.phase === "fixed" && (
-                      <Text style={styles.journeyFixedUnitText}>{unit.label.replace(/^[MDW]/, "")}</Text>
-                    )}
-                  </TouchableOpacity>
-                ))}
+                {paymentJourney.map((unit) => {
+                  const shortDate = unit.label.startsWith("M")
+                    ? unit.date.toLocaleDateString("en-US", { month: "short", year: "2-digit" })
+                    : unit.date.toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
+                  return (
+                    <TouchableOpacity
+                      key={unit.key}
+                      activeOpacity={0.75}
+                      onPress={() => setSelectedJourneyUnit(unit)}
+                      style={[
+                        styles.journeyUnit,
+                        unit.phase === "fixed" && styles.journeyFixedUnit,
+                        { backgroundColor: unitColor(unit) },
+                        unit.isCurrentPeriod && { borderWidth: 2, borderColor: "#1E3A8A" },
+                      ]}
+                      accessibilityLabel={`${unit.label}, ${shortDate}, ${unit.status}`}
+                    >
+                      {unit.phase === "fixed" && (
+                        <>
+                          <Text style={styles.journeyFixedUnitText}>{unit.label.replace(/^[MDW]/, "")}</Text>
+                          <Text style={styles.journeyFixedUnitDateText} numberOfLines={1}>{shortDate}</Text>
+                        </>
+                      )}
+                    </TouchableOpacity>
+                  );
+                })}
               </View>
             </ScrollView>
           )}
@@ -4414,12 +4425,15 @@ function getStyles(theme: any) { return StyleSheet.create({
     borderRadius: 4,
   },
   journeyFixedUnit: {
-    width: 34,
+    width: 48,
+    height: 38,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: 7,
+    borderRadius: 8,
+    paddingHorizontal: 3,
   },
-  journeyFixedUnitText: { color: "#FFFFFF", fontSize: 10, fontWeight: "700" },
+  journeyFixedUnitText: { color: "#FFFFFF", fontSize: 10.5, fontWeight: "800", lineHeight: 13 },
+  journeyFixedUnitDateText: { color: "rgba(255,255,255,0.92)", fontSize: 8.5, fontWeight: "600", marginTop: 1 },
   flexiJourneyRow: {
     flexDirection: "row",
     alignItems: "center",

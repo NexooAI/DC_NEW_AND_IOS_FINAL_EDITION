@@ -87,7 +87,7 @@ export default function RewardsScreen() {
                 backgroundColor: "#F2E6D2",
                 elevation: 0,
                 shadowOpacity: 0,
-                height: 60 + insets.top,
+                height: (Platform.OS === "ios" ? 44 : 56) + insets.top,
             },
             headerStatusBarHeight: insets.top,
             headerTintColor: "#1a1a1a",
@@ -96,7 +96,7 @@ export default function RewardsScreen() {
                 fontSize: 18,
             },
             headerLeft: () => (
-                <TouchableOpacity style={{ marginLeft: 16 }} onPress={() => router.back()}>
+                <TouchableOpacity style={{ marginLeft: 16 }} onPress={() => router.replace("/(app)/(tabs)/home")}>
                     <Ionicons name="arrow-back" size={24} color="#1a1a1a" />
                 </TouchableOpacity>
             ),

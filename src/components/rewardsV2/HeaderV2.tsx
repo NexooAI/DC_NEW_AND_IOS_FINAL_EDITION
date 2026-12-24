@@ -4,7 +4,6 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useTranslation } from "@/hooks/useTranslation";
 import { useAppTheme } from "@/store/global.store";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 interface HeaderV2Props {
   onBack?: () => void;
@@ -15,13 +14,12 @@ export const HeaderV2: React.FC<HeaderV2Props> = ({ onBack, onHistoryPress }) =>
   const theme = useAppTheme();
   const { t } = useTranslation();
   const router = useRouter();
-  const insets = useSafeAreaInsets();
 
   const handleBack = () => {
     if (onBack) {
       onBack();
     } else {
-      router.back();
+      router.replace("/(app)/(tabs)/home");
     }
   };
 
@@ -37,7 +35,7 @@ export const HeaderV2: React.FC<HeaderV2Props> = ({ onBack, onHistoryPress }) =>
   const textColor = theme?.colors?.textDark || "#1A1A1A";
 
   return (
-    <View style={[styles.headerContainer, { paddingTop: insets.top + (Platform.OS === "android" ? 6 : 2), backgroundColor: headerBg }]}>
+    <View style={[styles.headerContainer, { paddingTop: Platform.OS === "android" ? 6 : 4, backgroundColor: headerBg }]}>
       <View style={styles.headerContent}>
         <TouchableOpacity
           style={styles.backButton}
@@ -48,7 +46,12 @@ export const HeaderV2: React.FC<HeaderV2Props> = ({ onBack, onHistoryPress }) =>
           <Ionicons name="arrow-back" size={24} color={textColor} />
         </TouchableOpacity>
 
-        <Text style={[styles.headerTitle, { color: textColor }]} numberOfLines={1}>
+        <Text
+          style={[styles.headerTitle, { color: textColor }]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.72}
+        >
           {t("rewards_refer_title") || t("rewardPoints") || "Rewards & Refer"}
         </Text>
 
@@ -58,7 +61,9 @@ export const HeaderV2: React.FC<HeaderV2Props> = ({ onBack, onHistoryPress }) =>
           activeOpacity={0.8}
         >
           <Ionicons name="receipt-outline" size={14} color="#5D4037" style={{ marginRight: 4 }} />
-          <Text style={styles.historyPillText}>{t("history") || "History"}</Text>
+          <Text style={styles.historyPillText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+            {t("history") || "History"}
+          </Text>
         </TouchableOpacity>
       </View>
     </View>
