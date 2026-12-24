@@ -118,6 +118,7 @@ type JourneyUnit = {
   delayDays?: number;
   sameDayPaidCount?: number;
   todayIncluded?: boolean;
+  amountPaid?: number;
 };
 
 type BonusSlab = {
@@ -1666,6 +1667,7 @@ const SavingsDetail = () => {
           delayDays,
           sameDayPaidCount: typeof scheduled?.sameDayPaidCount === "number" ? scheduled.sameDayPaidCount : undefined,
           todayIncluded: typeof scheduled?.todayIncluded === "boolean" ? scheduled.todayIncluded : undefined,
+          amountPaid: typeof scheduled?.amountPaid === "number" ? scheduled.amountPaid : undefined,
         };
       }));
     }
@@ -3611,7 +3613,7 @@ const SavingsDetail = () => {
                   let badgeText = "";
                   const useDueUnit = Boolean(!isFlexi && dueUnit);
                   const tapUnit = useDueUnit ? dueUnit : (actualPaid?.unit || dueUnit);
-                  const effectiveActualPaid = useDueUnit ? null : actualPaid;
+                  const effectiveActualPaid = isFlexi ? actualPaid : null;
 
                   if (useDueUnit && dueUnit) {
                     if (dueUnit.status === "paid") {
@@ -3619,7 +3621,10 @@ const SavingsDetail = () => {
                       bgColor = isLate ? "#CCFBF1" : "#DCFCE7";
                       borderColor = isLate ? "#14B8A6" : "#15803D";
                       textColor = isLate ? "#0F766E" : "#166534";
-                      const duePaidAmt = dueUnit.payments.reduce((s, p) => s + (Number(p.amountPaid) || 0), 0);
+                      const duePaidAmt =
+                        typeof dueUnit.amountPaid === "number" && dueUnit.amountPaid > 0
+                          ? dueUnit.amountPaid
+                          : dueUnit.payments.reduce((s, p) => s + (Number(p.amountPaid) || 0), 0);
                       amtText = formatShortAmt(duePaidAmt);
                     } else if (dueUnit.isCurrentPeriod) {
                       bgColor = "#DBEAFE";
