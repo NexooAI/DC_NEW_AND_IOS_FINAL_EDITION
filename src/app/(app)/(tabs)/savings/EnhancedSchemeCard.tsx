@@ -722,355 +722,223 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
     return schemePalette.accent;
   };
 
+  const brandPrimary = theme.colors.primary || "#7B0D3E";
+  const brandSecondary = theme.colors.secondary || "#E5A913";
+  const headerGradientColors: [string, string] = isSilverScheme
+    ? ["#334155", "#1E293B"]
+    : [brandPrimary, "#4A0724"];
+
   return (
     <View
       style={[
-        styles.cardWrapper, 
+        styles.cardWrapper,
         isActive && styles.cardWrapperActive,
         {
-          borderLeftWidth: 6,
-          borderLeftColor: getLeftAccentColor(),
           borderWidth: isExpanded ? 1.5 : 1,
-          borderColor: isExpanded ? schemePalette.border : "rgba(0, 0, 0, 0.08)",
-        }
+          borderColor: isExpanded ? brandSecondary : "rgba(229, 169, 19, 0.4)",
+        },
       ]}
     >
-      <View
-        style={styles.cardBackgroundImage}
-      >
-        <TouchableOpacity activeOpacity={0.9} onPress={toggleExpand}>
-          <View
-            style={[
-              styles.cardHeader,
-              {
-                backgroundColor: schemePalette.surface,
-                borderTopLeftRadius: 16,
-                borderTopRightRadius: 16,
-                borderBottomWidth: 1.5,
-                borderBottomColor: schemePalette.border,
-                marginBottom: 8,
-              },
-            ]}
+      <View style={styles.cardBackgroundImage}>
+        <TouchableOpacity
+          activeOpacity={0.92}
+          onPress={() => {
+            if (item.savingType === "old_gold") {
+              router.push("/(app)/old_gold");
+            } else {
+              handleNavigation(item);
+            }
+          }}
+        >
+          {/* 1. Luxury Gradient Header Banner */}
+          <LinearGradient
+            colors={headerGradientColors}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.bannerHeader}
           >
-            <View style={styles.schemeInfo}>
-              <View style={styles.schemeTitleContainer}>
-                <Text style={[styles.schemeTitle, { color: schemePalette.text }]}>
+            <View style={styles.bannerTopRow}>
+              <View style={{ flex: 1, marginRight: 8 }}>
+                <Text style={styles.bannerSchemeTitle} numberOfLines={2}>
                   {(getLocalizedText(item.schemeName) || "").toUpperCase()}
                 </Text>
-                <View style={styles.schemeSubtitleContainer}>
-                  <View
-                    style={[
-                      styles.metalTypeBadge,
-                      { backgroundColor: schemePalette.metricSurface, borderColor: schemePalette.metricBorder },
-                    ]}
-                  >
-                    <Text style={[styles.metalTypeText, { color: schemePalette.text }]}>
-                      {getLocalizedText(item.metalType).charAt(0).toUpperCase() +
-                        getLocalizedText(item.metalType).slice(1)}
+              </View>
+
+              <View style={styles.headerRight}>
+                {payableMissedCount > 0 ? (
+                  <Animated.View style={[styles.missedCornerPill, { opacity: blinkAnim }]}>
+                    <Ionicons name="warning" size={11} color="#FFFFFF" />
+                    <Text style={styles.missedCornerPillText}>
+                      {payableMissedCount} Missed
+                    </Text>
+                  </Animated.View>
+                ) : currentPeriodPaidInfo.paid ? (
+                  <View style={[styles.statusBadge, { backgroundColor: "#DCFCE7", flexDirection: "row", alignItems: "center", gap: 3 }]}>
+                    <Ionicons name="checkmark-circle" size={12} color="#15803D" />
+                    <Text style={[styles.statusText, { color: "#15803D" }]}>
+                      {currentPeriodPaidInfo.label}
                     </Text>
                   </View>
-                  {item.savingType === "old_gold" ? (
-                    <View
-                      style={[
-                        styles.savingTypeBadge,
-                        { backgroundColor: theme.colors.bgGoldHeavy },
-                      ]}
-                    >
-                      <Text style={styles.savingTypeText}>Old Gold</Text>
-                    </View>
-                  ) : (
-                    <>
-                      <View
-                        style={[
-                          styles.savingTypeBadge,
-                          {
-                            backgroundColor: isFlexiOrHybrid ? "#E9F7F0" : "#EEF2F7",
-                            borderColor: isFlexiOrHybrid ? "#9ED6B8" : "#C9D3DF",
-                          },
-                        ]}
-                      >
-                        <Text style={[styles.savingTypeText, { color: isFlexiOrHybrid ? "#247A55" : "#3D5067" }]}>
-                          {isDepositScheme
-                            ? (translations?.oneTimeDeposit || t("oneTimeDeposit") || "One-Time Deposit")
-                            : isHybrid
-                              ? "Hybrid"
-                              : isFlexiOrHybrid
-                                ? translations.flexi
-                                : translations.fixed}
-                        </Text>
-                      </View>
-                      {!isFlexiOrHybrid && !isDepositScheme && item.schemesData?.paymentFrequencyName && (
-                        <View
-                          style={[
-                            styles.savingTypeBadge,
-                          { backgroundColor: schemePalette.metricSurface, borderColor: schemePalette.metricBorder },
-                          ]}
-                        >
-                        <Text style={[styles.savingTypeText, { color: schemePalette.text }]}>
-                            {getLocalizedText(item.schemesData.paymentFrequencyName)}
-                          </Text>
-                        </View>
-                      )}
-                    </>
-                  )}
+                ) : null}
+
+                {displayStatus === "ACTIVE" ? (
+                  <View style={[styles.activeStatusDot, { borderColor: "#FFFFFF", borderWidth: 1.5 }]} accessibilityLabel="Active scheme" />
+                ) : (
                   <View
                     style={[
-                      styles.savingTypeBadge,
-                      { backgroundColor: schemePalette.metricSurface, borderColor: schemePalette.metricBorder },
+                      styles.statusBadge,
+                      { backgroundColor: displayStatus === "PURCHASED" ? "#DCFCE7" : "#FEE2E2" },
                     ]}
                   >
-                    <Text style={[styles.savingTypeText, { color: schemePalette.text }]}>
-                      {item.savingType === "old_gold" ? "Weight" : (String(item.schemesData?.schemeType || (item as any).schemeType || item.savingType || "").toLowerCase() === "weight" ? "Weight" : "Amount")}
+                    <Text style={[styles.statusText, { color: displayStatus === "PURCHASED" ? "#166534" : "#991B1B" }]}>
+                      {displayStatus}
                     </Text>
                   </View>
-                </View>
+                )}
               </View>
             </View>
-            <View style={styles.headerRight}>
-              {payableMissedCount > 0 ? (
-                <Animated.View style={[styles.missedCornerPill, { opacity: blinkAnim }]}>
-                  <Ionicons name="warning" size={11} color="#FFFFFF" />
-                  <Text style={styles.missedCornerPillText}>
-                    {payableMissedCount} Missed
-                  </Text>
-                </Animated.View>
-              ) : currentPeriodPaidInfo.paid ? (
-                <View style={[styles.statusBadge, { backgroundColor: "#DCFCE7", flexDirection: "row", alignItems: "center", gap: 3 }]}>
-                  <Ionicons name="checkmark-circle" size={12} color="#15803D" />
-                  <Text style={[styles.statusText, { color: "#15803D" }]}>
-                    {currentPeriodPaidInfo.label}
-                  </Text>
+
+            {/* Translucent Pill Badges Row */}
+            <View style={styles.bannerPillsRow}>
+              <View style={styles.bannerGlassPill}>
+                <Text style={styles.bannerGoldPillText}>
+                  {getLocalizedText(item.metalType).charAt(0).toUpperCase() +
+                    getLocalizedText(item.metalType).slice(1)}
+                </Text>
+              </View>
+              {item.savingType === "old_gold" ? (
+                <View style={styles.bannerGlassPill}>
+                  <Text style={styles.bannerGlassPillText}>Old Gold</Text>
                 </View>
-              ) : null}
-              {displayStatus === "ACTIVE" ? (
-                <View style={styles.activeStatusDot} accessibilityLabel="Active scheme" />
               ) : (
-                <View
-                  style={[
-                    styles.statusBadge,
-                    { backgroundColor: displayStatus === "PURCHASED" ? "#DCFCE7" : "#FEE2E2" },
-                  ]}
-                >
-                  <Text style={[styles.statusText, { color: displayStatus === "PURCHASED" ? "#166534" : "#991B1B" }]}>
-                    {displayStatus}
-                  </Text>
-                </View>
+                <>
+                  <View style={styles.bannerGlassPill}>
+                    <Text style={styles.bannerGlassPillText}>
+                      {isDepositScheme
+                        ? (translations?.oneTimeDeposit || t("oneTimeDeposit") || "One-Time Deposit")
+                        : isHybrid
+                          ? "Hybrid"
+                          : isFlexiOrHybrid
+                            ? translations.flexi
+                            : translations.fixed}
+                    </Text>
+                  </View>
+                  {!isFlexiOrHybrid && !isDepositScheme && item.schemesData?.paymentFrequencyName && (
+                    <View style={styles.bannerGlassPill}>
+                      <Text style={styles.bannerGlassPillText}>
+                        {getLocalizedText(item.schemesData.paymentFrequencyName)}
+                      </Text>
+                    </View>
+                  )}
+                </>
               )}
-              <View style={[styles.expandIcon, { backgroundColor: schemePalette.metricSurface, borderWidth: 1, borderColor: schemePalette.metricBorder }]}>
-                <Ionicons
-                  name={isExpanded ? "chevron-up" : "chevron-down"}
-                  size={20}
-                  color={schemePalette.text}
-                />
+              <View style={styles.bannerGlassPill}>
+                <Text style={styles.bannerGlassPillText}>
+                  {item.savingType === "old_gold" ? "Weight" : (String(item.schemesData?.schemeType || (item as any).schemeType || item.savingType || "").toLowerCase() === "weight" ? "Weight" : "Amount")}
+                </Text>
               </View>
             </View>
+          </LinearGradient>
+
+          {/* 2. Account Holder & EMI Passbook Strip */}
+          <View style={styles.accountStrip}>
+            <Ionicons name="card-outline" size={14} color={brandPrimary} />
+            <Text style={styles.accountStripText} numberOfLines={1}>
+              {item.accountHolder?.toUpperCase()}  •  {item.accNo}
+            </Text>
+            {item.savingType !== "old_gold" && Number(item.emiAmount) > 0 && (
+              <View style={[styles.emiChip, { borderColor: brandSecondary }]}>
+                <Text style={[styles.emiChipText, { color: brandPrimary }]}>
+                  ₹{Number(item.emiAmount).toLocaleString("en-IN")}
+                </Text>
+              </View>
+            )}
           </View>
 
-          <View style={styles.paymentInfoRow}>
-            <View style={styles.paymentInfoItem}>
-              <View style={styles.paymentInfoIconContainer}>
-                <Ionicons name="person-outline" size={16} color={theme.colors.textDark} />
-              </View>
-              <View style={styles.paymentInfoContent}>
-                <Text style={styles.paymentInfoLabel}>
-                  A/C Name / No
-                </Text>
-                <Text style={styles.paymentInfoValue}>
-                  {item.accountHolder?.toUpperCase()} / {item.accNo}
-                </Text>
-              </View>
-            </View>
-          </View>
-          {/* Keep the customer card focused on the scheme's current total. */}
-          <View style={styles.paymentInfoRow}>
+          {/* 3. Side-by-Side Luxury Metric Tiles */}
+          <View style={styles.metricsGridRow}>
             {isWeightScheme && (
-              <>
-                <View style={styles.paymentInfoItem}>
-                  <View style={styles.paymentInfoIconContainer}>
-                    <Ionicons name="scale-outline" size={16} color={theme.colors.textDark} />
-                  </View>
-                  <View style={styles.paymentInfoContent}>
-                    <Text style={[styles.paymentInfoLabel, { color: "#374151" }]}>{translations.totalWeight}</Text>
-                    <Text style={styles.paymentInfoValue}>
-                      {formatGoldWeight((item as any).silverWeight && Number((item as any).silverWeight) > 0 ? (item as any).silverWeight : item.goldWeight)}
-                    </Text>
-                  </View>
+              <View style={styles.metricTile}>
+                <View style={[styles.metricTileIcon, { backgroundColor: "rgba(123, 13, 62, 0.08)" }]}>
+                  <Ionicons name="scale-outline" size={16} color={brandPrimary} />
                 </View>
-                <View style={styles.paymentInfoDivider} />
-              </>
-            )}
-            <View style={styles.paymentInfoItem}>
-              <View style={styles.paymentInfoIconContainer}>
-                <Ionicons name="cash-outline" size={16} color={theme.colors.textDark} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.metricTileLabel} numberOfLines={1}>{translations.totalWeight}</Text>
+                  <Text style={[styles.metricTileValue, { color: brandPrimary }]} numberOfLines={1}>
+                    {formatGoldWeight((item as any).silverWeight && Number((item as any).silverWeight) > 0 ? (item as any).silverWeight : item.goldWeight)}
+                  </Text>
+                </View>
               </View>
-              <View style={styles.paymentInfoContent}>
-                <Text style={[styles.paymentInfoLabel, { color: "#374151" }]}>{t("totalPaid")}</Text>
-                <Text style={[styles.paymentInfoValue, { color: theme.colors.gold || "#D97706", fontWeight: "bold" }]}>
+            )}
+
+            <View style={styles.metricTile}>
+              <View style={[styles.metricTileIcon, { backgroundColor: "rgba(229, 169, 19, 0.14)" }]}>
+                <Ionicons name="wallet-outline" size={16} color="#B45309" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.metricTileLabel} numberOfLines={1}>{t("totalPaid")}</Text>
+                <Text style={[styles.metricTileValue, { color: "#B45309" }]} numberOfLines={1}>
                   ₹{item.totalPaid?.toLocaleString('en-IN') || "0"}
                 </Text>
               </View>
             </View>
           </View>
-
-        </TouchableOpacity>
-
-        <Animated.View
-          style={[
-            styles.cardContent,
-            {
-              maxHeight: animatedHeight.interpolate({
-                inputRange: [0, 1],
-                outputRange: [0, 680],
-              }),
-            },
-          ]}
-        >
-          {/* Total Investment Highlighted at the Top */}
-          {!isWeightScheme && (
-            <View style={{
-              backgroundColor: schemePalette.metricSurface,
-              borderColor: schemePalette.metricBorder,
-              borderWidth: 1,
-              borderRadius: 12,
-              paddingVertical: 12,
-              paddingHorizontal: 16,
-              marginHorizontal: 16,
-              marginBottom: 16,
-              alignItems: "center",
-              flexDirection: "row",
-              justifyContent: "space-between"
-            }}>
-              <View>
-                <Text style={{ fontSize: 11, fontWeight: "600", color: schemePalette.text, textTransform: "uppercase" }}>
-                  Total Invested
-                </Text>
-                <Text style={{ fontSize: 18, fontWeight: "800", color: schemePalette.text, marginTop: 2 }}>
-                  ₹{(item.totalPaid + totalRewardAmount).toLocaleString()}
-                </Text>
+          {/* 4. Sleek Horizontal Timeline (Start -> Progress/Months -> Maturity) */}
+          {item.savingType === "old_gold" ? (
+            <View style={styles.oldGoldMetaStrip}>
+              <View style={styles.oldGoldMetaItem}>
+                <Text style={styles.cardTimelineLabel}>Gross Wt</Text>
+                <Text style={styles.cardTimelineDate}>{((item as any).grossWeight || 0).toFixed(3)} g</Text>
               </View>
-              <View style={{ backgroundColor: schemePalette.accent, borderRadius: 8, padding: 6 }}>
-                <Ionicons name="wallet-outline" size={20} color="#FFFFFF" />
+              <View style={styles.oldGoldMetaDivider} />
+              <View style={styles.oldGoldMetaItem}>
+                <Text style={styles.cardTimelineLabel}>Purity</Text>
+                <Text style={styles.cardTimelineDate}>{((item as any).purityCarat || 22)}K</Text>
+              </View>
+              <View style={styles.oldGoldMetaDivider} />
+              <View style={styles.oldGoldMetaItem}>
+                <Text style={styles.cardTimelineLabel}>{t("maturityDate")}</Text>
+                <Text style={styles.cardTimelineDate}>{item.maturityDate || "N/A"}</Text>
+              </View>
+            </View>
+          ) : (
+            <View style={styles.timelineBar}>
+              <View style={styles.timelineEndpoint}>
+                <View style={[styles.cardTimelineDot, { backgroundColor: brandPrimary }]} />
+                <View>
+                  <Text style={styles.cardTimelineLabel}>{t("startDate")}</Text>
+                  <Text style={styles.cardTimelineDate}>{item.joiningDate || "N/A"}</Text>
+                </View>
+              </View>
+
+              <View style={styles.timelineConnectorWrap}>
+                <View style={styles.timelineLine} />
+                {!isDepositScheme && (
+                  <View style={styles.timelineMidPill}>
+                    <Text style={[styles.timelineMidText, { color: brandPrimary }]} numberOfLines={1}>
+                      {isPureFlexi
+                        ? `${paymentSnapshot.flexiMonthCount}m • ${paymentSnapshot.flexiPaymentCount} tx`
+                        : paymentSnapshot.hasSchedule
+                          ? `${paymentSnapshot.paid}/${paymentSnapshot.total}`
+                          : `${paymentSnapshot.paid} paid`}
+                    </Text>
+                  </View>
+                )}
+              </View>
+
+              <View style={[styles.timelineEndpoint, { justifyContent: "flex-end" }]}>
+                <View style={{ alignItems: "flex-end" }}>
+                  <Text style={styles.cardTimelineLabel}>{t("maturityDate")}</Text>
+                  <Text style={styles.cardTimelineDate}>{item?.maturityDate || "N/A"}</Text>
+                </View>
+                <View style={[styles.cardTimelineDot, { backgroundColor: brandSecondary }]} />
               </View>
             </View>
           )}
 
-          {/* Enhanced Info Grid with More Relevant Data */}
-          <View style={styles.enhancedInfoGrid}>
-            <View style={styles.enhancedInfoRow}>
-              {item.savingType === "old_gold" ? (
-                <>
-                  <View style={styles.enhancedInfoItem}>
-                    <View style={styles.enhancedInfoIconContainer}>
-                      <Ionicons name="scale-outline" size={20} color={theme.colors.textDark} />
-                    </View>
-                    <Text style={styles.enhancedInfoLabel}>Gross Weight</Text>
-                    <Text style={styles.enhancedInfoValue}>
-                      {((item as any).grossWeight || 0).toFixed(3)} g
-                    </Text>
-                  </View>
-                  <View style={styles.enhancedInfoItem}>
-                    <View style={styles.enhancedInfoIconContainer}>
-                      <Ionicons name="ribbon-outline" size={20} color={theme.colors.textDark} />
-                    </View>
-                    <Text style={styles.enhancedInfoLabel}>Purity Carat</Text>
-                    <Text style={styles.enhancedInfoValue}>
-                      {((item as any).purityCarat || 22)}K
-                    </Text>
-                  </View>
-                  <View style={styles.enhancedInfoItem}>
-                    <View style={styles.enhancedInfoIconContainer}>
-                      <Ionicons name="time-outline" size={20} color={theme.colors.textDark} />
-                    </View>
-                    <Text style={styles.enhancedInfoLabel}>Maturity Date</Text>
-                    <Text style={styles.enhancedInfoValue}>
-                      {item.maturityDate}
-                    </Text>
-                  </View>
-                </>
-              ) : (
-                <>
-                  <View style={styles.enhancedInfoItem}>
-                    <View style={styles.enhancedInfoIconContainer}>
-                      <Ionicons name="calendar-outline" size={20} color={theme.colors.textDark} />
-                    </View>
-                    <Text style={styles.enhancedInfoLabel}>{t("startDate")}</Text>
-                    <Text style={styles.enhancedInfoValue}>
-                      {item.joiningDate || "N/A"}
-                    </Text>
-                  </View>
-                  <View style={styles.enhancedInfoItem}>
-                    <View style={styles.enhancedInfoIconContainer}>
-                      <Ionicons name="checkmark-done-circle-outline" size={20} color={theme.colors.textDark} />
-                    </View>
-                    <Text style={styles.enhancedInfoLabel}>{t("maturityDate")}</Text>
-                    <Text style={styles.enhancedInfoValue}>
-                      {item?.maturityDate || "N/A"}
-                    </Text>
-                  </View>
-                  <View style={styles.enhancedInfoItem}>
-                    <View style={styles.enhancedInfoIconContainer}>
-                      <Ionicons name="cash-outline" size={20} color={theme.colors.textDark} />
-                    </View>
-                    <Text style={styles.enhancedInfoLabel}>{t("paymentAmount")}</Text>
-                    <Text style={styles.enhancedInfoValue}>₹{item.emiAmount}</Text>
-                  </View>
-                </>
-              )}
-            </View>
-
-            {/* Additional Row for More Details */}
-            <View style={styles.enhancedInfoRow}>
-              {/* Reward Fields - Highlighted */}
-              {totalRewardAmount > 0 && (
-                <View style={styles.rewardInfoItem}>
-                  <View style={styles.rewardIconContainer}>
-                    <Ionicons name="trophy" size={22} color="#FFD700" />
-                  </View>
-                  <Text style={styles.rewardInfoLabel}>
-                    {translations.rewardAmountLabel}
-                  </Text>
-                  <Text style={styles.rewardInfoValue}>
-                    ₹{totalRewardAmount.toLocaleString()}
-                  </Text>
-                </View>
-              )}
-              {totalRewardGoldGrams > 0 && (
-                <View style={styles.rewardInfoItem}>
-                  <View style={styles.rewardIconContainer}>
-                    <Ionicons name="trophy" size={22} color="#FFD700" />
-                  </View>
-                  <Text style={styles.rewardInfoLabel}>
-                    {translations.rewardGoldLabel}
-                  </Text>
-                  <Text style={styles.rewardInfoValue}>
-                    {formatGoldWeight(totalRewardGoldGrams)}
-                  </Text>
-                </View>
-              )}
-            </View>
-          </View>
-
-          {/* Customer-facing payment snapshot.  It remains on the expanded card;
-              View Details is only needed for the transaction-level history. */}
+          {/* 5. Compact Progress & Flexi Ledger (Always Visible, New Look) */}
           {!isDepositScheme && (
-            <View style={styles.progressContainer}>
-              <View style={styles.progressHeader}>
-                <View>
-                  <Text style={styles.progressLabel}>{isPureFlexi ? "Flexi payment summary" : translations.installmentProgress}</Text>
-                  <Text style={styles.progressCaption}>{paymentSnapshot.phase}</Text>
-                </View>
-                <View style={styles.progressCountPill}>
-                  <Ionicons name={isPureFlexi ? "wallet-outline" : "checkmark-circle-outline"} size={14} color="#166534" />
-                  <Text style={styles.progressCountText}>
-                    {isPureFlexi
-                      ? `${paymentSnapshot.flexiMonthCount} months saved`
-                      : paymentSnapshot.hasSchedule
-                      ? `${paymentSnapshot.paid}/${paymentSnapshot.total} ${installmentInfo.unitLabel}`
-                      : `${paymentSnapshot.paid} payments`}
-                  </Text>
-                </View>
-              </View>
-
+            <View style={styles.modernProgressSection}>
               {!isPureFlexi && paymentSnapshot.hasSchedule && (
                 <View style={styles.progressTrack} accessibilityLabel="Payment progress">
                   <View style={[styles.progressSegment, styles.paidSegment, { flex: paymentSnapshot.paidPercent || 0.001 }]} />
@@ -1081,117 +949,65 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
                 </View>
               )}
 
-              {isPureFlexi ? (
-                <>
-                  <View style={styles.paymentSnapshotGrid}>
-                    <View style={styles.paymentSnapshotItem}>
-                      <View style={[styles.snapshotIcon, { backgroundColor: "#DCFCE7" }]}>
-                        <Ionicons name="calendar-outline" size={14} color="#166534" />
-                      </View>
-                      <Text style={styles.snapshotLabel}>Months paid</Text>
-                      <Text style={styles.snapshotValue}>{paymentSnapshot.flexiMonthCount}</Text>
+              {isPureFlexi && flexiMonthlyPayments.length > 0 && (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.flexiLedgerScroll}
+                >
+                  {flexiMonthlyPayments.map((month) => (
+                    <View key={month.month} style={styles.flexiLedgerChip}>
+                      <Text style={[styles.flexiLedgerMonth, { color: brandPrimary }]}>
+                        {new Date(`${month.month}-01T00:00:00`).toLocaleDateString("en-IN", { month: "short", year: "2-digit" })}
+                      </Text>
+                      <Text style={styles.flexiLedgerAmount}>₹{month.totalAmount.toLocaleString("en-IN")}</Text>
+                      <Text style={styles.flexiLedgerCount}>({month.paymentCount}x)</Text>
                     </View>
-                    <View style={styles.paymentSnapshotItem}>
-                      <View style={[styles.snapshotIcon, { backgroundColor: "#E0F2FE" }]}>
-                        <Ionicons name="card-outline" size={14} color="#0369A1" />
-                      </View>
-                      <Text style={styles.snapshotLabel}>Payments made</Text>
-                      <Text style={styles.snapshotValue}>{paymentSnapshot.flexiPaymentCount}</Text>
+                  ))}
+                </ScrollView>
+              )}
+
+              {(totalRewardAmount > 0 || totalRewardGoldGrams > 0 || activeBonus) && (
+                <View style={styles.rewardsBonusStrip}>
+                  {totalRewardAmount > 0 && (
+                    <View style={styles.rewardChip}>
+                      <Ionicons name="trophy" size={12} color="#B45309" />
+                      <Text style={styles.rewardChipText}>₹{totalRewardAmount.toLocaleString()} Reward</Text>
                     </View>
-                    <View style={styles.paymentSnapshotItem}>
-                      <View style={[styles.snapshotIcon, { backgroundColor: "#FEF3C7" }]}>
-                        <Ionicons name="wallet-outline" size={14} color="#92400E" />
-                      </View>
-                      <Text style={styles.snapshotLabel}>{isWeightScheme ? t("schemeCurrentWeight") : t("schemeTotalSaved")}</Text>
-                      <Text style={styles.snapshotValue} numberOfLines={1}>
-                        {isWeightScheme
-                          ? formatGoldWeight(Number((item as any).silverWeight || item.goldWeight || 0))
-                          : `₹${paymentSnapshot.flexiTotalAmount.toLocaleString("en-IN")}`}
+                  )}
+                  {totalRewardGoldGrams > 0 && (
+                    <View style={styles.rewardChip}>
+                      <Ionicons name="trophy" size={12} color="#B45309" />
+                      <Text style={styles.rewardChipText}>{formatGoldWeight(totalRewardGoldGrams)}</Text>
+                    </View>
+                  )}
+                  {activeBonus && (
+                    <View style={[styles.rewardChip, { backgroundColor: "#F3E8FF", borderColor: "#DDD6FE" }]}>
+                      <Ionicons name="gift-outline" size={12} color="#7C3AED" />
+                      <Text style={[styles.rewardChipText, { color: "#6D28D9" }]}>
+                        {activeBonus.currentSlab
+                          ? `${Number(activeBonus.currentSlab.percentage)}% Bonus`
+                          : `${activeBonus.slabCount} Bonus Slabs`}
                       </Text>
                     </View>
-                  </View>
-
-                  {flexiMonthlyPayments.length > 0 && (
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.flexiMonthList}>
-                      {flexiMonthlyPayments.map((month) => (
-                        <View key={month.month} style={styles.flexiMonthItem}>
-                          <Text style={styles.flexiMonthLabel}>
-                            {new Date(`${month.month}-01T00:00:00`).toLocaleDateString("en-IN", { month: "short", year: "numeric" })}
-                          </Text>
-                          <Text style={styles.flexiMonthAmount}>₹{month.totalAmount.toLocaleString("en-IN")}</Text>
-                          <Text style={styles.flexiMonthCount}>
-                            {month.paymentCount} {month.paymentCount === 1 ? "payment" : "payments"}
-                          </Text>
-                        </View>
-                      ))}
-                    </ScrollView>
                   )}
-                </>
-              ) : (
-              <>
-              {(paymentSnapshot.missed > 0 || isFlexiOrHybrid) && (
-              <View style={styles.paymentSnapshotGrid}>
-                <View style={styles.paymentSnapshotItem}>
-                  <View style={[styles.snapshotIcon, { backgroundColor: "#DCFCE7" }]}>
-                    <Ionicons name="checkmark" size={14} color="#166534" />
-                  </View>
-                  <Text style={styles.snapshotLabel}>{translations.paid}</Text>
-                  <Text style={styles.snapshotValue}>{paymentSnapshot.paid}</Text>
-                </View>
-                {paymentSnapshot.missed > 0 && (
-                <View style={styles.paymentSnapshotItem}>
-                  <View style={[styles.snapshotIcon, { backgroundColor: paymentSnapshot.missed > 0 ? "#FEE2E2" : "#F3F4F6" }]}>
-                    <Ionicons name={paymentSnapshot.missed > 0 ? "warning-outline" : "shield-checkmark-outline"} size={14} color={paymentSnapshot.missed > 0 ? "#B91C1C" : "#4B5563"} />
-                  </View>
-                  <Text style={styles.snapshotLabel}>Missed</Text>
-                  <Text style={[styles.snapshotValue, paymentSnapshot.missed > 0 && { color: "#B91C1C" }]}>{paymentSnapshot.missed}</Text>
-                </View>
-                )}
-                {isFlexiOrHybrid && (
-                  <View style={styles.paymentSnapshotItem}>
-                    <View style={[styles.snapshotIcon, { backgroundColor: "#E0F2FE" }]}>
-                      <Ionicons name="wallet-outline" size={14} color="#0369A1" />
-                    </View>
-                    <Text style={styles.snapshotLabel}>{isHybrid ? t("schemeFlexiPhase") : (isWeightScheme ? t("schemeCurrentWeight") : t("totalPaid"))}</Text>
-                    <Text style={styles.snapshotValue} numberOfLines={1}>
-                      {isHybrid && paymentSnapshot.hybridFlexiMonths > 0
-                        ? `${paymentSnapshot.hybridFlexiMonths} months`
-                        : isWeightScheme
-                          ? formatGoldWeight(Number((item as any).silverWeight || item.goldWeight || 0))
-                          : `₹${Number(item.totalPaid || 0).toLocaleString("en-IN")}`}
-                    </Text>
-                  </View>
-                )}
-              </View>
-              )}
-              </>
-              )}
-
-              {activeBonus && (
-                <View style={styles.bonusRow}>
-                  <Ionicons name="gift-outline" size={15} color="#7C3AED" />
-                  <Text style={styles.bonusText}>
-                    {activeBonus.currentSlab
-                      ? `Bonus active: ${Number(activeBonus.currentSlab.percentage)}% (days ${activeBonus.currentSlab.from_day}–${activeBonus.currentSlab.to_day})`
-                      : `${activeBonus.slabCount} bonus slabs configured`}
-                  </Text>
                 </View>
               )}
             </View>
           )}
-        </Animated.View>
+        </TouchableOpacity>
 
         <View
           style={[
             styles.actionButtonsContainer,
             {
-              backgroundColor: schemePalette.surface,
-              borderBottomLeftRadius: 16,
-              borderBottomRightRadius: 16,
-              borderTopWidth: 1.5,
-              borderTopColor: schemePalette.border,
-              paddingTop: 8,
-              paddingBottom: 9,
+              backgroundColor: "#FDF8FA",
+              borderBottomLeftRadius: 18,
+              borderBottomRightRadius: 18,
+              borderTopWidth: 1,
+              borderTopColor: "rgba(229, 169, 19, 0.25)",
+              paddingTop: 10,
+              paddingBottom: 11,
             },
           ]}
         >
@@ -1200,7 +1016,7 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
               style={[
                 styles.payNowButtonLarge,
                 (isLoading || (currentPeriodPaidInfo.paid && payableMissedCount === 0)) && styles.disabledButton,
-                { borderWidth: 1, borderColor: currentPeriodPaidInfo.paid && payableMissedCount === 0 ? "#15803D" : primaryActionColor },
+                { borderWidth: 1, borderColor: currentPeriodPaidInfo.paid && payableMissedCount === 0 ? "#15803D" : brandPrimary },
               ]}
               onPress={handlePayNow}
               disabled={isLoading || (currentPeriodPaidInfo.paid && payableMissedCount === 0)}
@@ -1211,7 +1027,7 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
                     ? ["#15803D", "#166534"]
                     : isLoading
                       ? ["#6B6B6B", "#4A4A4A", "#2E2E2E"]
-                      : [primaryActionColor, primaryActionColor]
+                      : headerGradientColors
                 }
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 0 }}
@@ -1231,18 +1047,22 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
                     <Text style={styles.payNowButtonTextLarge}>
                       {translations.payNow}
                     </Text>
-                    <Ionicons name="card-outline" size={20} color="#FFFFFF" />
+                    <Ionicons name="card-outline" size={18} color="#FFDF00" />
                   </>
                 )}
               </LinearGradient>
             </TouchableOpacity>
           )}
           <TouchableOpacity
-            style={
-              !canPayNow
-                ? [styles.detailsButton, { width: "100%", borderColor: primaryActionColor }]
-                : [styles.detailsButton, { borderColor: primaryActionColor }]
-            }
+            style={[
+              styles.detailsButton,
+              !canPayNow && { width: "100%" },
+              {
+                borderColor: brandPrimary,
+                borderWidth: 1.5,
+                backgroundColor: "#FFFFFF",
+              },
+            ]}
             onPress={() => {
               if (item.savingType === "old_gold") {
                 router.push("/(app)/old_gold");
@@ -1251,21 +1071,16 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
               }
             }}
           >
-            <LinearGradient
-              colors={[primaryActionColor, primaryActionColor]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 0 }}
-              style={styles.detailsButtonGradient}
-            >
-              <Text style={styles.detailsButtonText}>
+            <View style={styles.detailsButtonGradient}>
+              <Text style={[styles.detailsButtonText, { color: brandPrimary }]}>
                 {translations.viewDetails}
               </Text>
               <Ionicons
                 name="chevron-forward"
-                size={20}
-                color={theme.colors.white}
+                size={18}
+                color={brandPrimary}
               />
-            </LinearGradient>
+            </View>
           </TouchableOpacity>
         </View>
       </View>
@@ -1291,34 +1106,285 @@ const EnhancedSchemeCard: React.FC<EnhancedSchemeCardProps> = ({
 };
 
 function getStyles(theme: any) { return StyleSheet.create({
+  bannerHeader: {
+    paddingHorizontal: 14,
+    paddingTop: 12,
+    paddingBottom: 12,
+    borderTopLeftRadius: 18,
+    borderTopRightRadius: 18,
+  },
+  bannerTopRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 8,
+  },
+  bannerSchemeTitle: {
+    fontSize: 15.5,
+    fontWeight: "800",
+    color: "#FFFFFF",
+    letterSpacing: 0.3,
+  },
+  bannerExpandIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: "rgba(255, 255, 255, 0.16)",
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.25)",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  bannerPillsRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+  },
+  bannerGlassPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 10,
+    backgroundColor: "rgba(255, 255, 255, 0.14)",
+    borderWidth: 1,
+    borderColor: "rgba(229, 169, 19, 0.4)",
+  },
+  bannerGoldPillText: {
+    fontSize: 10.5,
+    fontWeight: "800",
+    color: "#FFDF00",
+  },
+  bannerGlassPillText: {
+    fontSize: 10.5,
+    fontWeight: "600",
+    color: "#FFFFFF",
+  },
+  accountStrip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    backgroundColor: "#FDF8FA",
+    borderBottomWidth: 1,
+    borderBottomColor: "rgba(229, 169, 19, 0.2)",
+  },
+  accountStripText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#374151",
+  },
+  metricsGridRow: {
+    flexDirection: "row",
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  metricTile: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "#FFFDF9",
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    borderWidth: 1,
+    borderColor: "rgba(229, 169, 19, 0.3)",
+  },
+  metricTileIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  metricTileLabel: {
+    fontSize: 10.5,
+    fontWeight: "600",
+    color: "#6B7280",
+  },
+  emiChip: {
+    backgroundColor: "#FFF9E8",
+    borderWidth: 1,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 10,
+  },
+  emiChipText: {
+    fontSize: 11,
+    fontWeight: "800",
+  },
+  timelineBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 14,
+    paddingTop: 2,
+    paddingBottom: 10,
+  },
+  timelineEndpoint: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  cardTimelineDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  cardTimelineLabel: {
+    fontSize: 9.5,
+    fontWeight: "600",
+    color: "#9CA3AF",
+    textTransform: "uppercase",
+  },
+  cardTimelineDate: {
+    fontSize: 11.5,
+    fontWeight: "700",
+    color: "#1F2937",
+  },
+  timelineConnectorWrap: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    marginHorizontal: 8,
+  },
+  timelineLine: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    height: 1.5,
+    backgroundColor: "rgba(229, 169, 19, 0.4)",
+  },
+  timelineMidPill: {
+    backgroundColor: "#FDF8FA",
+    borderWidth: 1,
+    borderColor: "rgba(229, 169, 19, 0.45)",
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 10,
+  },
+  timelineMidText: {
+    fontSize: 10,
+    fontWeight: "800",
+  },
+  oldGoldMetaStrip: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-around",
+    marginHorizontal: 12,
+    marginBottom: 10,
+    paddingVertical: 8,
+    borderRadius: 10,
+    backgroundColor: "#FDF8FA",
+    borderWidth: 1,
+    borderColor: "rgba(229, 169, 19, 0.25)",
+  },
+  oldGoldMetaItem: {
+    alignItems: "center",
+  },
+  oldGoldMetaDivider: {
+    width: 1,
+    height: 22,
+    backgroundColor: "rgba(229, 169, 19, 0.3)",
+  },
+  modernProgressSection: {
+    paddingHorizontal: 14,
+    paddingBottom: 10,
+    gap: 8,
+  },
+  flexiLedgerScroll: {
+    gap: 6,
+    paddingVertical: 2,
+  },
+  flexiLedgerChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    backgroundColor: "#FDF8FA",
+    borderWidth: 1,
+    borderColor: "rgba(229, 169, 19, 0.35)",
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 12,
+  },
+  flexiLedgerMonth: {
+    fontSize: 11,
+    fontWeight: "800",
+  },
+  flexiLedgerAmount: {
+    fontSize: 11.5,
+    fontWeight: "700",
+    color: "#1F2937",
+  },
+  flexiLedgerCount: {
+    fontSize: 10,
+    fontWeight: "600",
+    color: "#6B7280",
+  },
+  rewardsBonusStrip: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+  },
+  rewardChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: "#FFFBEB",
+    borderWidth: 1,
+    borderColor: "#FDE68A",
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 10,
+  },
+  rewardChipText: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: "#92400E",
+  },
+  metricTileValue: {
+    fontSize: 14,
+    fontWeight: "800",
+    marginTop: 1,
+  },
   cardWrapper: {
     marginHorizontal: 16,
-    marginVertical: 8,
-    borderRadius: 16,
+    marginVertical: 9,
+    borderRadius: 20,
     overflow: "hidden",
-    elevation: 4,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
+    borderWidth: 1.5,
+    borderColor: "rgba(229, 169, 19, 0.45)",
+    borderTopWidth: 4,
+    borderTopColor: theme.colors.primary || "#7B0D3E",
+    elevation: 5,
+    shadowColor: theme.colors.primary || "#7B0D3E",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.14,
+    shadowRadius: 10,
   },
   cardWrapperActive: {
-    elevation: 8,
-    shadowOpacity: 0.35,
+    elevation: 9,
+    shadowOpacity: 0.24,
+    borderColor: theme.colors.secondary || "#E5A913",
   },
   cardBackgroundImage: {
     width: "100%",
     minHeight: 0,
-    borderRadius: 16,
-    backgroundColor: theme.colors.white,
+    borderRadius: 18,
+    backgroundColor: "#FFFDFE",
   },
   cardHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "flex-start",
-    paddingHorizontal: 12,
-    paddingTop: 11,
-    paddingBottom: 8,
+    paddingHorizontal: 14,
+    paddingTop: 12,
+    paddingBottom: 10,
+    backgroundColor: "rgba(123, 13, 62, 0.04)",
+    borderBottomWidth: 1,
+    borderBottomColor: "rgba(229, 169, 19, 0.2)",
   },
   schemeInfo: {
     flex: 1,
@@ -1329,8 +1395,8 @@ function getStyles(theme: any) { return StyleSheet.create({
   },
   schemeTitle: {
     fontSize: 16,
-    fontWeight: "bold",
-    color: theme.colors.textDark,
+    fontWeight: "800",
+    color: theme.colors.primary || "#7B0D3E",
     marginBottom: 5,
   },
   schemeSubtitleContainer: {

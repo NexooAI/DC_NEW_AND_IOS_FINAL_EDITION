@@ -2061,13 +2061,16 @@ const SavingsDetail = () => {
     const schemeNameDisplay = (params.schemeName || inversement?.schemeName || inversement?.chits?.name || "").toUpperCase();
     const schemeCodeDisplay = params.schemeCode || inversement?.schemeCode || inversement?.chits?.code || "";
 
+    const brandPrimary = theme.colors.primary || "#7B0D3E";
+    const brandSecondary = theme.colors.secondary || "#E5A913";
+
     return (
       <View style={styles.heroContainer}>
         <LinearGradient
-          colors={theme.colors.gradientPrimary || ["#0b162c", "#16315c", "#d4af37"]}
+          colors={[brandPrimary, "#4A0724", "#2B0314"]}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
-          style={styles.heroCard}
+          style={[styles.heroCard, { borderWidth: 1.5, borderColor: "rgba(229, 169, 19, 0.55)" }]}
         >
           <View style={[styles.heroBackground, { flexDirection: "row", alignItems: "center", justifyContent: "space-between" }]}>
             {/* Left Column: Stats */}
@@ -2470,96 +2473,87 @@ const SavingsDetail = () => {
     const maturityDateValue = params.maturityDate || inversement?.maturity_date || inversement?.maturityDate || "N/A";
     const accNoValue = params.accNo || params.accountNo || inversement?.account_no || inversement?.accountNo || "N/A";
 
+    const brandPrimary = theme.colors.primary || "#7B0D3E";
+    const brandSecondary = theme.colors.secondary || "#E5A913";
+
     return (
       <View style={styles.sectionContainer}>
-        <Text style={styles.sectionTitle}>{translations.schemeDetails}</Text>
-        <View style={styles.gridContainer}>
-          {/* Scheme Type */}
-          <View style={styles.gridItem}>
-            <View style={[styles.gridIcon, { backgroundColor: '#FFF3E0' }]}>
-              <Ionicons name="card" size={20} color="#F57C00" />
-            </View>
+        <Text style={[styles.sectionTitle, { color: brandPrimary }]}>{translations.schemeDetails}</Text>
+        <View style={styles.ledgerCard}>
+          {/* Top Account & Scheme Type Strip */}
+          <View style={styles.ledgerHeaderRow}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.gridLabel}>{translations.schemeType}</Text>
-              <Text style={styles.gridValue} numberOfLines={1}>{schemeTypeDisplay}</Text>
+              <Text style={styles.ledgerMiniLabel}>{translations.accountNo}</Text>
+              <Text style={[styles.ledgerAccountValue, { color: brandPrimary }]} numberOfLines={1}>
+                {accNoValue}
+              </Text>
+            </View>
+            <View style={styles.ledgerTypePill}>
+              <Text style={[styles.ledgerTypePillText, { color: brandPrimary }]} numberOfLines={1}>
+                {schemeTypeDisplay}
+              </Text>
             </View>
           </View>
 
-          {/* Monthly EMI / Deposit Amount */}
-          {!isFlexiOrHybrid && (
-            <View style={styles.gridItem}>
-              <View style={[styles.gridIcon, { backgroundColor: '#E8F5E9' }]}>
-                <Ionicons name="cash" size={20} color="#388E3C" />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.gridLabel}>{isDeposit ? (translations.depositAmount || "Deposit Amount") : (t("paymentAmount") || t("installmentAmount") || translations.monthlyEMI)}</Text>
-                <Text style={styles.gridValue} numberOfLines={1}>₹{emiAmount.toLocaleString()}</Text>
-              </View>
+          {/* Key Amounts Row */}
+          {(!isFlexiOrHybrid || onlyTotalRewards > 0) && (
+            <View style={styles.ledgerMetricsRow}>
+              {!isFlexiOrHybrid && (
+                <View style={styles.ledgerMetricBox}>
+                  <Ionicons name="cash-outline" size={16} color={brandPrimary} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.ledgerMiniLabel} numberOfLines={1}>
+                      {isDeposit ? (translations.depositAmount || "Deposit Amount") : (t("paymentAmount") || t("installmentAmount") || translations.monthlyEMI)}
+                    </Text>
+                    <Text style={styles.ledgerMetricValue} numberOfLines={1}>₹{emiAmount.toLocaleString()}</Text>
+                  </View>
+                </View>
+              )}
+
+              {onlyTotalRewards > 0 && (
+                <View style={[styles.ledgerMetricBox, { backgroundColor: "#FFFBEB", borderColor: "#FDE68A" }]}>
+                  <Ionicons name="trophy" size={16} color="#B45309" />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.ledgerMiniLabel} numberOfLines={1}>{translations.rewards}</Text>
+                    <Text style={[styles.ledgerMetricValue, { color: "#B45309" }]} numberOfLines={1}>
+                      ₹{Number(onlyTotalRewards).toLocaleString()}
+                    </Text>
+                  </View>
+                </View>
+              )}
             </View>
           )}
 
-          {/* Next Due Date - Hide for One-Time deposit schemes */}
-          {!isDeposit && dueDateValue && dueDateValue !== "N/A" && dueDateValue !== "" ? (
-            <View style={styles.gridItem}>
-              <View style={[styles.gridIcon, { backgroundColor: '#E0F7FA' }]}>
-                <Ionicons name="time" size={20} color="#00838F" />
+          {/* Clean Dates Timeline Row */}
+          <View style={styles.ledgerDatesRow}>
+            {getStartDate() ? (
+              <View style={styles.ledgerDateItem}>
+                <View style={[styles.ledgerDateDot, { backgroundColor: brandPrimary }]} />
+                <View>
+                  <Text style={styles.ledgerMiniLabel}>{translations.startDate || "Start Date"}</Text>
+                  <Text style={styles.ledgerDateValue} numberOfLines={1}>{getStartDate()}</Text>
+                </View>
               </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.gridLabel}>{translations.nextDueDate || "Next Due Date"}</Text>
-                <Text style={styles.gridValue} numberOfLines={1}>
-                  {formatDate(dueDateValue)}
-                </Text>
-              </View>
-            </View>
-          ) : null}
+            ) : null}
 
-          {/* Start Date */}
-          {getStartDate() ? (
-            <View style={styles.gridItem}>
-              <View style={[styles.gridIcon, { backgroundColor: '#E8F5E9' }]}>
-                <Ionicons name="calendar-outline" size={20} color="#2E7D32" />
+            {!isDeposit && dueDateValue && dueDateValue !== "N/A" && dueDateValue !== "" ? (
+              <View style={styles.ledgerDateItem}>
+                <View style={[styles.ledgerDateDot, { backgroundColor: "#0284C7" }]} />
+                <View>
+                  <Text style={styles.ledgerMiniLabel}>{translations.nextDueDate || "Next Due"}</Text>
+                  <Text style={styles.ledgerDateValue} numberOfLines={1}>{formatDate(dueDateValue)}</Text>
+                </View>
               </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.gridLabel}>{translations.startDate || "Start Date"}</Text>
-                <Text style={styles.gridValue} numberOfLines={1}>{getStartDate()}</Text>
-              </View>
-            </View>
-          ) : null}
+            ) : null}
 
-          {/* Maturity Date */}
-          <View style={styles.gridItem}>
-            <View style={[styles.gridIcon, { backgroundColor: '#FFEBEE' }]}>
-              <Ionicons name="calendar" size={20} color="#D32F2F" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.gridLabel}>{translations.maturityDate}</Text>
-              <Text style={styles.gridValue} numberOfLines={1}>{maturityDateValue}</Text>
+            <View style={styles.ledgerDateItem}>
+              <View style={[styles.ledgerDateDot, { backgroundColor: brandSecondary }]} />
+              <View>
+                <Text style={styles.ledgerMiniLabel}>{translations.maturityDate}</Text>
+                <Text style={styles.ledgerDateValue} numberOfLines={1}>{maturityDateValue}</Text>
+              </View>
             </View>
           </View>
-
-          {/* Account Number */}
-          <View style={[styles.gridItem, { width: "100%" }]}>
-            <View style={[styles.gridIcon, { backgroundColor: '#F3E5F5' }]}>
-              <Ionicons name="bookmark" size={20} color="#7B1FA2" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.gridLabel}>{translations.accountNo}</Text>
-              <Text style={styles.gridValue} numberOfLines={1}>{accNoValue}</Text>
-            </View>
-          </View>
-
-          {/* Rewards (Only if total rewards > 0) */}
-          {onlyTotalRewards > 0 && (
-            <View style={styles.gridItem}>
-              <View style={[styles.gridIcon, { backgroundColor: '#FFF8E1' }]}>
-                <Ionicons name="trophy" size={20} color="#FFD700" />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.gridLabel}>{translations.rewards}</Text>
-                <Text style={styles.gridValue} numberOfLines={1}>₹{Number(onlyTotalRewards).toLocaleString()}</Text>
-              </View>
-            </View>
-          )}
         </View>
       </View>
     );
@@ -3109,14 +3103,16 @@ const SavingsDetail = () => {
   return (
     <View style={styles.container}>
       <StatusBar barStyle="dark-content" />
-      {/* Header Container that includes the top safe area with quaternary color */}
-      <View style={{ backgroundColor: theme.colors.quaternary || '#F2E6D2', zIndex: 10 }}>
+      {/* Unified V2 Header */}
+      <View style={{ backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderBottomColor: 'rgba(229, 169, 19, 0.25)', zIndex: 10 }}>
         <SafeAreaView edges={['top']} style={{ backgroundColor: 'transparent' }}>
-          <View style={[styles.header, { paddingTop: Platform.OS === 'ios' ? 0 : 8 }]}>
+          <View style={[styles.header, { paddingTop: Platform.OS === 'ios' ? 4 : 8, paddingBottom: 10 }]}>
             <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-              <Ionicons name="arrow-back" size={24} color={theme.colors.textDark || "#850111"} />
+              <Ionicons name="arrow-back" size={24} color="#1A1A1A" />
             </TouchableOpacity>
-            <Text style={styles.headerTitle}>{translations.schemeDetails}</Text>
+            <Text style={[styles.headerTitle, { color: '#1A1A1A', fontSize: 18, fontWeight: '700' }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+              {translations.schemeDetails}
+            </Text>
             <View style={{ width: 40 }} />
           </View>
         </SafeAreaView>
@@ -4592,6 +4588,98 @@ function getStyles(theme: any) { return StyleSheet.create({
   },
 
   // Grid Styles
+  ledgerCard: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 18,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: "rgba(229, 169, 19, 0.35)",
+    shadowColor: "#7B0D3E",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
+    gap: 12,
+  },
+  ledgerHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingBottom: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: "#F3EFE6",
+    gap: 10,
+  },
+  ledgerMiniLabel: {
+    fontSize: 10.5,
+    fontWeight: "600",
+    color: "#6B7280",
+    textTransform: "uppercase",
+    letterSpacing: 0.3,
+  },
+  ledgerAccountValue: {
+    fontSize: 15,
+    fontWeight: "800",
+    marginTop: 2,
+  },
+  ledgerTypePill: {
+    backgroundColor: "#FDF8FA",
+    borderWidth: 1,
+    borderColor: "rgba(229, 169, 19, 0.45)",
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 12,
+    maxWidth: "48%",
+  },
+  ledgerTypePillText: {
+    fontSize: 11.5,
+    fontWeight: "700",
+  },
+  ledgerMetricsRow: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  ledgerMetricBox: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "#FDF8FA",
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    borderWidth: 1,
+    borderColor: "rgba(229, 169, 19, 0.25)",
+  },
+  ledgerMetricValue: {
+    fontSize: 14,
+    fontWeight: "800",
+    color: "#1F2937",
+    marginTop: 1,
+  },
+  ledgerDatesRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    flexWrap: "wrap",
+    gap: 10,
+    paddingTop: 4,
+  },
+  ledgerDateItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  ledgerDateDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  ledgerDateValue: {
+    fontSize: 12.5,
+    fontWeight: "700",
+    color: "#1F2937",
+    marginTop: 1,
+  },
   gridContainer: {
     flexDirection: 'row',
     flexWrap: 'wrap',
