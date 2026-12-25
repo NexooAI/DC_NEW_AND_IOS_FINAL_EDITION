@@ -592,7 +592,7 @@ const styles = StyleSheet.create({
   title: {
     fontSize: moderateScale(16),
     fontWeight: "800",
-    color: "#850111", // Royal Temple Burgundy
+    color: "#7B0D3E", // Royal Temple Burgundy
     letterSpacing: 0.2,
   },
   viewAllBtn: {
@@ -603,7 +603,7 @@ const styles = StyleSheet.create({
   viewAllText: {
     fontSize: moderateScale(12.5),
     fontWeight: "700",
-    color: "#850111",
+    color: "#7B0D3E",
   },
   filterTabsScroll: {
     paddingHorizontal: moderateScale(16),
@@ -622,9 +622,9 @@ const styles = StyleSheet.create({
     borderColor: "#E2E8F0",
   },
   filterTabPillActive: {
-    backgroundColor: "#850111",
-    borderColor: "#850111",
-    shadowColor: "#850111",
+    backgroundColor: "#7B0D3E",
+    borderColor: "#7B0D3E",
+    shadowColor: "#7B0D3E",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.25,
     shadowRadius: 4,

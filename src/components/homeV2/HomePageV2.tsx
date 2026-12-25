@@ -278,7 +278,7 @@ export const HomePageV2: React.FC<HomePageV2Props> = ({
     }
   };
 
-  const primaryColor = theme?.colors?.primary || "#850111";
+  const primaryColor = theme?.colors?.primary || "#7B0D3E";
   const secondaryColor = theme?.colors?.secondary || "#D4AF37";
 
   return (
@@ -343,7 +343,7 @@ export const HomePageV2: React.FC<HomePageV2Props> = ({
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: "#850111", // Matches Royal Maroon Header seamless edge
+    backgroundColor: "#7B0D3E", // Matches Royal Maroon Header seamless edge
   },
   scrollView: {
     flex: 1,
@@ -368,7 +368,7 @@ const styles = StyleSheet.create({
   },
   poweredByLink: {
     fontSize: 11,
-    color: "#850111",
+    color: "#7B0D3E",
     fontWeight: "700",
   },
   bottomSpacer: {

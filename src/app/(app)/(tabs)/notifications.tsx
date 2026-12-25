@@ -95,9 +95,9 @@ const getCategoryColors = (type: string) => {
     case "offers":
     case "new_offer":
       return {
-        border: "#850111",
+        border: "#7B0D3E",
         bg: "#FFF1F2",
-        iconColor: "#850111",
+        iconColor: "#7B0D3E",
       };
     case "transaction":
     case "transactions":
@@ -136,9 +136,9 @@ const getCategoryColors = (type: string) => {
       };
     default:
       return {
-        border: "#850111",
+        border: "#7B0D3E",
         bg: "rgba(133, 1, 17, 0.08)",
-        iconColor: "#850111",
+        iconColor: "#7B0D3E",
       };
   }
 };
@@ -353,10 +353,10 @@ const NotificationItem = React.memo(
               </Text>
             </View>
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <Text style={{ fontSize: 12, fontWeight: '700', color: '#850111', marginRight: 4 }}>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: '#7B0D3E', marginRight: 4 }}>
                 {t("notificationViewRates")}
               </Text>
-              <Ionicons name="arrow-forward" size={14} color="#850111" />
+              <Ionicons name="arrow-forward" size={14} color="#7B0D3E" />
             </View>
           </View>
         </View>
@@ -437,7 +437,7 @@ const NotificationItem = React.memo(
             backgroundColor: isUnread ? '#FFFDF8' : '#FFFFFF',
             padding: 14,
             borderRadius: 16,
-            shadowColor: "#850111",
+            shadowColor: "#7B0D3E",
             shadowOffset: { width: 0, height: 1 },
             shadowOpacity: isUnread ? 0.06 : 0.03,
             shadowRadius: 5,
@@ -445,7 +445,7 @@ const NotificationItem = React.memo(
             borderWidth: 1,
             borderColor: isUnread ? 'rgba(212, 175, 55, 0.5)' : '#EFECE6',
             borderLeftWidth: isUnread ? 3.5 : 1,
-            borderLeftColor: isUnread ? '#850111' : '#EFECE6',
+            borderLeftColor: isUnread ? '#7B0D3E' : '#EFECE6',
             transform: [{ scale: pressed ? 0.99 : 1 }],
           })}
         >
@@ -460,8 +460,8 @@ const NotificationItem = React.memo(
               alignSelf: "flex-start",
               marginBottom: 8,
             }}>
-              <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: '#850111', marginRight: 5 }} />
-              <Text style={{ fontSize: 9.5, color: '#850111', fontWeight: "800", letterSpacing: 0.3 }}>{unreadLabel}</Text>
+              <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: '#7B0D3E', marginRight: 5 }} />
+              <Text style={{ fontSize: 9.5, color: '#7B0D3E', fontWeight: "800", letterSpacing: 0.3 }}>{unreadLabel}</Text>
             </View>
           )}
 
@@ -754,8 +754,8 @@ export default function NotificationsScreen() {
                 borderColor: 'rgba(212, 175, 55, 0.45)',
               }}
             >
-              <Ionicons name="checkmark-done-outline" size={14} color="#850111" style={{ marginRight: 4 }} />
-              <Text style={{ fontSize: 11, fontWeight: '700', color: '#850111' }}>
+              <Ionicons name="checkmark-done-outline" size={14} color="#7B0D3E" style={{ marginRight: 4 }} />
+              <Text style={{ fontSize: 11, fontWeight: '700', color: '#7B0D3E' }}>
                 {t("markAllRead") || "Read All"}
               </Text>
             </TouchableOpacity>
@@ -788,14 +788,14 @@ export default function NotificationsScreen() {
                     paddingVertical: 7,
                     borderRadius: 20,
                     borderWidth: 1,
-                    borderColor: isSelected ? '#850111' : 'rgba(212, 175, 55, 0.35)',
-                    backgroundColor: isSelected ? '#850111' : '#FFFFFF',
+                    borderColor: isSelected ? '#7B0D3E' : 'rgba(212, 175, 55, 0.35)',
+                    backgroundColor: isSelected ? '#7B0D3E' : '#FFFFFF',
                   }}
                 >
                   <Ionicons
                     name={option.icon as any}
                     size={14}
-                    color={isSelected ? '#FFDF00' : '#850111'}
+                    color={isSelected ? '#FFDF00' : '#7B0D3E'}
                     style={{ marginRight: 6 }}
                   />
                   <Text
@@ -1000,7 +1000,7 @@ export default function NotificationsScreen() {
                       <Ionicons name={pres.icon as any} size={22} color={catColors.iconColor} />
                     </View>
                     <View style={{ flex: 1 }}>
-                      <Text style={{ fontSize: 11, fontWeight: "700", color: "#850111", textTransform: "uppercase", letterSpacing: 0.5 }}>
+                      <Text style={{ fontSize: 11, fontWeight: "700", color: "#7B0D3E", textTransform: "uppercase", letterSpacing: 0.5 }}>
                         {pres.label}
                       </Text>
                       <Text style={{ fontSize: 17, fontWeight: "800", color: "#1A1A1A", marginTop: 2 }} numberOfLines={2}>
@@ -1102,7 +1102,7 @@ export default function NotificationsScreen() {
                         }}
                         style={{
                           flex: 1,
-                          backgroundColor: "#850111",
+                          backgroundColor: "#7B0D3E",
                           height: 48,
                           borderRadius: 14,
                           flexDirection: "row",
@@ -1119,7 +1119,7 @@ export default function NotificationsScreen() {
                         onPress={closeModal}
                         style={{
                           flex: 1,
-                          backgroundColor: "#850111",
+                          backgroundColor: "#7B0D3E",
                           height: 48,
                           borderRadius: 14,
                           alignItems: "center",

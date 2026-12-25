@@ -89,7 +89,7 @@ export const YourSavingsCardV2: React.FC<YourSavingsCardV2Props> = ({
             </View>
 
             <View style={styles.arrowCircle}>
-              <Ionicons name="arrow-forward" size={14} color="#850111" />
+              <Ionicons name="arrow-forward" size={14} color="#7B0D3E" />
             </View>
           </View>
         </LinearGradient>
@@ -105,7 +105,7 @@ const styles = StyleSheet.create({
   },
   cardWrapper: {
     borderRadius: moderateScale(16),
-    shadowColor: "#850111",
+    shadowColor: "#7B0D3E",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.06,
     shadowRadius: 6,
@@ -141,7 +141,7 @@ const styles = StyleSheet.create({
   title: {
     fontSize: moderateScale(14),
     fontWeight: "800",
-    color: "#850111", // Royal Burgundy
+    color: "#7B0D3E", // Royal Burgundy
     letterSpacing: 0.2,
   },
   subtitle: {

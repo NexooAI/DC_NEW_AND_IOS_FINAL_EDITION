@@ -100,6 +100,12 @@ export default function RootLayout() {
   useEffect(() => {
     try {
       Asset.loadAsync([
+        require("../../assets/images/logo.png"),
+        require("../../assets/images/logo_trans.png"),
+        require("../../assets/images/splashscreen_logo.png"),
+        require("../../assets/images/no-data2.png"),
+        require("../../assets/images/saveasmoneyproduct.png"),
+        require("../../assets/images/digigoldproduct.png"),
         require("../../assets/images/luxury_gold_coin.png"),
         require("../../assets/images/silver_coin_badge.png"),
         require("../../assets/images/gold_coin_badge.png"),

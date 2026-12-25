@@ -87,7 +87,7 @@ export default function RateChart() {
                 shadowOpacity: 0,
                 height: Platform.OS === "android" ? 48 : 44,
             },
-            headerTintColor: theme.colors.textDark || "#850111",
+            headerTintColor: theme.colors.textDark || "#7B0D3E",
             headerTitleAlign: "center",
             headerTitleStyle: {
                 fontWeight: "700",
@@ -598,7 +598,7 @@ export default function RateChart() {
                                                 left: boxX,
                                                 top: boxY,
                                                 width: boxW,
-                                                backgroundColor: "#850111",
+                                                backgroundColor: "#7B0D3E",
                                                 borderRadius: 8,
                                                 paddingVertical: 4,
                                                 paddingHorizontal: 8,
@@ -1003,7 +1003,7 @@ function getStyles(theme: any) {
         tooltipValue: {
             fontSize: 13,
             fontWeight: "800",
-            color: "#850111",
+            color: "#7B0D3E",
         },
         tooltipLabel: {
             fontSize: 10,

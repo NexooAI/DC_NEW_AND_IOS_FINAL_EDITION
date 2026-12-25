@@ -1318,7 +1318,7 @@ export default function Login() {
             >
               <Pressable onPress={Keyboard.dismiss} style={{ flex: 1, width: "100%" }}>
                 <LinearGradient
-                  colors={["#850111", "#5A000B", "#3B0006"]}
+                  colors={(theme.colors.gradientPrimaryDark as [string, string, ...string[]]) || ["#141B38", "#0E1328", "#070A16"]}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 1 }}
                   style={{
@@ -1399,7 +1399,7 @@ export default function Login() {
                       width: 146,
                       height: 146,
                       borderRadius: 32,
-                      backgroundColor: '#5A000B',
+                      backgroundColor: '#4A0724',
                       justifyContent: 'center',
                       alignItems: 'center',
                       zIndex: 2,
@@ -1465,7 +1465,7 @@ export default function Login() {
                         variant="title"
                         size="lg"
                         weight="bold"
-                        color="#850111"
+                        color={theme.colors.primary}
                         align="center"
                         truncateMode="double"
                         style={[registerStyles.pageTitle, { marginBottom: 4 }]}
@@ -1503,7 +1503,7 @@ export default function Login() {
                         </View>
                         <ResponsiveButton
                           title={loading ? t("processing") : t("getOtp")}
-                          backgroundColor="#850111"
+                          backgroundColor={theme.colors.primary}
                           textColor="#FFFFFF"
                           variant="secondary"
                           size="md"
@@ -1522,7 +1522,7 @@ export default function Login() {
                               borderColor: "#D4AF37",
                               overflow: "hidden",
                               marginTop: spacing.lg,
-                              shadowColor: "#850111",
+                              shadowColor: theme.colors.primary,
                               shadowOffset: { width: 0, height: 3 },
                               shadowOpacity: 0.2,
                               shadowRadius: 6,
@@ -1689,10 +1689,10 @@ export default function Login() {
                                     justifyContent: "center",
                                     borderWidth: 1.5,
                                     borderRadius: 12,
-                                    borderColor: otpCode.length === index ? "#850111" : "rgba(212, 175, 55, 0.45)",
+                                    borderColor: otpCode.length === index ? "#7B0D3E" : "rgba(212, 175, 55, 0.45)",
                                     backgroundColor: "#FFFDF9",
                                     // 3D Shadow properties
-                                    shadowColor: "#850111",
+                                    shadowColor: theme.colors.primary,
                                     shadowOffset: { width: 0, height: 2 },
                                     shadowOpacity: 0.08,
                                     shadowRadius: 4,
@@ -1704,7 +1704,7 @@ export default function Login() {
                                   variant="title"
                                   size="lg"
                                   weight="bold"
-                                  color="#850111"
+                                  color={theme.colors.primary}
                                   style={{
                                     fontSize: isSmallScreen ? 20 : 22,
                                   }}

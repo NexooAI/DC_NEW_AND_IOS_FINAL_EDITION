@@ -18,7 +18,7 @@ export const SegmentedTabsV2: React.FC<SegmentedTabsV2Props> = ({
 }) => {
   const { t } = useTranslation();
   const theme = useAppTheme();
-  const primaryColor = theme?.colors?.primary || "#850111";
+  const primaryColor = theme?.colors?.primary || "#7B0D3E";
 
   const tabs: { key: RewardsTabType; label: string; badge?: number }[] = [
     {

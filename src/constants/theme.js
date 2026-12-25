@@ -1,5 +1,17 @@
 const { themeConfig } = require('./theme.config');
 
+const shiftHex = (hex, amount) => {
+  const normalized = (hex || "#141B38").replace("#", "");
+  const full = normalized.length === 3
+    ? normalized.split("").map((c) => c + c).join("")
+    : normalized;
+  const clamp = (n) => Math.max(0, Math.min(255, n));
+  const r = clamp(parseInt(full.slice(0, 2), 16) + amount);
+  const g = clamp(parseInt(full.slice(2, 4), 16) + amount);
+  const b = clamp(parseInt(full.slice(4, 6), 16) + amount);
+  return `#${[r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+};
+
 const withAlpha = (hex, alpha) => {
   const normalized = hex.replace("#", "");
   const value = normalized.length === 3
@@ -139,8 +151,8 @@ const createThemeColors = (basePalette, overrides = {}) => {
 const lightPalette = createThemeColors({
   primary: themeConfig.primaryColor || "#a3203a",
   secondary: themeConfig.secondaryColor || "#D4AF37",
-  tertiary: "#F2B8C6",
-  quaternary: "#F8F5EC",
+  tertiary: themeConfig.tertiaryColor || "#FCE4EC",
+  quaternary: themeConfig.quaternaryColor || "#FDF8FA",
   bgBlackHeavy: "rgba(0, 0, 0, 0.85)",
   bgBlackMedium: "rgba(0, 0, 0, 0.5)",
   background: "#fafafa",
@@ -166,8 +178,16 @@ const lightPalette = createThemeColors({
   white: "#ffffff",
   black: "#000000",
   transparent: "transparent",
-  gradientPrimary: [themeConfig.primaryColor || "#5B0E2D", "#7A143C", "#D4AF37"],
-  gradientPrimaryDark: [themeConfig.primaryColor || "#5B0E2D", "#3D081D", "#20030E"],
+  gradientPrimary: [
+    themeConfig.primaryColor || "#141B38",
+    shiftHex(themeConfig.primaryColor || "#141B38", 22),
+    themeConfig.secondaryColor || "#E5A913",
+  ],
+  gradientPrimaryDark: [
+    themeConfig.primaryColor || "#141B38",
+    shiftHex(themeConfig.primaryColor || "#141B38", -12),
+    shiftHex(themeConfig.primaryColor || "#141B38", -24),
+  ],
   gradientSuccess: ["#10b981", "#059669", "#047857"],
   gradientGold: [themeConfig.secondaryColor || "#D4AF37", "#faeba0"],
   gradientRed: ["#ef4444", "#dc2626"],

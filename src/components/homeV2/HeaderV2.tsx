@@ -58,7 +58,7 @@ export const HeaderV2: React.FC<HeaderV2Props> = ({
     }
   };
 
-  const primaryColor = theme.colors.primary || "#850111";
+  const primaryColor = theme.colors.primary || "#7B0D3E";
   const secondaryColor = theme.colors.secondary || "#D4AF37";
 
   return (
@@ -67,8 +67,17 @@ export const HeaderV2: React.FC<HeaderV2Props> = ({
       <View style={styles.brandContainer}>
         <Image
           source={logoSource}
-          style={[styles.logo, activeFestivalLogoUrl && !festivalLogoFailed ? { borderRadius: 8 } : null]}
+          style={[
+            styles.logo,
+            {
+              borderRadius: 10,
+              backgroundColor: "#FFFFFF",
+              borderWidth: 1,
+              borderColor: secondaryColor,
+            },
+          ]}
           resizeMode="contain"
+          fadeDuration={0}
           onError={() => setFestivalLogoFailed(true)}
         />
         <View style={styles.brandTextContainer}>
@@ -134,7 +143,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: moderateScale(14),
     paddingTop: Platform.OS === "android" ? moderateScale(8) : moderateScale(4),
     paddingBottom: moderateScale(10),
-    backgroundColor: "#850111", // Royal Temple Burgundy
+    backgroundColor: "#7B0D3E", // Royal Temple Burgundy
     borderBottomWidth: 1.5,
     borderBottomColor: "#D4AF37", // Sacred Gold Border
   },
@@ -195,10 +204,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingHorizontal: 3,
     borderWidth: 1.5,
-    borderColor: "#850111",
+    borderColor: "#7B0D3E",
   },
   badgeText: {
-    color: "#850111", // Maroon text on Gold Badge
+    color: "#7B0D3E", // Maroon text on Gold Badge
     fontSize: 9,
     fontWeight: "800",
   },

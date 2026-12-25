@@ -163,7 +163,7 @@ export const LiveRatesCardV2: React.FC<LiveRatesCardV2Props> = ({
               <Text style={styles.goldUnitText}> {t("perGram", { defaultValue: "/ gm" })}</Text>
             </Text>
             <View style={styles.timeBadgeContainer}>
-              <Ionicons name="time-outline" size={10} color="#850111" />
+              <Ionicons name="time-outline" size={10} color="#7B0D3E" />
               <Text style={styles.goldTodayText}>{formattedTime || t("today", { defaultValue: "Today" })}</Text>
             </View>
           </View>
@@ -245,7 +245,7 @@ const styles = StyleSheet.create({
   goldCard: {
     borderColor: "#D4AF37", // Sacred Heritage Gold Border
     borderWidth: 1.5,
-    shadowColor: "#850111", // Warm Temple Maroon Glow
+    shadowColor: "#7B0D3E", // Warm Temple Maroon Glow
     shadowOpacity: 0.08,
     shadowRadius: 8,
     elevation: 3,
@@ -271,7 +271,7 @@ const styles = StyleSheet.create({
   goldRateType: {
     fontSize: moderateScale(11),
     fontWeight: "800",
-    color: "#850111", // Royal Temple Maroon
+    color: "#7B0D3E", // Royal Temple Maroon
     marginBottom: 1,
     letterSpacing: 0.2,
   },
@@ -298,7 +298,7 @@ const styles = StyleSheet.create({
   goldTodayText: {
     fontSize: moderateScale(9),
     fontWeight: "600",
-    color: "#850111",
+    color: "#7B0D3E",
     marginLeft: 2,
   },
   bottomRow: {
@@ -332,7 +332,7 @@ const styles = StyleSheet.create({
   goldUnitText: {
     fontSize: moderateScale(11),
     fontWeight: "700",
-    color: "#850111",
+    color: "#7B0D3E",
   },
 });
 

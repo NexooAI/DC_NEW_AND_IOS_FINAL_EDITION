@@ -1111,6 +1111,7 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
           source={require("../../../../../assets/images/no-data2.png")}
           style={styles.emptyStateImage}
           resizeMode="contain"
+          fadeDuration={0}
         />
         <Text style={styles.emptyStateTitle}>
           {translations.noActiveSchemes || "No Active Schemes"}

@@ -424,7 +424,7 @@ export default function CustomBottomBar(_props?: any) {
             );
           }
 
-          const activeColor = "#FFD700";
+          const activeColor = theme.colors.secondary || "#E5A913";
           const inactiveColor = "#FFFFFF";
           const itemColor = isActive ? activeColor : inactiveColor;
 
@@ -512,7 +512,7 @@ export default function CustomBottomBar(_props?: any) {
       glassEffectStyle="regular"
       colorScheme="dark"
       isInteractive
-      tintColor="rgba(133, 1, 17, 0.72)"
+      tintColor={theme.colors.primary || "#7B0D3E"}
       onLayout={handleBarLayout}
       style={[styles.gradientContainer, styles.floatingGradient, styles.liquidGlassBar]}
     >
@@ -523,9 +523,11 @@ export default function CustomBottomBar(_props?: any) {
     <LinearGradient
       colors={
         isFloating
-          ? Platform.OS === "ios"
-            ? ["rgba(133, 1, 17, 0.72)", "rgba(77, 0, 10, 0.78)", "rgba(46, 0, 5, 0.82)"]
-            : [theme.colors.primary || "#850111", "#4D000A", "#2E0005"]
+          ? (theme.colors.gradientPrimaryDark as [string, string, ...string[]]) || [
+              theme.colors.primary || "#141B38",
+              "#0E1328",
+              "#070A16",
+            ]
           : [theme.colors.primary, theme.colors.primary, theme.colors.primary]
       }
       onLayout={handleBarLayout}

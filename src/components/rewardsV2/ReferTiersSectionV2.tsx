@@ -59,7 +59,7 @@ export const ReferTiersSectionV2: React.FC = () => {
           {/* Step 3 */}
           <View style={styles.timelineItem}>
             <View style={[styles.timelineIconCircle, { backgroundColor: "#FCE4EC" }]}>
-              <FontAwesome5 name="gift" size={20} color="#850111" />
+              <FontAwesome5 name="gift" size={20} color="#7B0D3E" />
             </View>
             <Text style={styles.stepNumber}>3</Text>
             <Text style={styles.timelineTitle}>

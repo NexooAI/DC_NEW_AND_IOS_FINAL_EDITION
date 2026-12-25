@@ -1,8 +1,8 @@
 
 const themeConfig = {
   customerName: "Sri Ganapathy Jewel City",
-  primaryColor: "#5B0E2D",
-  secondaryColor: "#D4AF37",
+  primaryColor: "#7B0D3E",
+  secondaryColor: "#E5A913",
   splashBackgroundColor: "#ffffff",
   adaptiveIconBackgroundColor: "#ffffff",
   splashLogo: "./assets/images/splashscreen_logo.png",

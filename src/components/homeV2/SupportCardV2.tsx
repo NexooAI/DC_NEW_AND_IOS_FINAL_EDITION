@@ -49,7 +49,7 @@ export const SupportCardV2: React.FC<SupportCardV2Props> = ({ onPress }) => {
     }
   };
 
-  const primaryColor = theme?.colors?.primary || "#850111";
+  const primaryColor = theme?.colors?.primary || "#7B0D3E";
 
   return (
     <View style={styles.container}>
@@ -99,7 +99,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: moderateScale(14),
     borderWidth: 1,
     borderColor: "rgba(212, 175, 55, 0.35)",
-    shadowColor: "#850111",
+    shadowColor: "#7B0D3E",
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.04,
     shadowRadius: 4,
@@ -120,7 +120,7 @@ const styles = StyleSheet.create({
   title: {
     fontSize: moderateScale(14),
     fontWeight: "800",
-    color: "#850111",
+    color: "#7B0D3E",
   },
   subtitle: {
     fontSize: moderateScale(11),
@@ -132,11 +132,11 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     borderWidth: 1,
-    borderColor: "#850111",
+    borderColor: "#7B0D3E",
     paddingHorizontal: moderateScale(12),
     paddingVertical: moderateScale(6),
     borderRadius: moderateScale(20),
-    backgroundColor: "#850111",
+    backgroundColor: "#7B0D3E",
     gap: moderateScale(4),
   },
   actionText: {

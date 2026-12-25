@@ -510,7 +510,7 @@ export default function Register() {
     <View
       style={{
         flex: 1,
-        backgroundColor: "#850111",
+        backgroundColor: "#7B0D3E",
       }}
     >
       <StatusBar barStyle="light-content" />
@@ -631,7 +631,7 @@ export default function Register() {
                         elevation: 4,
                       }}
                     >
-                      <Ionicons name="arrow-back" size={22} color="#850111" />
+                      <Ionicons name="arrow-back" size={22} color="#7B0D3E" />
                     </TouchableOpacity>
                   </View>
                 </View>
@@ -667,7 +667,7 @@ export default function Register() {
                   <View style={{ width: '100%' }}>
                     {/* Title and Subtitle inside the ivory card */}
                     <View style={{ marginBottom: 20 }}>
-                      <Text style={{ color: '#850111', fontSize: 22, fontWeight: 'bold', marginBottom: 6 }}>
+                      <Text style={{ color: '#7B0D3E', fontSize: 22, fontWeight: 'bold', marginBottom: 6 }}>
                         {t("createAccount") || "Create Your Account"}
                       </Text>
                       <Text style={{ color: '#B8860B', fontSize: 14, fontWeight: '600' }}>
@@ -694,7 +694,7 @@ export default function Register() {
                               borderWidth: 1,
                               borderColor: '#D4AF37',
                               overflow: 'hidden',
-                              shadowColor: '#850111',
+                              shadowColor: '#7B0D3E',
                               shadowOffset: { width: 0, height: 3 },
                               shadowOpacity: 0.2,
                               shadowRadius: 6,
@@ -706,7 +706,7 @@ export default function Register() {
                           disabled={loading}
                         >
                           <LinearGradient
-                            colors={["#850111", "#63010D"]}
+                            colors={["#7B0D3E", "#63010D"]}
                             start={{ x: 0, y: 0 }}
                             end={{ x: 1, y: 0 }}
                             style={[registerStyles.gradientButton, { borderRadius: 12 }]}
@@ -731,7 +731,7 @@ export default function Register() {
                       </>
                     ) : (
                       <View style={registerStyles.otpContainer}>
-                        <Text style={[registerStyles.otpTitle, { color: "#850111" }]}>
+                        <Text style={[registerStyles.otpTitle, { color: "#7B0D3E" }]}>
                           {t("enterOtp")}
                         </Text>
                         <Text style={[registerStyles.otpSentText, { color: "#B8860B" }]}>
@@ -750,7 +750,7 @@ export default function Register() {
                                   {
                                     borderColor: "rgba(212, 175, 55, 0.55)",
                                     backgroundColor: "#FFFDF9",
-                                    color: "#850111",
+                                    color: "#7B0D3E",
                                     borderRadius: 12,
                                   },
                                 ]}
@@ -774,7 +774,7 @@ export default function Register() {
                             <Feather
                               name={showOtp ? "eye-off" : "eye"}
                               size={24}
-                              color="#850111"
+                              color="#7B0D3E"
                             />
                           </TouchableOpacity>
                         </View>

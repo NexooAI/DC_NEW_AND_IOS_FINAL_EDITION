@@ -241,7 +241,7 @@ const styles = StyleSheet.create({
   badgeContainer: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#850111",
+    backgroundColor: "#7B0D3E",
     paddingHorizontal: moderateScale(8),
     paddingVertical: moderateScale(4),
     borderRadius: moderateScale(12),
@@ -280,7 +280,7 @@ const styles = StyleSheet.create({
     marginLeft: moderateScale(6),
   },
   counterText: {
-    color: "#850111",
+    color: "#7B0D3E",
     fontSize: moderateScale(9),
     fontWeight: "800",
   },

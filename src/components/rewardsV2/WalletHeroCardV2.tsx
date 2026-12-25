@@ -91,11 +91,11 @@ export const WalletHeroCardV2: React.FC<WalletHeroCardV2Props> = ({
                 colors={["#FFFFFF", "#FFF8E1"]}
                 style={styles.redeemBtnGradient}
               >
-                <FontAwesome5 name="gift" size={13} color="#850111" style={{ marginRight: 6 }} />
+                <FontAwesome5 name="gift" size={13} color="#7B0D3E" style={{ marginRight: 6 }} />
                 <Text style={styles.redeemBtnText}>
                   {t("redeemNow") || t("redeemPoints") || "Redeem Now"}
                 </Text>
-                <Ionicons name="chevron-forward" size={14} color="#850111" />
+                <Ionicons name="chevron-forward" size={14} color="#7B0D3E" />
               </LinearGradient>
             </TouchableOpacity>
           </View>
@@ -252,7 +252,7 @@ const styles = StyleSheet.create({
   redeemBtnText: {
     fontSize: 12,
     fontWeight: "800",
-    color: "#850111",
+    color: "#7B0D3E",
     marginRight: 2,
   },
   rightCol: {

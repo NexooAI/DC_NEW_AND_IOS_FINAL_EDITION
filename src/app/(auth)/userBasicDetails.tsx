@@ -1168,7 +1168,7 @@ export default function BasicDetailsForm() {
               <Pressable onPress={Keyboard.dismiss} style={{ flex: 1, width: "100%" }}>
                 {/* Header Back Button */}
                 <LinearGradient
-                  colors={["#850111", "#5A000B", "#3B0006"]}
+                  colors={["#7B0D3E", "#4A0724", "#36051A"]}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 1 }}
                   style={{
@@ -1263,7 +1263,7 @@ export default function BasicDetailsForm() {
                         elevation: 4,
                       }}
                     >
-                      <Ionicons name="arrow-back" size={22} color="#850111" />
+                      <Ionicons name="arrow-back" size={22} color="#7B0D3E" />
                     </TouchableOpacity>
 
                     {/* Compact Centered Logo in same row */}
@@ -1272,7 +1272,7 @@ export default function BasicDetailsForm() {
                         width: 60,
                         height: 60,
                         borderRadius: 16,
-                        backgroundColor: '#5A000B',
+                        backgroundColor: '#4A0724',
                         justifyContent: 'center',
                         alignItems: 'center',
                         shadowColor: '#D4AF37',
@@ -1921,7 +1921,7 @@ export default function BasicDetailsForm() {
                             ? t("processing")
                             : t("continueToMpinSetup") || "Continue to MPIN Setup"
                         }
-                        backgroundColor="#850111"
+                        backgroundColor="#7B0D3E"
                         textColor="#FFFFFF"
                         variant="secondary"
                         size="md"
@@ -1938,7 +1938,7 @@ export default function BasicDetailsForm() {
                             borderRadius: 12,
                             borderWidth: 1,
                             borderColor: "#D4AF37",
-                            shadowColor: "#850111",
+                            shadowColor: "#7B0D3E",
                             shadowOffset: { width: 0, height: 3 },
                             shadowOpacity: 0.2,
                             shadowRadius: 6,

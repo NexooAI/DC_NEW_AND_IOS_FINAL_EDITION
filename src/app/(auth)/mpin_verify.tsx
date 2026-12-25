@@ -1157,7 +1157,7 @@ export default function MpinVerify() {
           <Pressable onPress={Keyboard.dismiss} style={{ flex: 1 }}>
             <View style={styles.container}>
               <LinearGradient
-                colors={["#850111", "#5A000B", "#3B0006"]}
+                colors={["#7B0D3E", "#4A0724", "#36051A"]}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
                 style={{
@@ -1237,7 +1237,7 @@ export default function MpinVerify() {
                     width: 136,
                     height: 136,
                     borderRadius: 30,
-                    backgroundColor: '#5A000B',
+                    backgroundColor: '#4A0724',
                     justifyContent: 'center',
                     alignItems: 'center',
                     zIndex: 2,
@@ -1390,7 +1390,7 @@ export default function MpinVerify() {
                         colors={
                           isLocked
                             ? ["#cccccc", "#dddddd"]
-                            : ["#850111", "#63010D"]
+                            : ["#7B0D3E", "#63010D"]
                         }
                         start={{ x: 0, y: 0 }}
                         end={{ x: 1, y: 0 }}
@@ -1421,7 +1421,7 @@ export default function MpinVerify() {
                       onPress={handleBiometricPress}
                       disabled={loading || isLocked}
                     >
-                      <Icon name="fingerprint" size={40} color="#850111" />
+                      <Icon name="fingerprint" size={40} color="#7B0D3E" />
                       <Text style={styles.biometricText}>
                         {Platform.OS === 'ios' ? (t('faceIdTouchId') || 'Face ID / Touch ID') : (t('biometricLogin') || 'Biometric Login')}
                       </Text>
@@ -1640,7 +1640,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   mpinTitle: {
-    color: "#850111",
+    color: "#7B0D3E",
     fontSize: 26,
     fontWeight: "bold",
     marginBottom: 8,
@@ -1672,9 +1672,9 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     textAlign: "center",
     fontSize: 24,
-    color: "#850111",
+    color: "#7B0D3E",
     backgroundColor: "#FFFDF9",
-    shadowColor: "#850111",
+    shadowColor: "#7B0D3E",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.08,
     shadowRadius: 4,
@@ -1683,12 +1683,12 @@ const styles = StyleSheet.create({
   otpInputEmpty: {
     borderColor: "rgba(212, 175, 55, 0.45)",
     backgroundColor: "#FFFDF9",
-    color: "#850111",
+    color: "#7B0D3E",
   },
   otpInputFilled: {
-    borderColor: "#850111",
+    borderColor: "#7B0D3E",
     backgroundColor: "#FFFDF9",
-    color: "#850111",
+    color: "#7B0D3E",
   },
   otpInputDisabled: {
     borderColor: COLORS.grey,
