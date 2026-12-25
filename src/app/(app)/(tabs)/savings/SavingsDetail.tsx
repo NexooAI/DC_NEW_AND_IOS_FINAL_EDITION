@@ -380,23 +380,6 @@ const SavingsDetail = () => {
   const [showLockedDates, setShowLockedDates] = useState(false);
   const [expandedMonths, setExpandedMonths] = useState<Record<string, boolean>>({});
 
-  const totalSelectedAmount = useMemo(() => {
-    if (selectedPayments.length === 0) return 0;
-    const rawEmi =
-      missedApiData?.installmentAmount ??
-      (Number(selectedPayments[0]?.amount) > 0 ? selectedPayments[0].amount : null) ??
-      params.emiAmount ??
-      inversement?.chits?.monthlyInstallment ??
-      inversement?.installmentAmount ??
-      0;
-    const emi = Number(rawEmi) || 0;
-    const missedSum = selectedPayments.reduce(
-      (sum, item) => sum + (Number(item?.amount) > 0 ? Number(item.amount) : emi),
-      0
-    );
-    return missedSum + (includeTodayWithMissed ? emi : 0);
-  }, [selectedPayments, includeTodayWithMissed, missedApiData?.installmentAmount, params.emiAmount, inversement]);
-
 
 
   const schemesData = useMemo(() => {
@@ -1435,28 +1418,52 @@ const SavingsDetail = () => {
         };
       }
 
-      const lockedMapped = (missedApiData.lockedInstallments || []).map((item: any, idx: number) => ({
-        monthNumber: idx + 1,
-        installmentNumber: idx + 1,
-        dueDate: item.missedDate,
-        amount: Number(item.amount ?? missedApiData.installmentAmount ?? defaultEmiAmount) || 0,
-        status: "LOCKED",
-        isAllowed: false,
-        missedPaymentId: item.missedPaymentId,
-        lockReason: item.lockReason,
-      }));
+      const slotByDueDate = new Map<string, number>();
+      (Array.isArray(advancePayments) ? advancePayments : []).forEach((s: any) => {
+        const key = getCalendarDateKey(s?.dueDate || s?.due_date || s?.date);
+        const slotNum = Number(s?.installmentNumber ?? s?.monthNumber);
+        if (key && Number.isFinite(slotNum) && slotNum > 0 && !slotByDueDate.has(key)) {
+          slotByDueDate.set(key, slotNum);
+        }
+      });
+
+      const resolveSlotNumber = (item: any, fallbackNum: number) => {
+        const key = getCalendarDateKey(item?.missedDate);
+        const matched = key ? slotByDueDate.get(key) : undefined;
+        const explicit = Number(item?.installmentNumber ?? item?.monthNumber);
+        if (matched && matched > 0) return matched;
+        if (Number.isFinite(explicit) && explicit > 0) return explicit;
+        return fallbackNum;
+      };
+
+      const lockedMapped = (missedApiData.lockedInstallments || []).map((item: any, idx: number) => {
+        const slotNum = resolveSlotNumber(item, idx + 1);
+        return {
+          monthNumber: slotNum,
+          installmentNumber: slotNum,
+          dueDate: item.missedDate,
+          amount: Number(item.amount ?? missedApiData.installmentAmount ?? defaultEmiAmount) || 0,
+          status: "LOCKED",
+          isAllowed: false,
+          missedPaymentId: item.missedPaymentId,
+          lockReason: item.lockReason,
+        };
+      });
 
       const payableOffset = lockedMapped.length;
-      const payableMapped = (missedApiData.payableInstallments || []).map((item: any, idx: number) => ({
-        monthNumber: payableOffset + idx + 1,
-        installmentNumber: payableOffset + idx + 1,
-        dueDate: item.missedDate,
-        amount: Number(item.amount ?? missedApiData.installmentAmount ?? defaultEmiAmount) || 0,
-        status: "PENDING",
-        isAllowed: true,
-        missedPaymentId: item.missedPaymentId,
-        stepIndex: item.stepIndex ?? idx + 1,
-      }));
+      const payableMapped = (missedApiData.payableInstallments || []).map((item: any, idx: number) => {
+        const slotNum = resolveSlotNumber(item, payableOffset + idx + 1);
+        return {
+          monthNumber: slotNum,
+          installmentNumber: slotNum,
+          dueDate: item.missedDate,
+          amount: Number(item.amount ?? missedApiData.installmentAmount ?? defaultEmiAmount) || 0,
+          status: "PENDING",
+          isAllowed: true,
+          missedPaymentId: item.missedPaymentId,
+          stepIndex: item.stepIndex ?? idx + 1,
+        };
+      });
 
       return buildMissedPaymentSummary([...lockedMapped, ...payableMapped], {
         defaultEmiAmount: Number(missedApiData.installmentAmount ?? defaultEmiAmount) || 0,
@@ -1485,6 +1492,25 @@ const SavingsDetail = () => {
       allowedLimit,
     });
   }, [missedApiData, advancePayments, installmentInfo.frequencyType, apiResponseMeta, inversement, schemesData, params.emiAmount]);
+
+  const totalSelectedAmount = useMemo(() => {
+    if (selectedPayments.length === 0) return 0;
+    const rawEmi =
+      missedApiData?.installmentAmount ??
+      (Number(selectedPayments[0]?.amount) > 0 ? selectedPayments[0].amount : null) ??
+      params.emiAmount ??
+      inversement?.chits?.monthlyInstallment ??
+      inversement?.installmentAmount ??
+      0;
+    const emi = Number(rawEmi) || 0;
+    const missedSum = selectedPayments.reduce(
+      (sum, item) => sum + (Number(item?.amount) > 0 ? Number(item.amount) : emi),
+      0
+    );
+    const includeCurrentCount =
+      includeTodayWithMissed && selectedPayments.length === missedPaymentSummary.allowedCount ? 1 : 0;
+    return missedSum + includeCurrentCount * emi;
+  }, [selectedPayments, includeTodayWithMissed, missedPaymentSummary.allowedCount, missedApiData?.installmentAmount, params.emiAmount, inversement]);
 
   const getProgressPercentage = () => {
     const total = installmentInfo.total || 1;
@@ -1749,6 +1775,46 @@ const SavingsDetail = () => {
     return applyLockedMissedMarkers(fallbackUnits);
   }, [apiResponseMeta?.hybridStatus, apiResponseMeta?.schedule, apiResponseMeta?.paymentStatus, chronologicalPayments, installmentInfo.frequencyType, installmentInfo.total, inversement, isFlexi, isHybrid, missedPaymentSummary.items, missedPaymentSummary.unallowedCount, params.joiningDate, params.maturityDate]);
 
+  const scrollJourneyToCurrent = useCallback(
+    (viewportW: number, animated = true) => {
+      if (viewportW <= 0 || paymentJourney.length === 0 || !journeyScrollRef.current) return;
+      const currentIdx = paymentJourney.findIndex((u) => u.isCurrentPeriod);
+      const todayKey = getCalendarDateKey(new Date());
+      const todayIdx = todayKey ? paymentJourney.findIndex((u) => getCalendarDateKey(u.date) === todayKey) : -1;
+      const fallbackIdx = paymentJourney.reduce(
+        (last, u, i) => (u.status === "paid" || u.status === "missed" ? i : last),
+        0
+      );
+      const targetIdx = currentIdx >= 0 ? currentIdx : todayIdx >= 0 ? todayIdx : fallbackIdx;
+      if (targetIdx < 0) return;
+      let offsetBefore = 0;
+      for (let i = 0; i < targetIdx; i++) {
+        offsetBefore += (paymentJourney[i]?.phase === "fixed" ? 48 : 12) + 3;
+      }
+      const unitW = paymentJourney[targetIdx]?.phase === "fixed" ? 48 : 12;
+      const offsetX = Math.max(0, offsetBefore - (viewportW - unitW) / 2);
+      journeyScrollRef.current.scrollTo({ x: offsetX, animated });
+    },
+    [paymentJourney]
+  );
+
+  useEffect(() => {
+    if (journeyViewportWidth <= 0 || paymentJourney.length === 0) return;
+    const timer = setTimeout(() => scrollJourneyToCurrent(journeyViewportWidth, true), 60);
+    return () => clearTimeout(timer);
+  }, [journeyViewportWidth, paymentJourney, scrollJourneyToCurrent]);
+
+  const journeyShortDates = useMemo(() => {
+    return paymentJourney.map((unit) => {
+      if (unit.label.startsWith("M")) {
+        const mon = unit.date.toLocaleDateString("en-US", { month: "short" });
+        const yr = String(unit.date.getFullYear()).slice(-2);
+        return `${mon} '${yr}`;
+      }
+      return unit.date.toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
+    });
+  }, [paymentJourney]);
+
   const activeBonusSlab = useMemo(() => {
     if (bonusSlabs.length === 0 || paymentJourney.length === 0) return null;
     const elapsedDays = Math.max(1, Math.floor((Date.now() - paymentJourney[0].date.getTime()) / 86400000) + 1);
@@ -2011,7 +2077,9 @@ const SavingsDetail = () => {
 
   const handlePayAllPress = () => {
     const allowedPayments = missedPaymentSummary.items.filter((p) => p.isAllowed);
+    const isCurrentAlreadyPaid = paymentJourney.some((u) => u.isCurrentPeriod && u.status === "paid");
     setSelectedPayments(allowedPayments);
+    setIncludeTodayWithMissed(!isCurrentAlreadyPaid && allowedPayments.length > 0);
     setMissedSelectionHint(null);
     setShowPayAllModal(true);
   };
@@ -2349,28 +2417,14 @@ const SavingsDetail = () => {
                 if (w > 0 && w !== journeyViewportWidth) setJourneyViewportWidth(w);
               }}
               onContentSizeChange={() => {
-                if (journeyViewportWidth <= 0 || paymentJourney.length === 0) return;
-                const currentIdx = paymentJourney.findIndex((u) => u.isCurrentPeriod);
-                const fallbackIdx = paymentJourney.reduce(
-                  (last, u, i) => (u.status === "paid" || u.status === "missed" ? i : last),
-                  0
-                );
-                const targetIdx = currentIdx >= 0 ? currentIdx : fallbackIdx;
-                if (targetIdx < 0) return;
-                let offsetBefore = 0;
-                for (let i = 0; i < targetIdx; i++) {
-                  offsetBefore += (paymentJourney[i]?.phase === "fixed" ? 48 : 12) + 3;
+                if (typeof scrollJourneyToCurrent === "function") {
+                  scrollJourneyToCurrent(journeyViewportWidth, false);
                 }
-                const unitW = paymentJourney[targetIdx]?.phase === "fixed" ? 48 : 12;
-                const offsetX = Math.max(0, offsetBefore - (journeyViewportWidth - unitW) / 2);
-                journeyScrollRef.current?.scrollTo({ x: offsetX, animated: false });
               }}
             >
               <View style={styles.journeyTrack}>
-                {paymentJourney.map((unit) => {
-                  const shortDate = unit.label.startsWith("M")
-                    ? unit.date.toLocaleDateString("en-US", { month: "short", year: "2-digit" })
-                    : unit.date.toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
+                {paymentJourney.map((unit, idx) => {
+                  const shortDate = journeyShortDates[idx] || "";
                   return (
                     <TouchableOpacity
                       key={unit.key}
@@ -2727,15 +2781,20 @@ const SavingsDetail = () => {
           </View>
         )}
 
-        {/* Include Today's Payment Checkbox (Only enabled when ALL allowed missed installments are selected) */}
+        {/* Include Today's Payment Checkbox (auto-selects all allowed missed installments above when checked) */}
         {missedPaymentSummary.allowedCount > 0 && (
           <TouchableOpacity
-            style={[
-              styles.includeTodayBox,
-              selectedPayments.length < missedPaymentSummary.allowedCount && { opacity: 0.55 },
-            ]}
-            disabled={selectedPayments.length < missedPaymentSummary.allowedCount}
-            onPress={() => setIncludeTodayWithMissed((prev) => !prev)}
+            style={styles.includeTodayBox}
+            onPress={() => {
+              setIncludeTodayWithMissed((prev) => {
+                const next = !prev;
+                if (next) {
+                  setSelectedPayments(enabledItems);
+                  setMissedSelectionHint(null);
+                }
+                return next;
+              });
+            }}
             activeOpacity={0.75}
           >
             <View
@@ -2747,12 +2806,25 @@ const SavingsDetail = () => {
               {includeTodayWithMissed && <Ionicons name="checkmark" size={14} color="#FFF" />}
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.includeTodayTitle}>
-                Include {installmentInfo.frequencyType === "daily" ? "Today's" : installmentInfo.frequencyType === "weekly" ? "This Week's" : "This Month's"} Payment
-              </Text>
+              {(() => {
+                const currentUnit = paymentJourney.find((u) => u.isCurrentPeriod);
+                const currentSlotNum = currentUnit ? currentUnit.label.replace(/^[DWM]/, "") : "";
+                const currentTag =
+                  installmentInfo.frequencyType === "daily"
+                    ? "Current Day"
+                    : installmentInfo.frequencyType === "weekly"
+                      ? "Current Week"
+                      : "Current Month";
+                const titleLabel = currentSlotNum
+                  ? `${unitSingular} ${currentSlotNum} (${currentTag})`
+                  : `${installmentInfo.frequencyType === "daily" ? "Today's" : installmentInfo.frequencyType === "weekly" ? "This Week's" : "This Month's"} Payment`;
+                return (
+                  <Text style={styles.includeTodayTitle}>{titleLabel}</Text>
+                );
+              })()}
               <Text style={styles.includeTodaySub}>
                 {selectedPayments.length < missedPaymentSummary.allowedCount
-                  ? `Select all ${missedPaymentSummary.allowedCount} allowed missed installments above to include today's payment.`
+                  ? `Select all ${missedPaymentSummary.allowedCount} allowed missed installments above to include ${installmentInfo.frequencyType === "daily" ? "the current day" : installmentInfo.frequencyType === "weekly" ? "the current week" : "the current month"}.`
                   : `Adds 1 current installment (+₹${Number(missedApiData?.installmentAmount ?? (Number(selectedPayments[0]?.amount) > 0 ? selectedPayments[0].amount : null) ?? params.emiAmount ?? inversement?.installmentAmount ?? 0).toLocaleString("en-IN")})`}
               </Text>
             </View>
@@ -3226,8 +3298,10 @@ const SavingsDetail = () => {
               ) : (
                 <>
                   <Text style={styles.payButtonText}>
-                    {translations.paySelected || "Pay Selected"} ({selectedPayments.length}) • ₹
-                    {totalSelectedAmount.toLocaleString("en-IN")}
+                    {translations.paySelected || "Pay Selected"} (
+                    {selectedPayments.length +
+                      (includeTodayWithMissed && selectedPayments.length === missedPaymentSummary.allowedCount ? 1 : 0)}
+                    ) • ₹{totalSelectedAmount.toLocaleString("en-IN")}
                   </Text>
                   <Ionicons name="arrow-forward" size={20} color="#FFF" />
                 </>
@@ -3276,68 +3350,105 @@ const SavingsDetail = () => {
               </TouchableOpacity>
             </View>
             <View style={styles.modalBody}>
-              <View style={styles.receiptRow}>
-                <Text style={styles.receiptLabel}>{t("totalPending")}</Text>
-                <Text style={styles.receiptValue}>{missedPaymentSummary.totalPendingCount}</Text>
-              </View>
-              {missedPaymentSummary.allowedLimit !== null && (
-                <View style={styles.receiptRow}>
-                  <Text style={styles.receiptLabel}>{t("allowedWindow")}</Text>
-                  <Text style={styles.receiptValue}>
-                    {t("lastUnit", {
-                      limit: missedPaymentSummary.allowedLimit,
-                      unit:
-                        installmentInfo.frequencyType === "daily"
-                          ? t("days")
-                          : installmentInfo.frequencyType === "weekly"
-                          ? t("weeks")
-                          : t("months"),
-                    })}
-                  </Text>
-                </View>
-              )}
-              <View style={styles.receiptRow}>
-                <Text style={styles.receiptLabel}>{t("allowedToPay")}</Text>
-                <Text style={[styles.receiptValue, { color: "#166534" }]}>
-                  {missedPaymentSummary.allowedCount}
-                </Text>
-              </View>
-              <View style={styles.receiptRow}>
-                <Text style={styles.receiptLabel}>{t("unallowedExpired")}</Text>
-                <Text style={[styles.receiptValue, { color: "#991B1B" }]}>
-                  {missedPaymentSummary.unallowedCount}
-                </Text>
-              </View>
-              <View style={[styles.receiptRow, { borderTopWidth: 1, borderTopColor: "#EEE", paddingTop: 12, marginTop: 4 }]}>
-                <Text style={[styles.receiptLabel, { fontWeight: "700", color: "#111827" }]}>{t("totalPayable")}</Text>
-                <Text style={[styles.receiptValue, { fontSize: 16, fontWeight: "700", color: theme.colors.primary }]}>
-                  ₹{missedPaymentSummary.allowedTotalAmount.toLocaleString("en-IN")}
-                </Text>
-              </View>
+              {(() => {
+                const emiVal = Number(
+                  missedApiData?.installmentAmount ??
+                    params.emiAmount ??
+                    inversement?.chits?.monthlyInstallment ??
+                    inversement?.installmentAmount ??
+                    0
+                );
+                const isCurrentAlreadyPaid = paymentJourney.some((u) => u.isCurrentPeriod && u.status === "paid");
+                const canIncludeCurrent = !isCurrentAlreadyPaid && emiVal > 0;
+                const currentUnit = paymentJourney.find((u) => u.isCurrentPeriod);
+                const currentSlotNum = currentUnit ? currentUnit.label.replace(/^[DWM]/, "") : "";
+                const currentPeriodLabel =
+                  installmentInfo.frequencyType === "daily"
+                    ? (currentSlotNum ? `Day ${currentSlotNum} (Current Day)` : "Current Day")
+                    : installmentInfo.frequencyType === "weekly"
+                      ? (currentSlotNum ? `Week ${currentSlotNum} (Current Week)` : "Current Week")
+                      : (currentSlotNum ? `Month ${currentSlotNum} (Current Month)` : "Current Month");
+                const payAllTotal = missedPaymentSummary.allowedTotalAmount + (canIncludeCurrent ? emiVal : 0);
 
-              <View style={{ flexDirection: "row", gap: 10, marginTop: 16 }}>
-                <TouchableOpacity
-                  style={[styles.missedClearBtn, { flex: 1, paddingVertical: 12, alignItems: "center" }]}
-                  onPress={() => setShowPayAllModal(false)}
-                >
-                  <Text style={[styles.missedClearBtnText, { fontSize: 14 }]}>{t("cancel")}</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.payAllBtn, { flex: 2, paddingVertical: 12, alignItems: "center" }, missedPaymentSummary.allowedCount === 0 && styles.payAllBtnDisabled]}
-                  disabled={missedPaymentSummary.allowedCount === 0 || isLoading}
-                  onPress={() => {
-                    const allowed = missedPaymentSummary.items.filter((i) => i.isAllowed);
-                    setShowPayAllModal(false);
-                    handleBulkPayment(allowed);
-                  }}
-                >
-                  <Text style={[styles.payAllBtnText, { fontSize: 14 }]}>
-                    {t("proceedToPayAmount", {
-                      amount: missedPaymentSummary.allowedTotalAmount.toLocaleString("en-IN"),
-                    })}
-                  </Text>
-                </TouchableOpacity>
-              </View>
+                return (
+                  <>
+                    <View style={styles.receiptRow}>
+                      <Text style={styles.receiptLabel}>{t("totalPending")}</Text>
+                      <Text style={styles.receiptValue}>{missedPaymentSummary.totalPendingCount}</Text>
+                    </View>
+                    {missedPaymentSummary.allowedLimit !== null && (
+                      <View style={styles.receiptRow}>
+                        <Text style={styles.receiptLabel}>{t("allowedWindow")}</Text>
+                        <Text style={styles.receiptValue}>
+                          {t("lastUnit", {
+                            limit: missedPaymentSummary.allowedLimit,
+                            unit:
+                              installmentInfo.frequencyType === "daily"
+                                ? t("days")
+                                : installmentInfo.frequencyType === "weekly"
+                                ? t("weeks")
+                                : t("months"),
+                          })}
+                        </Text>
+                      </View>
+                    )}
+                    <View style={styles.receiptRow}>
+                      <Text style={styles.receiptLabel}>{t("allowedToPay")}</Text>
+                      <Text style={[styles.receiptValue, { color: "#166534" }]}>
+                        {missedPaymentSummary.allowedCount} (₹{missedPaymentSummary.allowedTotalAmount.toLocaleString("en-IN")})
+                      </Text>
+                    </View>
+                    {canIncludeCurrent && (
+                      <View style={styles.receiptRow}>
+                        <Text style={[styles.receiptLabel, { color: "#15803D", fontWeight: "600" }]}>
+                          {currentPeriodLabel}
+                        </Text>
+                        <Text style={[styles.receiptValue, { color: "#15803D" }]}>
+                          ₹{emiVal.toLocaleString("en-IN")}
+                        </Text>
+                      </View>
+                    )}
+                    <View style={styles.receiptRow}>
+                      <Text style={styles.receiptLabel}>{t("unallowedExpired")}</Text>
+                      <Text style={[styles.receiptValue, { color: "#991B1B" }]}>
+                        {missedPaymentSummary.unallowedCount}
+                      </Text>
+                    </View>
+                    <View style={[styles.receiptRow, { borderTopWidth: 1, borderTopColor: "#EEE", paddingTop: 12, marginTop: 4 }]}>
+                      <Text style={[styles.receiptLabel, { fontWeight: "700", color: "#111827" }]}>{t("totalPayable")}</Text>
+                      <Text style={[styles.receiptValue, { fontSize: 16, fontWeight: "700", color: theme.colors.primary }]}>
+                        ₹{payAllTotal.toLocaleString("en-IN")}
+                      </Text>
+                    </View>
+
+                    <View style={{ flexDirection: "row", gap: 10, marginTop: 16 }}>
+                      <TouchableOpacity
+                        style={[styles.missedClearBtn, { flex: 1, paddingVertical: 12, alignItems: "center" }]}
+                        onPress={() => setShowPayAllModal(false)}
+                      >
+                        <Text style={[styles.missedClearBtnText, { fontSize: 14 }]}>{t("cancel")}</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[styles.payAllBtn, { flex: 2, paddingVertical: 12, alignItems: "center" }, missedPaymentSummary.allowedCount === 0 && styles.payAllBtnDisabled]}
+                        disabled={missedPaymentSummary.allowedCount === 0 || isLoading}
+                        onPress={() => {
+                          const allowed = missedPaymentSummary.items.filter((i) => i.isAllowed);
+                          setSelectedPayments(allowed);
+                          if (canIncludeCurrent) setIncludeTodayWithMissed(true);
+                          setShowPayAllModal(false);
+                          handleBulkPayment(allowed, canIncludeCurrent);
+                        }}
+                      >
+                        <Text style={[styles.payAllBtnText, { fontSize: 14 }]}>
+                          {t("proceedToPayAmount", {
+                            amount: payAllTotal.toLocaleString("en-IN"),
+                          })}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  </>
+                );
+              })()}
             </View>
           </View>
         </View>
@@ -3369,70 +3480,68 @@ const SavingsDetail = () => {
                 );
                 const isCurrentAlreadyPaid = paymentJourney.some((u) => u.isCurrentPeriod && u.status === "paid");
                 const canIncludeCurrent = !isCurrentAlreadyPaid && emiVal > 0;
-                const includeCurr = canIncludeCurrent && choiceIncludeToday;
-                const combinedTotal = missedPaymentSummary.allowedTotalAmount + (includeCurr ? emiVal : 0);
+                const combinedTotal = missedPaymentSummary.allowedTotalAmount + (canIncludeCurrent ? emiVal : 0);
+                const totalWithCurrentCount = missedPaymentSummary.allowedCount + (canIncludeCurrent ? 1 : 0);
+                const currentUnit = paymentJourney.find((u) => u.isCurrentPeriod);
+                const currentSlotNum = currentUnit ? currentUnit.label.replace(/^[DWM]/, "") : "";
                 const currentPeriodLabel =
                   installmentInfo.frequencyType === "daily"
-                    ? "Today's Payment"
+                    ? (currentSlotNum ? `Day ${currentSlotNum} (Current Day)` : "Today's Payment")
                     : installmentInfo.frequencyType === "weekly"
-                      ? "This Week's Payment"
-                      : "This Month's Payment";
+                      ? (currentSlotNum ? `Week ${currentSlotNum} (Current Week)` : "This Week's Payment")
+                      : (currentSlotNum ? `Month ${currentSlotNum} (Current Month)` : "This Month's Payment");
 
                 return (
                   <>
-                    <Text style={{ fontSize: 13, color: "#4B5563", marginBottom: 12, lineHeight: 19 }}>
-                      {t("missedPayChoiceDesc", {
-                        count: missedPaymentSummary.allowedCount,
-                        unit:
-                          installmentInfo.frequencyType === "daily"
-                            ? t("dayUnit")
-                            : installmentInfo.frequencyType === "weekly"
-                            ? t("weekUnit")
-                            : t("monthUnit"),
-                        amount: missedPaymentSummary.allowedTotalAmount.toLocaleString("en-IN"),
-                      })}
-                    </Text>
-
-                    {canIncludeCurrent && (
-                      <TouchableOpacity
-                        activeOpacity={0.75}
-                        onPress={() => setChoiceIncludeToday((prev) => !prev)}
-                        style={[
-                          styles.includeTodayBox,
-                          { marginTop: 0, marginBottom: 12 },
-                        ]}
-                      >
-                        <View
-                          style={[
-                            styles.missedCheckbox,
-                            choiceIncludeToday && { backgroundColor: "#15803D", borderColor: "#15803D" },
-                          ]}
-                        >
-                          {choiceIncludeToday && <Ionicons name="checkmark" size={14} color="#FFF" />}
-                        </View>
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.includeTodayTitle}>
-                            Include {currentPeriodLabel}
+                    <View
+                      style={{
+                        backgroundColor: "#F8FAFC",
+                        borderRadius: 10,
+                        borderWidth: 1,
+                        borderColor: "#E2E8F0",
+                        padding: 12,
+                        marginBottom: 14,
+                        gap: 6,
+                      }}
+                    >
+                      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                        <Text style={{ fontSize: 13, color: "#475569", fontWeight: "600" }}>
+                          {`Missed (${missedPaymentSummary.allowedCount} ${
+                            installmentInfo.frequencyType === "daily"
+                              ? missedPaymentSummary.allowedCount === 1 ? "day" : "days"
+                              : installmentInfo.frequencyType === "weekly"
+                              ? missedPaymentSummary.allowedCount === 1 ? "week" : "weeks"
+                              : missedPaymentSummary.allowedCount === 1 ? "month" : "months"
+                          })`}
+                        </Text>
+                        <Text style={{ fontSize: 13, color: "#1E293B", fontWeight: "700" }}>
+                          ₹{missedPaymentSummary.allowedTotalAmount.toLocaleString("en-IN")}
+                        </Text>
+                      </View>
+                      {canIncludeCurrent && (
+                        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                          <Text style={{ fontSize: 13, color: "#15803D", fontWeight: "600" }}>
+                            {currentPeriodLabel}
                           </Text>
-                          <Text style={styles.includeTodaySub}>
-                            {`+₹${emiVal.toLocaleString("en-IN")} (${missedPaymentSummary.allowedCount} missed + 1 current)`}
+                          <Text style={{ fontSize: 13, color: "#15803D", fontWeight: "700" }}>
+                            ₹{emiVal.toLocaleString("en-IN")}
                           </Text>
                         </View>
-                      </TouchableOpacity>
-                    )}
+                      )}
+                    </View>
 
-                    {/* Primary Default Button: Missed + Current (when checked) or Full Missed */}
+                    {/* Primary Button: Missed + Current (when unpaid) or Full Missed */}
                     <TouchableOpacity
                       style={[styles.payAllBtn, { paddingVertical: 13, alignItems: "center", marginBottom: 8 }]}
                       onPress={() => {
                         const allowed = missedPaymentSummary.items.filter((i) => i.isAllowed);
                         setShowPayChoiceModal(false);
-                        handleBulkPayment(allowed, includeCurr);
+                        handleBulkPayment(allowed, canIncludeCurrent);
                       }}
                     >
                       <Text style={[styles.payAllBtnText, { fontSize: 14 }]}>
-                        {includeCurr
-                          ? `Pay Missed + ${currentPeriodLabel} (₹${combinedTotal.toLocaleString("en-IN")})`
+                        {canIncludeCurrent
+                          ? `Pay Missed + ${currentSlotNum ? `${installmentInfo.frequencyType === "daily" ? "Day" : installmentInfo.frequencyType === "weekly" ? "Week" : "Month"} ${currentSlotNum}` : "Current"} (${totalWithCurrentCount}) • ₹${combinedTotal.toLocaleString("en-IN")}`
                           : t("payFullMissed", {
                               count: missedPaymentSummary.allowedCount,
                               amount: missedPaymentSummary.allowedTotalAmount.toLocaleString("en-IN"),
@@ -3440,8 +3549,8 @@ const SavingsDetail = () => {
                       </Text>
                     </TouchableOpacity>
 
-                    {/* Secondary Button: Missed Only (when Include Current is checked) */}
-                    {includeCurr && (
+                    {/* Secondary Button: Missed Only */}
+                    {canIncludeCurrent && (
                       <TouchableOpacity
                         style={{
                           paddingVertical: 11,
@@ -3459,10 +3568,7 @@ const SavingsDetail = () => {
                         }}
                       >
                         <Text style={{ fontSize: 13, color: "#1E293B", fontWeight: "700" }}>
-                          {t("payFullMissed", {
-                            count: missedPaymentSummary.allowedCount,
-                            amount: missedPaymentSummary.allowedTotalAmount.toLocaleString("en-IN"),
-                          })}
+                          {`Pay Missed Only (${missedPaymentSummary.allowedCount}) • ₹${missedPaymentSummary.allowedTotalAmount.toLocaleString("en-IN")}`}
                         </Text>
                       </TouchableOpacity>
                     )}
@@ -3601,6 +3707,16 @@ const SavingsDetail = () => {
         const goNextMonth = () => {
           if (canGoNextMonth) goToMonthIndex(activeMonthIndex + 1);
         };
+        const todayKey = getCalendarDateKey(new Date()) || "";
+        const goToToday = () => {
+          const now = new Date();
+          const targetYm = now.getFullYear() * 12 + now.getMonth();
+          let targetIdx = monthYms.indexOf(targetYm);
+          if (targetIdx < 0) {
+            targetIdx = targetYm <= monthYms[0] ? 0 : monthYms.length - 1;
+          }
+          goToMonthIndex(targetIdx);
+        };
 
         const unitByDueDate = new Map<string, JourneyUnit>();
         paymentJourney.forEach((u) => {
@@ -3622,7 +3738,7 @@ const SavingsDetail = () => {
             payments: [...(prev?.payments || []), p],
             unit: prev?.unit || matchingUnit,
             isLate: Boolean(prev?.isLate || matchingUnit?.isLatePayment),
-            todayIncluded: Boolean(prev?.todayIncluded || matchingUnit?.todayIncluded || matchingUnit?.isCurrentPeriod),
+            todayIncluded: Boolean(prev?.todayIncluded || matchingUnit?.todayIncluded || (isFlexi && matchingUnit?.isCurrentPeriod)),
           });
         });
 
@@ -3661,6 +3777,7 @@ const SavingsDetail = () => {
                   const { dayNum, dueUnit, actualPaid } = cell;
                   const isStartDay = Boolean(startKey && cell.key === startKey);
                   const isEndDay = Boolean(endKey && cell.key === endKey);
+                  const isTodayCell = Boolean(todayKey && cell.key === todayKey);
                   const isOutsideScheme = Boolean((startKey && cell.key < startKey) || (endKey && cell.key > endKey));
 
                   let bgColor = isOutsideScheme ? "#F8FAFC" : "#FFFBEB";
@@ -3670,19 +3787,29 @@ const SavingsDetail = () => {
                   let badgeText = "";
                   const useDueUnit = Boolean(!isFlexi && dueUnit);
                   const tapUnit = useDueUnit ? dueUnit : (actualPaid?.unit || dueUnit);
-                  const effectiveActualPaid = isFlexi ? actualPaid : null;
+                  const effectiveActualPaid = !useDueUnit ? actualPaid : null;
 
                   if (useDueUnit && dueUnit) {
                     if (dueUnit.status === "paid") {
                       const isLate = Boolean(dueUnit.isLatePayment);
-                      bgColor = isLate ? "#CCFBF1" : "#DCFCE7";
-                      borderColor = isLate ? "#14B8A6" : "#15803D";
-                      textColor = isLate ? "#0F766E" : "#166534";
-                      const duePaidAmt =
-                        typeof dueUnit.amountPaid === "number" && dueUnit.amountPaid > 0
-                          ? dueUnit.amountPaid
-                          : dueUnit.payments.reduce((s, p) => s + (Number(p.amountPaid) || 0), 0);
-                      amtText = formatShortAmt(duePaidAmt);
+                      const paidOnDiffDay = Boolean(dueUnit.paidOnDate && dueUnit.paidOnDate !== cell.key);
+                      if (paidOnDiffDay) {
+                        // Due date covered by a payment made on another day: use light tint + "Pd <day>" (no duplicate ₹ amount)
+                        bgColor = isLate ? "#F0FDFA" : "#ECFDF5";
+                        borderColor = isLate ? "#5EEAD4" : "#6EE7B7";
+                        textColor = isLate ? "#0F766E" : "#047857";
+                        const paidDayNum = Number(String(dueUnit.paidOnDate).split("-")[2]);
+                        amtText = Number.isFinite(paidDayNum) && paidDayNum > 0 ? `Pd ${paidDayNum}` : "Paid";
+                      } else {
+                        bgColor = isLate ? "#CCFBF1" : "#DCFCE7";
+                        borderColor = isLate ? "#14B8A6" : "#15803D";
+                        textColor = isLate ? "#0F766E" : "#166534";
+                        const duePaidAmt =
+                          typeof dueUnit.amountPaid === "number" && dueUnit.amountPaid > 0
+                            ? dueUnit.amountPaid
+                            : dueUnit.payments.reduce((s, p) => s + (Number(p.amountPaid) || 0), 0);
+                        amtText = formatShortAmt(duePaidAmt);
+                      }
                     } else if (dueUnit.isCurrentPeriod) {
                       bgColor = "#DBEAFE";
                       borderColor = "#2563EB";
@@ -3705,7 +3832,8 @@ const SavingsDetail = () => {
                       amtText = formatShortAmt(defaultEmiAmt);
                     }
                   } else if (effectiveActualPaid) {
-                    const isBulkOrLate = effectiveActualPaid.count > 1 || effectiveActualPaid.isLate || effectiveActualPaid.todayIncluded;
+                    // Actual payment date: Dark Green for single/current payment, Teal if multiple/bulk payments on that day
+                    const isBulkOrLate = effectiveActualPaid.count > 1;
                     bgColor = isBulkOrLate ? "#CCFBF1" : "#DCFCE7";
                     borderColor = isBulkOrLate ? "#0D9488" : "#15803D";
                     textColor = isBulkOrLate ? "#0F766E" : "#166534";
@@ -3733,17 +3861,17 @@ const SavingsDetail = () => {
                           height: 54,
                           borderRadius: 8,
                           backgroundColor: bgColor,
-                          borderWidth: isStartDay || isEndDay || dueUnit?.isCurrentPeriod || effectiveActualPaid ? 1.5 : 1,
-                          borderColor: isStartDay ? "#0F766E" : isEndDay ? "#B45309" : borderColor,
+                          borderWidth: isStartDay || isEndDay || isTodayCell || dueUnit?.isCurrentPeriod || effectiveActualPaid ? 1.5 : 1,
+                          borderColor: isTodayCell ? "#1D4ED8" : isStartDay ? "#0F766E" : isEndDay ? "#B45309" : borderColor,
                           alignItems: "center",
                           justifyContent: "center",
                           paddingHorizontal: 2,
                           opacity: isOutsideScheme && !effectiveActualPaid ? 0.5 : 1,
                         }}
                       >
-                        {(isStartDay || isEndDay) && (
-                          <Text style={{ fontSize: 7, fontWeight: "800", color: isStartDay ? "#0F766E" : "#B45309", letterSpacing: 0.3 }}>
-                            {isStartDay ? "START" : "END"}
+                        {(isStartDay || isEndDay || (isTodayCell && amtText)) && (
+                          <Text style={{ fontSize: 7, fontWeight: "800", color: isStartDay ? "#0F766E" : isEndDay ? "#B45309" : "#1D4ED8", letterSpacing: 0.3 }}>
+                            {isStartDay ? "START" : isEndDay ? "END" : "TODAY"}
                           </Text>
                         )}
                         <View style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
@@ -3765,6 +3893,10 @@ const SavingsDetail = () => {
                           <Text numberOfLines={1} style={{ fontSize: 9, fontWeight: "700", color: textColor, marginTop: 1 }}>
                             {amtText}
                           </Text>
+                        ) : isTodayCell ? (
+                          <Text numberOfLines={1} style={{ fontSize: 7.5, fontWeight: "800", color: "#1D4ED8", marginTop: 1 }}>
+                            TODAY
+                          </Text>
                         ) : null}
                       </TouchableOpacity>
                     </View>
@@ -3785,15 +3917,31 @@ const SavingsDetail = () => {
             <View style={styles.modalOverlay}>
               <View style={[styles.modalContent, { maxHeight: "88%", paddingHorizontal: 12 }]}>
                 <View style={styles.modalHeader}>
-                  <View>
+                  <View style={{ flex: 1 }}>
                     <Text style={styles.modalTitle}>Payment Calendar</Text>
                     <Text style={styles.journeyModalDate}>
                       {`${installmentInfo.frequencyType.toUpperCase()} · ${formatDate(minCalDateRaw)} → ${formatDate(maxCalDateRaw)}`}
                     </Text>
                   </View>
-                  <TouchableOpacity onPress={() => setShowCalendarModal(false)}>
-                    <Ionicons name="close" size={24} color="#334155" />
-                  </TouchableOpacity>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                    <TouchableOpacity
+                      onPress={goToToday}
+                      activeOpacity={0.75}
+                      style={{
+                        backgroundColor: "#EFF6FF",
+                        borderWidth: 1,
+                        borderColor: "#BFDBFE",
+                        paddingHorizontal: 10,
+                        paddingVertical: 5,
+                        borderRadius: 14,
+                      }}
+                    >
+                      <Text style={{ fontSize: 11, fontWeight: "700", color: "#1D4ED8" }}>Today</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity onPress={() => setShowCalendarModal(false)}>
+                      <Ionicons name="close" size={24} color="#334155" />
+                    </TouchableOpacity>
+                  </View>
                 </View>
 
                 {/* Month Navigation */}
@@ -3887,11 +4035,20 @@ const SavingsDetail = () => {
                       maxHeight: "78%",
                     }}>
                       <View style={styles.modalHeader}>
-                        <View>
-                          <Text style={styles.modalTitle}>{formatDate(calendarDetail.dateObj)}</Text>
+                        <View style={{ flex: 1, paddingRight: 8 }}>
+                          <Text style={styles.modalTitle}>
+                            {formatDate(calendarDetail.dateObj)}
+                            {!isFlexi && calendarDetail.unit?.paidOnDate && calendarDetail.unit.paidOnDate !== calendarDetail.dateKey
+                              ? " (Due Date)"
+                              : calendarDetail.payments.length > 0
+                                ? " (Paid Date)"
+                                : ""}
+                          </Text>
                           <Text style={styles.journeyModalDate}>
                             {calendarDetail.payments.length > 0
-                              ? `Total Received: ₹${calendarDetail.payments.reduce((s, p) => s + (Number(p.amountPaid) || 0), 0).toLocaleString("en-IN")} (${calendarDetail.payments.length} payment${calendarDetail.payments.length > 1 ? "s" : ""})`
+                              ? (!isFlexi && calendarDetail.unit?.paidOnDate && calendarDetail.unit.paidOnDate !== calendarDetail.dateKey
+                                  ? `Paid on ${formatDate(calendarDetail.unit.paidOnDate)} · Share: ₹${(calendarDetail.unit.amountPaid || defaultEmiAmt).toLocaleString("en-IN")}`
+                                  : `Total Paid: ₹${calendarDetail.payments.reduce((s, p) => s + (Number(p.amountPaid) || 0), 0).toLocaleString("en-IN")} (${calendarDetail.payments.length} payment${calendarDetail.payments.length > 1 ? "s" : ""})`)
                               : `${calendarDetail.unit?.status === "locked"
                                   ? "Unallowed Missed"
                                   : calendarDetail.unit?.status === "missed"
@@ -3937,13 +4094,33 @@ const SavingsDetail = () => {
                             <SupportContactCard />
                           </View>
                         ) : (
-                          <Text style={styles.journeyModalDescription}>
-                            {calendarDetail.unit?.status === "missed"
-                              ? "This installment was missed. Use the Pay Missed section on the Scheme Details screen to clear it."
-                              : calendarDetail.unit?.isCurrentPeriod
-                                ? "This installment is currently due."
-                                : "Scheduled for a future date."}
-                          </Text>
+                          <View style={{ gap: 10 }}>
+                            <Text style={styles.journeyModalDescription}>
+                              {calendarDetail.unit?.status === "missed"
+                                ? "This installment was missed. You can clear pending missed payments directly below."
+                                : calendarDetail.unit?.isCurrentPeriod
+                                  ? "This installment is currently due."
+                                  : "Scheduled for a future date."}
+                            </Text>
+                            {(calendarDetail.unit?.status === "missed" || calendarDetail.unit?.isCurrentPeriod) && (
+                              <TouchableOpacity
+                                style={[styles.payAllBtn, { paddingVertical: 11, alignItems: "center" }]}
+                                onPress={() => {
+                                  setCalendarDetail(null);
+                                  setShowCalendarModal(false);
+                                  if (missedPaymentSummary.allowedCount > 0) {
+                                    setShowPayChoiceModal(true);
+                                  } else {
+                                    PaymentNow();
+                                  }
+                                }}
+                              >
+                                <Text style={[styles.payAllBtnText, { fontSize: 13 }]}>
+                                  {calendarDetail.unit?.status === "missed" ? "Pay Missed Payments" : "Pay Now"}
+                                </Text>
+                              </TouchableOpacity>
+                            )}
+                          </View>
                         )}
                       </ScrollView>
                     </View>
