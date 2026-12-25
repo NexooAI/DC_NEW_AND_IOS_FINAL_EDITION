@@ -51,6 +51,11 @@ module.exports = function withProguard(config) {
       key: "firebaseCrashlytics.mappingFileUploadEnabled",
       value: "false",
     });
+    config.modResults.push({
+      type: "property",
+      key: "android.defaults.buildfeatures.buildconfig",
+      value: "true",
+    });
     return config;
   });
 
