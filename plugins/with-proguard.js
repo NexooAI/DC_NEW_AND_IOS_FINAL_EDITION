@@ -1,4 +1,4 @@
-const { withGradleProperties, withDangerousMod } = require('@expo/config-plugins');
+const { withGradleProperties, withDangerousMod, withProjectBuildGradle } = require('@expo/config-plugins');
 const fs = require('fs');
 const path = require('path');
 
@@ -51,11 +51,15 @@ module.exports = function withProguard(config) {
       key: "firebaseCrashlytics.mappingFileUploadEnabled",
       value: "false",
     });
-    config.modResults.push({
-      type: "property",
-      key: "android.defaults.buildfeatures.buildconfig",
-      value: "true",
-    });
+    return config;
+  });
+
+  // 1b. Enable buildFeatures.buildConfig = true for Android library subprojects (AGP 9 / rn-firebase@17)
+  config = withProjectBuildGradle(config, (config) => {
+    const snippet = `\nsubprojects {\n  plugins.withId("com.android.library") {\n    android {\n      buildFeatures {\n        buildConfig true\n      }\n    }\n  }\n}\n`;
+    if (!config.modResults.contents.includes("buildConfig true")) {
+      config.modResults.contents += snippet;
+    }
     return config;
   });
 
