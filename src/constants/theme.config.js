@@ -22,7 +22,7 @@ const themeConfig = {
   mobile: "+918754842999",
   whatsapp: "+918754842999",
   email: "support@silversuresh.com",
-  website: "https://master.silversuresh.com/",
+  website: "https://silversuresh.com/",
   latitude: 8.427828080550306,
   longitude: 78.02855977120382,
   foundationYear: 2020,
