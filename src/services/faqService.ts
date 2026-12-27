@@ -1,5 +1,6 @@
 import api from './api';
 
+import { themeConfig } from '@/constants/theme.config';
 import { logger } from '@/utils/logger';
 export interface FAQQuestion {
     id: string;
@@ -170,7 +171,7 @@ class FAQService {
             {
                 id: "5",
                 question: "How to contact customer support?",
-                answer: "You can contact our customer support by calling +918754842999 or emailing saran1310@gmail.com. Our support team is available 24/7 to help you.",
+                answer: `You can contact our customer support by calling ${themeConfig.mobile} or emailing ${themeConfig.email}. Our support team is available 24/7 to help you.`,
                 category: "Support",
                 priority: 1,
                 isActive: true,
