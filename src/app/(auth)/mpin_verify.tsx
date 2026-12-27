@@ -346,6 +346,7 @@ export default function MpinVerify() {
   const [rates, setRates] = useState<{ gold_rate: number; silver_rate: number; show_silver: boolean } | null>(null);
   const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
   const [userWantsToEnableBiometrics, setUserWantsToEnableBiometrics] = useState(false);
+  const [storedUser, setStoredUser] = useState<{ name?: string; mobile?: string; profile_photo?: string } | null>(null);
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [loginImages, setLoginImages] = useState<(string | null)[]>([null, null, null]);
 
@@ -571,6 +572,16 @@ export default function MpinVerify() {
         // Get stored token and user data
         const token = await getSecureItemWithTimeout("authToken");
         const userData = await AsyncStorage.getItem("userData");
+        if (userData) {
+          try {
+            const parsed = JSON.parse(userData);
+            setStoredUser({
+              name: parsed?.name || parsed?.fullName || "",
+              mobile: String(parsed?.mobile_number || parsed?.mobile || parsed?.mobileNumber || ""),
+              profile_photo: parsed?.profile_photo || parsed?.profilePhoto || parsed?.avatar || "",
+            });
+          } catch {}
+        }
 
         // If direct login via mobile param, bypass token check
         if (mobileStr) {
@@ -976,7 +987,11 @@ export default function MpinVerify() {
         setMpinPins(["", "", "", ""]); // Just clear visual state
       }
     } catch (error: any) {
-      logger.error("Error verifying MPIN:", error);
+      if (error.response?.status !== 400) {
+        logger.error("Error verifying MPIN:", error);
+      } else {
+        logger.warn("🔐 Invalid MPIN entered (400)");
+      }
 
       // Handle 400 Bad Request specifically for MPIN verification
       if (error.response?.status === 400) {
@@ -1279,6 +1294,41 @@ export default function MpinVerify() {
                 </View>
 
                 <View style={styles.contentWrapper}>
+                  {(() => {
+                    const displayName = user?.name || storedUser?.name || "";
+                    const rawMobile = String(user?.mobile || storedUser?.mobile || mobileStr || "").replace(/\D/g, "");
+                    const maskedMobile =
+                      rawMobile.length >= 6
+                        ? `${rawMobile.slice(0, 4)}****${rawMobile.slice(-2)}`
+                        : rawMobile;
+                    const profilePhoto = user?.profileImage || storedUser?.profile_photo || "";
+                    if (!displayName && !maskedMobile && !profilePhoto) return null;
+                    return (
+                      <View style={styles.userIdentityCard}>
+                        <View style={styles.userAvatarCircle}>
+                          {profilePhoto ? (
+                            <Image
+                              source={getImageSource(profilePhoto)}
+                              style={styles.userAvatarImage}
+                              resizeMode="cover"
+                            />
+                          ) : (
+                            <Icon name="person" size={26} color="#850111" />
+                          )}
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          {displayName ? (
+                            <Text style={styles.userIdentityName} numberOfLines={1}>
+                              {displayName}
+                            </Text>
+                          ) : null}
+                          {maskedMobile ? (
+                            <Text style={styles.userIdentityMobile}>{maskedMobile}</Text>
+                          ) : null}
+                        </View>
+                      </View>
+                    );
+                  })()}
                   <Text style={styles.mpinTitle}>{t("enterMpinTitle")}</Text>
                   <Text style={styles.mpinSubtitle}>
                     {t("enterMpinSubtitle")}
@@ -1641,17 +1691,58 @@ const styles = StyleSheet.create({
   },
   mpinTitle: {
     color: "#850111",
-    fontSize: 26,
+    fontSize: 20,
     fontWeight: "bold",
-    marginBottom: 8,
+    marginBottom: 4,
     textAlign: "center",
   },
   mpinSubtitle: {
     color: "#B8860B",
-    fontSize: 15,
+    fontSize: 13,
     fontWeight: "600",
-    marginBottom: 28,
+    marginBottom: 18,
     textAlign: "center",
+  },
+  userIdentityCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#FFFDF9",
+    borderWidth: 1,
+    borderColor: "rgba(212, 175, 55, 0.45)",
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    marginBottom: 14,
+    gap: 12,
+    width: "100%",
+  },
+  userAvatarCircle: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: "#FEF3C7",
+    borderWidth: 1.5,
+    borderColor: "#D4AF37",
+    alignItems: "center",
+    justifyContent: "center",
+    overflow: "hidden",
+  },
+  userAvatarImage: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+  },
+  userIdentityName: {
+    color: "#850111",
+    fontSize: 15,
+    fontWeight: "700",
+  },
+  userIdentityMobile: {
+    color: "#6B7280",
+    fontSize: 13,
+    fontWeight: "600",
+    marginTop: 2,
+    letterSpacing: 0.6,
   },
   otpInputsContainer: {
     flexDirection: "row",

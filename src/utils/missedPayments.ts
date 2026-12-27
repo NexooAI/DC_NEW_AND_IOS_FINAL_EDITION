@@ -212,15 +212,10 @@ export function toggleSequentialPayment(
 
   const selectedSet = new Set(currentSelected.map((p) => p.monthNumber));
   const isCurrentlySelected = selectedSet.has(targetItem.monthNumber);
-  // A customer must start at the first eligible missed period and continue
-  // without gaps.  Selecting a later checkbox first would otherwise create a
-  // misleading catch-up request for the payment gateway.
-  if (!isCurrentlySelected && targetIndex !== currentSelected.length) {
-    return { nextSelected: currentSelected, blockedReason: "sequential" };
-  }
 
-  // Tapping an already selected period clears that period and everything after
-  // it, preserving a contiguous selection with no gaps.
+  // Tapping an unselected period auto-selects everything from the first
+  // eligible missed period up through targetIndex (contiguous, no gaps).
+  // Tapping an already-selected period clears it and everything after it.
   const nextSelected = isCurrentlySelected
     ? enabledItems.slice(0, targetIndex)
     : enabledItems.slice(0, targetIndex + 1);
