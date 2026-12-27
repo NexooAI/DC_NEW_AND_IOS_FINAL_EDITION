@@ -976,7 +976,11 @@ export default function MpinVerify() {
         setMpinPins(["", "", "", ""]); // Just clear visual state
       }
     } catch (error: any) {
-      logger.error("Error verifying MPIN:", error);
+      if (error.response?.status !== 400) {
+        logger.error("Error verifying MPIN:", error);
+      } else {
+        logger.warn("🔐 Invalid MPIN entered (400)");
+      }
 
       // Handle 400 Bad Request specifically for MPIN verification
       if (error.response?.status === 400) {

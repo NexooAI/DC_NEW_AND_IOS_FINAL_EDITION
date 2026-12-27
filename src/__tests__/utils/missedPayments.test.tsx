@@ -69,10 +69,10 @@ describe("missedPayments utility", () => {
     expect(disabledAttempt.blockedReason).toBe("disabled");
     expect(disabledAttempt.nextSelected).toHaveLength(0);
 
-    // Cannot tick second allowed before first allowed
-    const randomAttempt = toggleSequentialPayment([], secondAllowed, summary.items);
-    expect(randomAttempt.blockedReason).toBe("sequential");
-    expect(randomAttempt.nextSelected).toHaveLength(0);
+    // Tapping second allowed directly auto-selects 1..2 (contiguous range)
+    const rangeTick = toggleSequentialPayment([], secondAllowed, summary.items);
+    expect(rangeTick.blockedReason).toBeUndefined();
+    expect(rangeTick.nextSelected.map((i) => i.monthNumber)).toEqual([2, 3]);
 
     // Can tick sequentially: first then second
     const step1 = toggleSequentialPayment([], firstAllowed, summary.items);
