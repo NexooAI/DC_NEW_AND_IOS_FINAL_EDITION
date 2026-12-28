@@ -30,7 +30,7 @@ export default function ScreenHeader({ title, onBack, rightElement }: ScreenHead
 
   return (
     <>
-      <StatusBar barStyle="dark-content" backgroundColor={theme.colors.background || '#fafafa'} />
+      <StatusBar barStyle="dark-content" />
       <View style={styles.header}>
         <TouchableOpacity
           onPress={handleBack}

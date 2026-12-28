@@ -7,6 +7,7 @@ import { useUnreadNotifications } from "@/hooks/useUnreadNotifications";
 import useGlobalStore, { useAppTheme, getAppConfig } from "@/store/global.store";
 import { moderateScale } from "react-native-size-matters";
 import LanguageSelector from "@/components/LanguageSelector";
+import { useTranslation } from "@/hooks/useTranslation";
 
 interface HeaderV2Props {
   onNotificationPress?: () => void;
@@ -19,6 +20,7 @@ export const HeaderV2: React.FC<HeaderV2Props> = ({
   onMenuPress,
   onLanguagePress,
 }) => {
+  const { t } = useTranslation();
   const theme = useAppTheme();
   const router = useRouter();
   const navigation = useNavigation();
@@ -26,6 +28,12 @@ export const HeaderV2: React.FC<HeaderV2Props> = ({
   const { user } = useGlobalStore();
   const appConfig = getAppConfig();
   const [languageModalVisible, setLanguageModalVisible] = useState(false);
+  const [festivalLogoFailed, setFestivalLogoFailed] = useState(false);
+  const activeFestivalLogoUrl = (appConfig as any)?.activeFestivalLogoUrl as string | null | undefined;
+  const logoSource =
+    activeFestivalLogoUrl && !festivalLogoFailed
+      ? { uri: activeFestivalLogoUrl }
+      : require("../../../assets/images/logo.png");
 
   const handleLanguagePress = () => {
     if (onLanguagePress) {
@@ -56,15 +64,18 @@ export const HeaderV2: React.FC<HeaderV2Props> = ({
       {/* Left / Center Branding: Logo + Name + Tagline */}
       <View style={styles.brandContainer}>
         <Image
-          source={require("../../../assets/images/logo.png")}
-          style={styles.logo}
+          source={logoSource}
+          style={[styles.logo, activeFestivalLogoUrl && !festivalLogoFailed ? { borderRadius: 8 } : null]}
           resizeMode="contain"
+          onError={() => setFestivalLogoFailed(true)}
         />
         <View style={styles.brandTextContainer}>
-          <Text style={[styles.brandTitle, { color: theme.colors.primary }]} numberOfLines={1}>
-            {appConfig.constants.customerName || "SRI MURUGAN GOLD HOUSE"}
+          <Text style={[styles.brandTitle, { color: theme.colors.primary }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+            {appConfig.constants.customerName || "Sri Thanga Thamarai"}
           </Text>
-          <Text style={styles.brandTagline}>Generations of Trust</Text>
+          <Text style={styles.brandTagline} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+            {t("generationsOfTrust", { defaultValue: "Generations of Trust" })}
+          </Text>
         </View>
       </View>
 

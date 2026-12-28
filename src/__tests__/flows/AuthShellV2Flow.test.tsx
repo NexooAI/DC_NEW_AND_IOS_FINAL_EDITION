@@ -66,17 +66,17 @@ describe("AuthShellV2 Flow with SmoothPinInput", () => {
       return Promise.resolve({ status: 200, data: { success: true } });
     });
 
-    const { getByPlaceholderText, getByText, getByTestId } = render(
+    const { getByPlaceholderText, getByText, getByTestId } = await render(
       <AuthShellV2 initialStep="phone" initialMobile="" />
     );
 
     // 1. Type mobile number
     const mobileInput = getByPlaceholderText("enterMobileNumber");
-    fireEvent.changeText(mobileInput, "9876543210");
+    await fireEvent.changeText(mobileInput, "9876543210");
 
     // 2. Press Send OTP button
     const sendOtpBtn = getByText("sendOtp");
-    fireEvent.press(sendOtpBtn);
+    await fireEvent.press(sendOtpBtn);
 
     // 3. Wait for OTP step to appear
     await waitFor(() => {
@@ -88,7 +88,7 @@ describe("AuthShellV2 Flow with SmoothPinInput", () => {
     expect(otpInput).toBeTruthy();
 
     // Type digits 1, 2, 3, 4 sequentially
-    fireEvent.changeText(otpInput, "1234");
+    await fireEvent.changeText(otpInput, "1234");
 
     // 5. Verify that onComplete auto-fires and calls verify-otp API
     await waitFor(() => {
@@ -113,7 +113,7 @@ describe("AuthShellV2 Flow with SmoothPinInput", () => {
       },
     });
 
-    const { getByTestId, getByText, queryByText } = render(
+    const { getByTestId, getByText, queryByText } = await render(
       <AuthShellV2 initialStep="mpin" initialMobile="9876543210" />
     );
 
@@ -125,7 +125,7 @@ describe("AuthShellV2 Flow with SmoothPinInput", () => {
     expect(mpinInput).toBeTruthy();
 
     // Type 4-digit MPIN
-    fireEvent.changeText(mpinInput, "4321");
+    await fireEvent.changeText(mpinInput, "4321");
 
     // Verify API called with 4321
     await waitFor(() => {
@@ -156,12 +156,12 @@ describe("AuthShellV2 Flow with SmoothPinInput", () => {
       data: { success: true, message: "OTP sent" },
     });
 
-    const { getByText } = render(
+    const { getByText } = await render(
       <AuthShellV2 initialStep="mpin" initialMobile="9876543210" />
     );
 
     const forgotBtn = getByText("forgotMpin");
-    fireEvent.press(forgotBtn);
+    await fireEvent.press(forgotBtn);
 
     await waitFor(() => {
       expect(api.post).toHaveBeenCalledWith(
@@ -177,9 +177,9 @@ describe("AuthShellV2 Flow with SmoothPinInput", () => {
     });
   });
 
-  it("renders RegisterShellV2 with brand elements, form fields, and Agnisofterp footer", () => {
+  it("renders RegisterShellV2 with brand elements, form fields, and Agnisofterp footer", async () => {
     const RegisterShellV2 = require("@/components/auth/RegisterShellV2").default;
-    const { getByText, getByPlaceholderText } = render(
+    const { getByText, getByPlaceholderText } = await render(
       <RegisterShellV2 initialMobile="9876543210" />
     );
 
@@ -189,7 +189,7 @@ describe("AuthShellV2 Flow with SmoothPinInput", () => {
     expect(getByPlaceholderText(/fullNamePlaceholder/i)).toBeTruthy();
   });
 
-  it("correctly prioritizes API visibleData over local themeConfig in resolveLoginVersion", () => {
+  it("correctly prioritizes API visibleData over local themeConfig in resolveLoginVersion", async () => {
     const { resolveLoginVersion } = require("@/hooks/useAppVisibility");
     const { themeConfig } = require("@/constants/theme.config");
 

@@ -338,7 +338,7 @@ export default function GoldAdvanceScreen() {
   if (loading) {
     return (
       <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
-        <StatusBar barStyle="dark-content" backgroundColor={QUATERNARY_COLOR} />
+        <StatusBar barStyle="dark-content" />
         <View style={[StyleSheet.absoluteFill, { backgroundColor: QUATERNARY_COLOR }]} />
         <View style={styles.header}>
           <TouchableOpacity onPress={() => {
@@ -365,7 +365,7 @@ export default function GoldAdvanceScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
-      <StatusBar barStyle="dark-content" backgroundColor={QUATERNARY_COLOR} />
+      <StatusBar barStyle="dark-content" />
       {/* Background */}
       <View style={[StyleSheet.absoluteFill, { backgroundColor: QUATERNARY_COLOR }]} />
       <LinearGradient

@@ -1,5 +1,5 @@
 import Constants from "expo-constants";
-import { Stack, useRouter, usePathname } from "expo-router";
+import { Stack, useNavigation, useRouter, usePathname } from "expo-router";
 import { useFirstLaunch } from "@/common/hooks/useFirstLaunch";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { logAppEvent, logDeviceInfo } from "@/services/appEventService";
@@ -7,9 +7,14 @@ import {
   ActivityIndicator,
   Alert,
   BackHandler,
+  LogBox,
   StatusBar,
   View,
 } from "react-native";
+
+LogBox.ignoreLogs([
+  "SafeAreaView has been deprecated and will be removed in a future release",
+]);
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 // @ts-ignore
 import "../global.css";
@@ -26,7 +31,11 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import GlobalLoadingProvider from "@/components/GlobalLoadingProvider";
 import { useForceUpdate } from "@/hooks/useForceUpdate";
 import ForceUpdateScreen from "@/components/ForceUpdateScreen";
+import OfflineBanner from "@/components/OfflineBanner";
+import { hydrateCustomerData } from "@/services/hydrationService";
+import { checkTokenValidity } from "@/services/api";
 import { logger } from "@/utils/logger";
+import { Asset } from "expo-asset";
 
 const getSecureItemWithTimeout = async (key: string, timeoutMs = 1500): Promise<string | null> => {
   return new Promise((resolve) => {
@@ -62,6 +71,7 @@ export default function RootLayout() {
   const isExpoGo = Constants.executionEnvironment === "storeClient";
   const { isFirstLaunch } = useFirstLaunch();
   const router = useRouter();
+  const navigation = useNavigation();
   const pathname = usePathname();
   const [overallLoading, setOverallLoading] = useState<boolean>(false);
   const { updateUser, setLanguage, isLoggedIn } = useGlobalStore();
@@ -85,6 +95,20 @@ export default function RootLayout() {
     }
     prevIsLoggedInRef.current = isLoggedIn;
   }, [isLoggedIn]);
+
+  // Pre-load essential badge and coin images into native memory cache on startup
+  useEffect(() => {
+    try {
+      Asset.loadAsync([
+        require("../../assets/images/luxury_gold_coin.png"),
+        require("../../assets/images/silver_coin_badge.png"),
+        require("../../assets/images/gold_coin_badge.png"),
+        require("../../assets/images/diamond_coin_badge.png"),
+        require("../../assets/images/gold.png"),
+        require("../../assets/images/silver.png"),
+      ])?.catch?.(() => {});
+    } catch {}
+  }, []);
 
   const notificationResponseRef = useRef<any>(null);
   const isNavigationReady = useRef(false);
@@ -115,55 +139,13 @@ export default function RootLayout() {
         return;
       }
 
-      const targetScreen = data?.screen || "notifications";
-      const notificationType = data?.type || "general";
-
       try {
-        switch (targetScreen) {
-          case "notifications":
-            router.push("/(app)/(tabs)/notifications");
-            break;
-          case "home":
-            router.push("/(app)/(tabs)/home");
-            break;
-          case "transactions":
-            router.push("/(app)/(tabs)/transactions");
-            break;
-          case "savings":
-            router.push("/(app)/(tabs)/savings");
-            break;
-          case "profile":
-            router.push("/(app)/(tabs)/profile");
-            break;
-          case "schemes":
-            router.push("/(app)/(tabs)/home/schemes");
-            break;
-          case "gold-rate":
-          case "ratechart":
-          case "rate-chart":
-            router.push("/(app)/(tabs)/home/ratechart");
-            break;
-          default:
-            switch (notificationType) {
-              case "offer":
-              case "offers":
-                router.push("/(app)/(tabs)/home/schemes");
-                break;
-              case "transaction":
-                router.push("/(app)/(tabs)/transactions");
-                break;
-              case "rate":
-              case "gold_rate":
-              case "ratechart":
-              case "rate_chart":
-                router.push("/(app)/(tabs)/home/ratechart");
-                break;
-              default:
-                router.push("/(app)/(tabs)/notifications");
-                break;
-            }
-            break;
-        }
+        // A push notification is an inbox entry. Show the list first and, when
+        // the server provides an inbox ID, open that notification's detail popup.
+        router.push({
+          pathname: "/(app)/(tabs)/notifications",
+          params: data?.notificationId ? { notificationId: String(data.notificationId) } : undefined,
+        });
 
         logger.log("✅ Navigated to screen based on notification");
       } catch (error) {
@@ -297,7 +279,10 @@ export default function RootLayout() {
   useEffect(() => {
     const initializeUserData = async () => {
       try {
-        const token = await getSecureItemWithTimeout("authToken");
+        const token =
+          (await getSecureItemWithTimeout("authToken")) ||
+          (await getSecureItemWithTimeout("token")) ||
+          (await getSecureItemWithTimeout("accessToken"));
         const storedUserData = await AsyncStorage.getItem("userData");
 
         if (token && storedUserData) {
@@ -306,6 +291,13 @@ export default function RootLayout() {
             logger.auth("ðŸ” Layout: Found stored user data:", parsedUser);
 
             if (parsedUser.user_id) {
+              // Validate token before attempting to hydrate protected endpoints
+              const validToken = await checkTokenValidity();
+              if (!validToken) {
+                logger.warn("⚠️ [Layout] Stored token is invalid or expired. Skipping background hydration.");
+                return;
+              }
+
               updateUser({
                 id: parsedUser.user_id,
                 name: parsedUser.name,
@@ -319,6 +311,9 @@ export default function RootLayout() {
                 usertype: parsedUser.userType,
                 branch_id: parsedUser.branch_id,
                 allow_multi_branch: parsedUser.allow_multi_branch,
+              });
+              hydrateCustomerData(parsedUser.user_id, false).catch((err) => {
+                logger.warn("⚠️ Layout background hydration error:", err);
               });
               logger.auth(
                 "ðŸ” Layout: Updated global store with user data"
@@ -354,37 +349,40 @@ export default function RootLayout() {
     const backHandler = BackHandler.addEventListener(
       "hardwareBackPress",
       () => {
-        const isRootScreen =
-          !pathname ||
-          pathname === "/" ||
-          pathname === "/home" ||
-          pathname === "/(app)/dashboard" ||
-          pathname === "/dashboard" ||
-          pathname === "/(auth)/login" ||
-          pathname === "/login" ||
-          pathname === "/(app)/(tabs)/home";
+        const state = navigation.getState?.();
+        const currentRoute = state?.routes?.[state.index];
 
-        const canBack = router && typeof router.canGoBack === "function" && router.canGoBack();
+        const allowedBackScreens = [
+          "home",
+          "savings",
+          "transactions",
+          "profile",
+          "login",
+        ];
 
-        if (canBack && !isRootScreen) {
+        if (currentRoute && allowedBackScreens.includes(currentRoute.name)) {
           return false;
         }
 
-        Alert.alert(
-          "Exit App",
-          "Are you sure you want to exit?",
-          [
-            { text: "Cancel", onPress: () => null, style: "cancel" },
-            { text: "Exit", onPress: () => BackHandler.exitApp() },
-          ],
-          { cancelable: false }
-        );
-        return true;
+        if (currentRoute?.name === "(tabs)" || currentRoute?.name === "index") {
+          Alert.alert(
+            "Exit App",
+            "Are you sure you want to exit?",
+            [
+              { text: "Cancel", onPress: () => null, style: "cancel" },
+              { text: "Exit", onPress: () => BackHandler.exitApp() },
+            ],
+            { cancelable: false }
+          );
+          return true;
+        }
+
+        return false;
       }
     );
 
     return () => backHandler.remove();
-  }, [pathname, router]);
+  }, [navigation]);
 
   console.log("🎨 RootLayout render state:", { needsUpdate, hasUpdateInfo: !!updateInfo, isCheckingUpdate });
   if (needsUpdate && updateInfo) {
@@ -412,11 +410,10 @@ export default function RootLayout() {
         <GestureHandlerRootView style={{ flex: 1 }}>
           <StatusBar
             barStyle="light-content"
-            backgroundColor={theme.colors.primary}
-            translucent={false}
           />
           <LanguageProvider1>
             <GlobalLoadingProvider>
+              <OfflineBanner />
               <Stack screenOptions={{ headerShown: false }}>
                 <Stack.Screen name="intro" options={{ gestureEnabled: false }} />
                 <Stack.Screen name="login" options={{ gestureEnabled: false }} />

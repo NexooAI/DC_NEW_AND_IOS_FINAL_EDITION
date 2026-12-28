@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import {
   View,
   Text,
@@ -11,6 +11,9 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { moderateScale } from "react-native-size-matters";
 import useGlobalStore, { useAppTheme } from "@/store/global.store";
+import { useTranslation } from "@/hooks/useTranslation";
+import APP_CONFIG from "@/constants/appConfig";
+import { fetchRemoteConfig } from "@/services/configService";
 
 interface SupportCardV2Props {
   onPress?: () => void;
@@ -19,12 +22,27 @@ interface SupportCardV2Props {
 export const SupportCardV2: React.FC<SupportCardV2Props> = ({ onPress }) => {
   const router = useRouter();
   const theme = useAppTheme();
+  const { t } = useTranslation();
+  const [, setConfigTick] = useState(0);
+
+  useEffect(() => {
+    let mounted = true;
+    fetchRemoteConfig()
+      .then(() => {
+        if (mounted) setConfigTick((n) => n + 1);
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   const handleSupportPress = () => {
     if (onPress) {
       onPress();
     } else {
-      const mobile = (theme.constants as any)?.mobile || "919876543210";
+      const remoteBrand = (APP_CONFIG as any)?.brand || {};
+      const mobile = remoteBrand.mobile || (theme.constants as any)?.mobile || "919876543210";
       Linking.openURL(`tel:${mobile}`).catch(() => {
         router.push("/(app)/(tabs)/home/faq" as any);
       });
@@ -45,13 +63,19 @@ export const SupportCardV2: React.FC<SupportCardV2Props> = ({ onPress }) => {
 
         {/* Center Text */}
         <View style={styles.textContainer}>
-          <Text style={styles.title}>Need Help?</Text>
-          <Text style={styles.subtitle}>We're here for you</Text>
+          <Text style={styles.title} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+            {t("needHelp", { defaultValue: "Need Help?" })}
+          </Text>
+          <Text style={styles.subtitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+            {t("wereHereForYou", { defaultValue: "We're here for you" })}
+          </Text>
         </View>
 
         {/* Right Action Button */}
         <View style={styles.actionButton}>
-          <Text style={styles.actionText}>Contact Support</Text>
+          <Text style={styles.actionText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>
+            {t("contactSupport", { defaultValue: "Contact Support" })}
+          </Text>
           <Ionicons name="arrow-forward" size={12} color="#003C28" />
         </View>
       </TouchableOpacity>

@@ -248,16 +248,12 @@ class ApiLogger {
 // ============================================================================
 
 const checkNetworkState = async () => {
-  const netInfo = await NetInfo.fetch();
-  if (!netInfo.isConnected) {
-    Alert.alert(
-      'No Internet Connection',
-      'Please check your internet connection and try again.',
-      [{ text: 'OK' }]
-    );
-    return false;
+  try {
+    const netInfo = await NetInfo.fetch();
+    return netInfo.isConnected !== false;
+  } catch {
+    return true;
   }
-  return true;
 };
 
 const isPublicEndpoint = (url: string | undefined): boolean => {
@@ -265,13 +261,17 @@ const isPublicEndpoint = (url: string | undefined): boolean => {
 
   const publicEndpoints = [
     '/auth/login',
+    '/auth/login-mpin',
     '/auth/register',
     '/auth/check-mobile',
     '/auth/verify-otp',
     '/auth/refresh-token',
     '/register/complete',
     '/version/verify-version',
-    '/branches'
+    '/branches',
+    '/intro-screens',
+    '/config/settings',
+    '/app-visible'
   ];
   return publicEndpoints.some(endpoint => url.includes(endpoint));
 };
@@ -285,6 +285,9 @@ const checkTokenValidity = async () => {
     let token = await getSecureItemWithTimeout("token");
     if (!token) {
       token = await getSecureItemWithTimeout("accessToken");
+    }
+    if (!token) {
+      token = await getSecureItemWithTimeout("authToken");
     }
 
     if (!token || typeof token !== 'string' || token.trim() === '') {
@@ -321,12 +324,14 @@ const checkTokenValidity = async () => {
             logger.log('🔄 Token expired, attempting refresh...');
             const response = await apiClient.post('/auth/refresh-token', { refreshToken });
             const newToken = response.data.token;
-            const newAccessToken = response.data.accessToken;
-            const newRefreshToken = response.data.refreshtoken;
+            const newAccessToken = response.data.accessToken || response.data.token;
+            const newRefreshToken = response.data.refreshToken || response.data.refreshtoken;
 
             await SecureStore.setItemAsync("token", newToken);
             await SecureStore.setItemAsync("accessToken", newAccessToken);
-            await SecureStore.setItemAsync("refreshToken", newRefreshToken);
+            if (newRefreshToken) {
+              await SecureStore.setItemAsync("refreshToken", newRefreshToken);
+            }
             await SecureStore.setItemAsync("authToken", newToken);
 
             logger.log('✅ Token refreshed successfully');
@@ -457,7 +462,12 @@ apiClient.interceptors.request.use(
         config.headers.Authorization = `Bearer ${token}`;
         logger.log('✅ Auth token loaded & Authorization header configured');
       } else {
-        logger.log('❌ No token found in SecureStore');
+        const url = config.url || '';
+        if (isPublicEndpoint(url)) {
+          logger.log(`ℹ️ [Auth] Public endpoint called without token: ${url}`);
+        } else {
+          logger.warn(`⚠️ [Auth] Protected endpoint called without token in SecureStore: ${url}`);
+        }
       }
     } catch (error) {
       logger.error('Error setting authorization header:', error);
@@ -471,6 +481,24 @@ apiClient.interceptors.request.use(
     return Promise.reject(error);
   }
 );
+
+// Mutex lock and failed requests queue for 401 token refresh
+let isRefreshing = false;
+let failedQueue: Array<{
+  resolve: (token: string | null) => void;
+  reject: (error: any) => void;
+}> = [];
+
+const processQueue = (error: any, token: string | null = null) => {
+  failedQueue.forEach((prom) => {
+    if (error) {
+      prom.reject(error);
+    } else {
+      prom.resolve(token);
+    }
+  });
+  failedQueue = [];
+};
 
 // Response interceptor
 apiClient.interceptors.response.use(
@@ -515,6 +543,31 @@ apiClient.interceptors.response.use(
         return Promise.reject(error);
       }
 
+      const originalRequest = error.config;
+      if (!originalRequest) {
+        return Promise.reject(error);
+      }
+
+      // If token refresh is already in-flight, queue this request
+      if (isRefreshing) {
+        logger.log('⏳ Token refresh already in progress, queuing request');
+        return new Promise((resolve, reject) => {
+          failedQueue.push({ resolve, reject });
+        })
+          .then((token) => {
+            if (originalRequest.headers) {
+              originalRequest.headers.Authorization = `Bearer ${token}`;
+              originalRequest.headers['X-Retry-Attempt'] = 'true';
+            }
+            return apiClient.request(originalRequest);
+          })
+          .catch((err) => {
+            return Promise.reject(err);
+          });
+      }
+
+      isRefreshing = true;
+
       try {
         logger.log('🔄 Starting token refresh process...');
         const refreshToken = await getSecureItemWithTimeout("refreshToken");
@@ -522,6 +575,8 @@ apiClient.interceptors.response.use(
         if (!refreshToken) {
           logger.log('❌ No refresh token available, initiating logout');
           LoadingService.hide(); // Ensure loading is hidden
+          processQueue(new Error('No refresh token available'), null);
+          isRefreshing = false;
           await handleLogout();
           return Promise.reject(error);
         }
@@ -534,28 +589,31 @@ apiClient.interceptors.response.use(
 
         const response = await Promise.race([refreshPromise, timeoutPromise]) as any;
         const newToken = response.data.token;
-        const newAccessToken = response.data.accessToken;
-        const newRefreshToken = response.data.refreshtoken;
+        const newAccessToken = response.data.accessToken || response.data.token;
+        const newRefreshToken = response.data.refreshToken || response.data.refreshtoken;
 
         // Store new tokens
         await SecureStore.setItemAsync("token", newToken);
         await SecureStore.setItemAsync("accessToken", newAccessToken);
-        await SecureStore.setItemAsync("refreshToken", newRefreshToken);
+        if (newRefreshToken) {
+          await SecureStore.setItemAsync("refreshToken", newRefreshToken);
+        }
         await SecureStore.setItemAsync("authToken", newToken);
 
-        logger.log('✅ Token refreshed successfully, retrying original request');
+        logger.log('✅ Token refreshed successfully, resolving queued requests and retrying original');
+
+        processQueue(null, newToken);
+        isRefreshing = false;
 
         // Retry the original request with new token
-        if (error.config) {
-          error.config.headers.Authorization = `Bearer ${newToken}`;
-          error.config.headers['X-Retry-Attempt'] = 'true';
-          return apiClient.request(error.config);
-        } else {
-          return Promise.reject(error);
-        }
+        originalRequest.headers.Authorization = `Bearer ${newToken}`;
+        originalRequest.headers['X-Retry-Attempt'] = 'true';
+        return apiClient.request(originalRequest);
       } catch (refreshError) {
         logger.error('❌ Error during token refresh:', refreshError);
-        logger.log('❌ Token refresh failed, initiating logout');
+        logger.log('❌ Token refresh failed, rejecting queued requests and initiating logout');
+        processQueue(refreshError, null);
+        isRefreshing = false;
         LoadingService.hide(); // Ensure loading is hidden
         await handleLogout();
         return Promise.reject(error);
@@ -574,8 +632,53 @@ apiClient.interceptors.response.use(
   }
 );
 
-// Active request promise tracker for deduplication
+// Active request promise tracker for deduplication & offline GET cache
 const activeRequestsMap = new Map<string, Promise<any>>();
+const memoryGetCache = new Map<string, { data: any; timestamp: number }>();
+const API_CACHE_PREFIX = '@api_get_cache:';
+
+const shouldCacheGetUrl = (url?: string): boolean => {
+  if (!url) return false;
+  const skipPatterns = ['/auth/', '/payments/check', '/payments/status', '/version/verify-version'];
+  return !skipPatterns.some((pattern) => url.includes(pattern));
+};
+
+const getCachedGetResponse = async <T = any>(
+  key: string,
+  config: AxiosRequestConfig
+): Promise<AxiosResponse<T> | null> => {
+  try {
+    let cached = memoryGetCache.get(key);
+    if (!cached) {
+      const raw = await AsyncStorage.getItem(`${API_CACHE_PREFIX}${key}`);
+      if (raw) {
+        cached = JSON.parse(raw);
+        if (cached) memoryGetCache.set(key, cached);
+      }
+    }
+    if (cached && cached.data !== undefined) {
+      logger.log(`📦 [Offline Cache] Serving cached GET response for: ${config.url}`);
+      return {
+        data: cached.data,
+        status: 200,
+        statusText: 'OK (Cached)',
+        headers: {},
+        config: config as InternalAxiosRequestConfig,
+        fromCache: true,
+      } as unknown as AxiosResponse<T>;
+    }
+  } catch {
+    // Ignore cache read failures
+  }
+  return null;
+};
+
+const saveCachedGetResponse = (key: string, url: string | undefined, data: any) => {
+  if (!shouldCacheGetUrl(url) || data === undefined) return;
+  const entry = { data, timestamp: Date.now() };
+  memoryGetCache.set(key, entry);
+  AsyncStorage.setItem(`${API_CACHE_PREFIX}${key}`, JSON.stringify(entry)).catch(() => {});
+};
 
 // Helper to generate a unique key for a request
 const getRequestKey = (config: AxiosRequestConfig): string => {
@@ -586,11 +689,11 @@ const getRequestKey = (config: AxiosRequestConfig): string => {
   return `${method}:${url}:${params}:${data}`;
 };
 
-// Wrap the original request method to implement Request Merging/Deduplication
+// Wrap the original request method to implement Request Merging/Deduplication + Offline Cache Fallback
 const originalRequest = apiClient.request.bind(apiClient);
 apiClient.request = function <T = any, R = AxiosResponse<T>, D = any>(config: AxiosRequestConfig<D>): Promise<R> {
   const method = (config.method || 'get').toLowerCase();
-  // Only merge GET requests to avoid side effects on POST/PUT/DELETE
+  // Only merge/cache GET requests to avoid side effects on POST/PUT/DELETE
   if (method !== 'get') {
     return originalRequest(config) as Promise<R>;
   }
@@ -601,17 +704,37 @@ apiClient.request = function <T = any, R = AxiosResponse<T>, D = any>(config: Ax
     return activeRequestsMap.get(key)! as Promise<R>;
   }
 
-  const promise = (originalRequest(config) as Promise<R>).then(
-    (response) => {
-      activeRequestsMap.delete(key);
-      return response;
-    },
-    (error) => {
-      activeRequestsMap.delete(key);
-      throw error;
-    }
-  ) as any as Promise<R>;
+  const runGet = async (): Promise<R> => {
+    try {
+      // Fast-path: if offline and we have a cached GET response, return it immediately without waiting for timeout
+      if (shouldCacheGetUrl(config.url)) {
+        const netInfo = await NetInfo.fetch().catch(() => null);
+        if (netInfo && netInfo.isConnected === false) {
+          const cached = await getCachedGetResponse<T>(key, config);
+          if (cached) {
+            return cached as unknown as R;
+          }
+        }
+      }
 
+      const response = (await originalRequest(config)) as AxiosResponse<T>;
+      saveCachedGetResponse(key, config.url, response?.data);
+      return response as unknown as R;
+    } catch (error: any) {
+      // Fallback to cached response on network failure (no error.response)
+      if (!error?.response && shouldCacheGetUrl(config.url)) {
+        const cached = await getCachedGetResponse<T>(key, config);
+        if (cached) {
+          return cached as unknown as R;
+        }
+      }
+      throw error;
+    } finally {
+      activeRequestsMap.delete(key);
+    }
+  };
+
+  const promise = runGet();
   activeRequestsMap.set(key, promise);
   return promise;
 };
@@ -821,6 +944,17 @@ export const rewardsAPI = {
   },
   getWalletInfo: async (userId: string | number) => {
     return apiClient.get(`/rewards/wallet?userId=${userId}`);
+  },
+  getReferralRules: async () => {
+    try {
+      return await apiClient.get('/rewards/referral-investment-config', { skipLoading: true } as any);
+    } catch {
+      try {
+        return await apiClient.get('/rewards/rules', { skipLoading: true } as any);
+      } catch {
+        return await apiClient.get('/rewards/referral-rules', { skipLoading: true } as any);
+      }
+    }
   },
   redeemPoints: async (payload: { points: number; payment_method: string; payment_details: string; userId?: number | string }) => {
     return apiClient.post('/rewards/redeem', payload);

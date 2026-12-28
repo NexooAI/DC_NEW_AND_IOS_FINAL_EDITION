@@ -22,6 +22,7 @@ import { useTranslation } from "@/hooks/useTranslation";
 import { theme } from "@/constants/theme";
 import api from "@/services/api";
 import { logger } from "@/utils/logger";
+import { isWeightBasedScheme } from "@/utils/schemeUtils";
 import { useAppVisibility } from "@/hooks/useAppVisibility";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import useGlobalStore, { useAppTheme, getAppConfig } from "@/store/global.store";
@@ -29,6 +30,7 @@ import { responsiveUtils } from "@/utils/responsiveUtils";
 import { APP_CONFIG } from "@/constants";
 
 const { width: screenWidth } = Dimensions.get("window");
+console.log('DynamicSchemeCard', useAppVisibility);
 
 // Type guard functions for better null/undefined handling
 const isValidScheme = (scheme: any): scheme is Scheme => {
@@ -87,6 +89,18 @@ interface Scheme {
   scheme_plan_type_id?: number | null | undefined;
   SCHEME_PLAN_TYPE_ID?: number | null | undefined;
 }
+
+export const checkIsDeposit = (scheme: Scheme | null | undefined): boolean => {
+  if (!scheme) return false;
+  if (
+    String(scheme.scheme_plan_type_id) === "5" ||
+    String(scheme.SCHEME_PLAN_TYPE_ID) === "5"
+  ) {
+    return true;
+  }
+  const val = (scheme.SCHEMETYPE || scheme.INS_TYPE || "").toLowerCase();
+  return val.includes("deposit") || val.includes("one-time");
+};
 
 interface DynamicSchemeCardProps {
   onJoinPress?: (scheme: Scheme) => void;
@@ -315,7 +329,7 @@ const DynamicSchemeCard: React.FC<DynamicSchemeCardProps> = ({
           description: getTranslatedText(schemeToJoin.DESCRIPTION as any, language) || "No description available",
           type: targetTab,
           chits: relevantChits.length > 0 ? relevantChits : chits,
-          schemeType: schemeToJoin.SCHEMETYPE?.toLowerCase() || "",
+          schemeType: String(schemeToJoin.SCHEMETYPE || "").toLowerCase(),
           activeTab: targetTab,
           benefits: (schemeToJoin as any).BENEFITS || [],
           slogan: getTranslatedText((schemeToJoin as any).SLOGAN || { en: "" }, language) || "",
@@ -325,7 +339,10 @@ const DynamicSchemeCard: React.FC<DynamicSchemeCardProps> = ({
           metaData: schemeToJoin.table_meta || (schemeToJoin as any).meta_data || null,
           instant_intrest: (schemeToJoin as any).instant_intrest || false,
           timestamp: new Date().toISOString(),
-          savingType: schemeToJoin.savingType || (schemeToJoin.SCHEMETYPE?.toLowerCase() === "weight" ? "weight" : "amount"),
+          savingType: isWeightBasedScheme(schemeToJoin) ? "weight" : (schemeToJoin.savingType || "amount"),
+          SCHEMETYPE_NAME: (schemeToJoin as any).SCHEMETYPE_NAME || "",
+          scheme_mode: (schemeToJoin as any).scheme_mode || "AMOUNT",
+          is_fixed_weight: isWeightBasedScheme(schemeToJoin),
         };
         console.log()
         await AsyncStorage.setItem(
@@ -388,12 +405,18 @@ const DynamicSchemeCard: React.FC<DynamicSchemeCardProps> = ({
     textObj: any,
     lang: string
   ): string => {
+    const cleanVal = (v: any): string => {
+      if (v === null || v === undefined) return "";
+      const s = String(v).trim();
+      return !s || s.toLowerCase() === "null" || s.toLowerCase() === "undefined" ? "" : s;
+    };
+
     if (textObj === null || textObj === undefined || textObj === "") {
       return "";
     }
 
     if (typeof textObj === "string") {
-      return textObj.trim() || "";
+      return cleanVal(textObj);
     }
 
     if (typeof textObj === "number") {
@@ -482,6 +505,7 @@ const DynamicSchemeCard: React.FC<DynamicSchemeCardProps> = ({
       containsOldGold(scheme.SCHEMENAME)
     );
   };
+
 
   const getCardGradient = (schemeId: number | null | undefined) => {
     if (schemeId === null || schemeId === undefined || isNaN(schemeId)) {
@@ -868,6 +892,7 @@ const DynamicSchemeCard: React.FC<DynamicSchemeCardProps> = ({
         : require("../../assets/images/gold_coin_badge.png");
 
     const isOldGoldScheme = checkIsOldGold(item);
+    const isDepositScheme = checkIsDeposit(item);
 
     return (
       <View style={[styles.card, { borderColor: accentColor }]}>
@@ -894,7 +919,20 @@ const DynamicSchemeCard: React.FC<DynamicSchemeCardProps> = ({
               </View>
               {/* Scheme Type and Duration */}
               <View style={styles.schemeInfoContainer}>
-                {item.SCHEMETYPE && getLocalizedText(item.SCHEMETYPE) && (
+                {/* One-Time Deposit Badge */}
+                {isDepositScheme && (
+                  <View style={[styles.schemeInfoBadge, { borderColor: '#10B981', backgroundColor: 'rgba(16, 185, 129, 0.15)' }]}>
+                    <Ionicons
+                      name="shield-checkmark"
+                      size={12}
+                      color="#10B981"
+                    />
+                    <Text style={[styles.schemeInfoText, { color: '#10B981', fontWeight: 'bold' }]}>
+                      One-Time Deposit
+                    </Text>
+                  </View>
+                )}
+                {item.SCHEMETYPE && getLocalizedText(item.SCHEMETYPE) && !isDepositScheme && (
                   <View style={[styles.schemeInfoBadge, { borderColor: accentColor }]}>
                     <Ionicons
                       name="time-outline"
@@ -940,7 +978,7 @@ const DynamicSchemeCard: React.FC<DynamicSchemeCardProps> = ({
                   return null;
                 })()}
 
-                {item.DURATION_MONTHS && !isNaN(item.DURATION_MONTHS) && (
+                {(item.DURATION_MONTHS || item.chits?.[0]?.NOINS) && (
                   <View style={[styles.schemeInfoBadge, { borderColor: accentColor }]}>
                     <Ionicons
                       name="calendar-outline"
@@ -948,7 +986,21 @@ const DynamicSchemeCard: React.FC<DynamicSchemeCardProps> = ({
                       color={accentColor}
                     />
                     <Text style={[styles.schemeInfoText, { color: accentColor }]}>
-                      {item.DURATION_MONTHS}M
+                      {(() => {
+                        const firstChit = item.chits?.[0];
+                        const freq = String(firstChit?.PAYMENT_FREQUENCY || item.SCHEMETYPE || item.INS_TYPE || "").toLowerCase();
+                        const noIns = Number(firstChit?.NOINS || 0);
+                        const durM = Number(item.DURATION_MONTHS || 0);
+                        if (freq.includes("daily")) {
+                          const c = noIns > 12 ? noIns : durM > 0 ? durM * 30 : 330;
+                          return `${c}D`;
+                        }
+                        if (freq.includes("weekly")) {
+                          const c = noIns > 12 ? noIns : durM === 11 ? 48 : durM > 0 ? Math.round((durM * 52) / 12) : 48;
+                          return `${c}W`;
+                        }
+                        return `${durM > 0 ? durM : noIns > 0 ? noIns : 11}M`;
+                      })()}
                     </Text>
                   </View>
                 )}
@@ -1115,9 +1167,25 @@ const DynamicSchemeCard: React.FC<DynamicSchemeCardProps> = ({
                   <Text style={styles.pillBadgeText}>{getLocalizedText(selectedScheme.SCHEMETYPE)}</Text>
                 </View>
               )}
-              {selectedScheme.DURATION_MONTHS && !isNaN(selectedScheme.DURATION_MONTHS) && (
+              {(selectedScheme.DURATION_MONTHS || selectedScheme.chits?.[0]?.NOINS) && (
                 <View style={styles.pillBadge}>
-                  <Text style={styles.pillBadgeText}>{selectedScheme.DURATION_MONTHS} {t("monthsLabel") || "Months"}</Text>
+                  <Text style={styles.pillBadgeText}>
+                    {(() => {
+                      const firstChit = selectedScheme.chits?.[0];
+                      const freq = String(firstChit?.PAYMENT_FREQUENCY || selectedScheme.SCHEMETYPE || selectedScheme.INS_TYPE || "").toLowerCase();
+                      const noIns = Number(firstChit?.NOINS || 0);
+                      const durM = Number(selectedScheme.DURATION_MONTHS || 0);
+                      if (freq.includes("daily")) {
+                        const c = noIns > 12 ? noIns : durM > 0 ? durM * 30 : 330;
+                        return `${c} ${t("days") || "Days"}`;
+                      }
+                      if (freq.includes("weekly")) {
+                        const c = noIns > 12 ? noIns : durM === 11 ? 48 : durM > 0 ? Math.round((durM * 52) / 12) : 48;
+                        return `${c} ${t("weeks") || "Weeks"}`;
+                      }
+                      return `${durM > 0 ? durM : noIns > 0 ? noIns : 11} ${t("monthsLabel") || "Months"}`;
+                    })()}
+                  </Text>
                 </View>
               )}
               {/* Saving Type Pill */}
@@ -1130,8 +1198,8 @@ const DynamicSchemeCard: React.FC<DynamicSchemeCardProps> = ({
           )}
 
 
-          {/* 2-Column Grid Benefits */}
-          {!isOldGold && (
+          {/* 2-Column Grid Benefits (temporarily hidden; set SHOW_SCHEME_BENEFITS to true to re-enable) */}
+          {false && !isOldGold && (
             <View style={styles.gridSection}>
               <Text style={styles.gridSectionTitle}>{t("benefits") || "Benefits"}</Text>
               <View style={styles.benefitsGrid}>

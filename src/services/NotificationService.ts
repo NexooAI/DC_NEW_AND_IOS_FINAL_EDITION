@@ -1,3 +1,4 @@
+import { isRunningInExpoGo } from 'expo';
 import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
@@ -8,9 +9,10 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as Device from 'expo-device';
 
 import { logger } from '@/utils/logger';
+import { themeConfig } from '@/constants/theme.config';
 
 // Check if running in Expo Go
-const isExpoGo = Constants.executionEnvironment === 'storeClient';
+const isExpoGo = isRunningInExpoGo() || Constants.executionEnvironment === 'storeClient';
 // Simple UUID generator function
 const generateUUID = (): string => {
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
@@ -183,8 +185,8 @@ class NotificationService {
       // Check Google Services configuration
       await this.checkGoogleServicesConfig();
 
-      // Get project ID from Expo config
-      const projectId = Constants?.expoConfig?.extra?.eas?.projectId;
+      // Get project ID from Expo config or themeConfig fallback
+      const projectId = Constants?.expoConfig?.extra?.eas?.projectId || themeConfig?.projectId || '912daab2-d11c-42ff-9072-62ddfb4489c0';
 
       if (!projectId) {
         logger.error('❌ Project ID not found in Expo config');
@@ -337,11 +339,12 @@ class NotificationService {
         if (!fcmData) {
           logger.log('⚠️ No captured getExpoPushToken payload found, using fallback construction');
 
+          const fallbackAppId = themeConfig?.bundleIdentifier || 'com.nexooai.srithangathamarai';
           const dynamicAppId = Platform.OS === 'ios'
-            ? (Constants.expoConfig?.ios?.bundleIdentifier || 'com.nexooai.srithangathamarai')
-            : (Constants.expoConfig?.android?.package || 'com.nexooai.srithangathamarai');
+            ? (Constants.expoConfig?.ios?.bundleIdentifier || fallbackAppId)
+            : (Constants.expoConfig?.android?.package || fallbackAppId);
 
-          const dynamicProjectId = Constants.expoConfig?.extra?.eas?.projectId || '912daab2-d11c-42ff-9072-62ddfb4489c0';
+          const dynamicProjectId = Constants.expoConfig?.extra?.eas?.projectId || themeConfig?.projectId || '912daab2-d11c-42ff-9072-62ddfb4489c0';
 
           fcmData = {
             type: "fcm",

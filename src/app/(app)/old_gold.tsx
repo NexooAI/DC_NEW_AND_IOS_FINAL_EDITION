@@ -624,7 +624,7 @@ export default function OldGoldScreen() {
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor={theme.colors.quaternary || '#F2E6D2'} />
+      <StatusBar barStyle="dark-content" />
       {renderHeader()}
       {renderTabs()}
       <View style={{ flex: 1 }}>

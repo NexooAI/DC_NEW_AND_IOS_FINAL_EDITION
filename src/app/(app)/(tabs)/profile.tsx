@@ -648,7 +648,7 @@ const ProfileScreen = () => {
   return (
     <AuthGuard>
       <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
-        <StatusBar barStyle="dark-content" backgroundColor={theme.colors.quaternary || "#F2E6D2"} />
+        <StatusBar barStyle="dark-content" />
         <KeyboardAvoidingView
           style={styles.keyboardAvoid}
           behavior={Platform.OS === "ios" ? "padding" : "height"}

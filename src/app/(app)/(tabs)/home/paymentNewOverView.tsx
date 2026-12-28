@@ -11,22 +11,25 @@ import {
   TextInput,
   ActivityIndicator,
   Animated,
+  Platform,
 } from "react-native";
 import { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { BackHandler } from "react-native";
-import Slider from "@react-native-community/slider";
 import { useTranslation } from "@/hooks/useTranslation";
 import useGlobalStore, { useAppTheme, getAppConfig } from "@/store/global.store";
 import { Ionicons, MaterialCommunityIcons, FontAwesome5 } from "@expo/vector-icons";
-import { useRouter, useFocusEffect } from "expo-router";
+import { useRouter, useFocusEffect, Stack } from "expo-router";
 import { theme } from "@/constants/theme";
 import api from "@/services/api";
 import paymentService from "../../../../services/payment.service";
 import { PaymentInitPayload } from "@/types/payment.types";
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 import { logger } from '@/utils/logger';
+import { resolveConfiguredScheduleTotal, resolveInstallmentInfo } from '@/utils/schemeInstallments';
+import { isMaturedOnOrBeforeToday } from '@/utils/maturity';
 
 const getFirstValue = (...values: any[]) => values.find((value) => value !== undefined && value !== null && value !== '');
 
@@ -135,8 +138,19 @@ export default function PaymentNewOverView() {
     Number(params.amount) || 0
   );
 
-  const [goldRate, setGoldRate] = useState(0);
-  const [weightPerGram, setWeightPerGram] = useState(0);
+  const [goldRate, setGoldRate] = useState(
+    Number(params.goldRate) || 0
+  );
+  const [silverRate, setSilverRate] = useState(
+    Number(params.silverRate) || 0
+  );
+  const [fetchedSlabs, setFetchedSlabs] = useState<any[]>([]);
+  const [serverDate, setServerDate] = useState("");
+  const [showAllSlabs, setShowAllSlabs] = useState(true);
+  const [weightPerGram, setWeightPerGram] = useState(
+    Number(params.goldWeight) || 0
+  );
+  const [schemeMetal, setSchemeMetal] = useState<string>("");
   const [isEditingAmount, setIsEditingAmount] = useState(false);
   const [amountError, setAmountError] = useState("");
   const [isProcessing, setIsProcessing] = useState(false);
@@ -222,7 +236,6 @@ export default function PaymentNewOverView() {
   const [isSchemeDetailsExpanded, setIsSchemeDetailsExpanded] = useState(true);
   const schemeDetailsHeight = useRef(new Animated.Value(1)).current;
 
-  const [secondsLeft, setSecondsLeft] = useState(300); // 5 minutes
   const amountScale = useRef(new Animated.Value(1)).current;
 
   const animateAmountText = () => {
@@ -235,31 +248,53 @@ export default function PaymentNewOverView() {
     }).start();
   };
 
-  useEffect(() => {
-    if (isProcessing) return;
+  const handleBackButtonPress = useCallback(() => {
+    setShowExitModal(true);
+  }, []);
 
-    const timer = setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(timer);
-          Alert.alert(
-            "Session Expired",
-            "Your payment session has expired. Please try again.",
-            [{ text: "OK", onPress: () => router.back() }]
-          );
-          return 0;
+  const handleConfirmExit = useCallback(() => {
+    if (!isMountedRef.current) {
+      logger.log("Component unmounted, skipping exit navigation");
+      return;
+    }
+
+    setShowExitModal(false);
+    try {
+      if (!router) {
+        logger.error("Router not available for back navigation");
+        return;
+      }
+
+      const source = (params.source || userDetails?.source || "").toString().toLowerCase();
+      const invId = params.investmentId || userDetails?.investmentId || params.id;
+
+      logger.log("Exiting payment overview back to source:", { source, invId });
+      if (typeof router.canGoBack === "function" && router.canGoBack()) {
+        router.back();
+        return;
+      }
+      if (source.includes("savings")) {
+        router.replace("/(tabs)/savings");
+      } else {
+        router.replace("/(tabs)/home");
+      }
+      return;
+    } catch (error) {
+      logger.error("Error navigating back:", error);
+      try {
+        if (router && typeof router.canGoBack === "function" && router.canGoBack()) {
+          router.back();
+        } else if (router && typeof router.replace === "function") {
+          router.replace("/(tabs)/home");
         }
-        return prev - 1;
-      });
-    }, 1000);
+      } catch (fallbackError) {
+        logger.error("Fallback navigation also failed:", fallbackError);
+      }
+    }
+  }, [router, params, userDetails]);
 
-    return () => clearInterval(timer);
-  }, [isProcessing]);
-
-  const formatTimer = (seconds: number) => {
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+  const handleCancelExit = () => {
+    setShowExitModal(false);
   };
 
   // Check if it's first payment based on paid payment count from params
@@ -282,18 +317,19 @@ export default function PaymentNewOverView() {
     return Number(monthsPaid) === 0;
   }, [params.paidPaymentCount, userDetails?.monthsPaid, params.monthsPaid]);
 
-  // Define handleBackButtonPress before useFocusEffect to avoid closure issues
-  const handleBackButtonPress = useCallback(() => {
-    setShowExitModal(true);
-  }, []);
-
 
   // Reset isProcessing and navigation flag when screen is focused (e.g., when navigating back from payment failure)
+  // Hide bottom navigation tab bar when on payment overview page
   useFocusEffect(
     useCallback(() => {
       setIsProcessing(false);
       isNavigatingRef.current = false; // Reset navigation flag
       isProcessingRef.current = false;
+      useGlobalStore.getState().setTabVisibility(false);
+
+      return () => {
+        useGlobalStore.getState().setTabVisibility(true);
+      };
     }, [])
   );
 
@@ -330,37 +366,34 @@ export default function PaymentNewOverView() {
     }, [handleBackButtonPress])
   );
 
-  // Parse user details only once when component mounts
+  // Sync currentAmount with latest route params
   useEffect(() => {
-    if (params.userDetails && !userDetails) {
-      try {
-        if (typeof params.userDetails !== 'string') {
-          throw new Error("userDetails is not a string");
-        }
+    if (params.amount) {
+      const parsedAmount = Number(params.amount);
+      if (!isNaN(parsedAmount) && parsedAmount > 0) {
+        setCurrentAmount(parsedAmount);
+      }
+    }
+  }, [params.amount]);
 
-        // Check if userDetails string is too large or empty
-        if (!params.userDetails || params.userDetails.length === 0) {
-          throw new Error("userDetails is empty");
+  // Parse user details whenever params change
+  useEffect(() => {
+    if (params.userDetails) {
+      try {
+        let details: any;
+        if (typeof params.userDetails !== "string") {
+          details = params.userDetails;
+        } else {
+          if (!params.userDetails || params.userDetails.length === 0) {
+            throw new Error("userDetails is empty");
+          }
+          details = JSON.parse(params.userDetails as string);
         }
 
         if (params.userDetails.length > 2000) {
           logger.warn("userDetails string is very large", {
             size: params.userDetails.length,
           });
-        }
-
-        let details: any;
-        try {
-          details = JSON.parse(params.userDetails as string);
-        } catch (parseError) {
-          const userDetailsStr = Array.isArray(params.userDetails)
-            ? params.userDetails[0]
-            : params.userDetails;
-          logger.error("JSON parse error", {
-            error: parseError,
-            userDetailsPreview: typeof userDetailsStr === 'string' ? userDetailsStr.substring(0, 200) : "not a string",
-          });
-          throw new Error(`Failed to parse userDetails JSON: ${(parseError as Error).message}`);
         }
 
         // Validate required fields
@@ -426,10 +459,12 @@ export default function PaymentNewOverView() {
         }
 
         setUserDetails(details);
-        logger.log("User details parsed successfully", {
+        logger.log("User details parsed successfully for scheme:", {
           hasUserId: !!details.userId,
           hasInvestmentId: !!details.investmentId,
-          hasAccountNo: !!details.accountNo,
+          investmentId: details.investmentId,
+          accountNo: details.accountNo,
+          schemeId: details.schemeId || params.schemeId,
           keys: Object.keys(details),
         });
       } catch (error) {
@@ -476,7 +511,7 @@ export default function PaymentNewOverView() {
         logger.error("No userDetails in params or global store", { params });
       }
     }
-  }, []); // Empty dependency array to run only once
+  }, [params.userDetails, params.schemeId, params.chitId, params.amount]);
 
   // Fetch amount limits for flexi/hybrid schemes
   const fetchAmountLimits = async () => {
@@ -523,26 +558,38 @@ export default function PaymentNewOverView() {
     }
   };
 
-  // Fetch gold rate with cache
+  // Fetch gold and silver rates with cache
   const fetchGoldRate = async () => {
     try {
       const { fetchGoldRatesWithCache } = await import("@/utils/apiCache");
       const rateData = await fetchGoldRatesWithCache();
-      if (isMountedRef.current && rateData?.gold_rate) {
-        const rate = Number(rateData.gold_rate);
-        setGoldRate(rate);
-        calculateWeightPerGram(currentAmount, rate);
+      if (isMountedRef.current && rateData) {
+        let gRate = 0;
+        let sRate = 0;
+        if (rateData.gold_rate) {
+          gRate = Number(rateData.gold_rate);
+          setGoldRate(gRate);
+        }
+        if (rateData.silver_rate) {
+          sRate = Number(rateData.silver_rate);
+          setSilverRate(sRate);
+        }
+        const activeRate = isSilverScheme && sRate > 0 ? sRate : (gRate > 0 ? gRate : sRate);
+        if (activeRate > 0) {
+          calculateWeightPerGram(currentAmount, activeRate);
+        }
       }
     } catch (error) {
-      logger.error("Error fetching gold rate:", error);
+      logger.error("Error fetching metal rates:", error);
       // Don't crash - just log the error
     }
   };
 
-  // Calculate weight per gram based on amount and gold rate
-  const calculateWeightPerGram = (amount: number, rate: number) => {
-    if (rate > 0 && !isNaN(rate) && isFinite(rate) && amount >= 0) {
-      const weight = amount / rate;
+  // Calculate weight per gram based on amount and metal rate
+  const calculateWeightPerGram = (amount: number, rate?: number) => {
+    const rateToUse = rate && rate > 0 ? rate : effectiveRate;
+    if (rateToUse > 0 && !isNaN(rateToUse) && isFinite(rateToUse) && amount >= 0) {
+      const weight = amount / rateToUse;
       if (isFinite(weight) && !isNaN(weight)) {
         setWeightPerGram(weight);
       }
@@ -560,7 +607,7 @@ export default function PaymentNewOverView() {
 
     if (newAmount < minAmount) {
       setCurrentAmount(minAmount);
-      calculateWeightPerGram(minAmount, goldRate);
+      calculateWeightPerGram(minAmount, effectiveRate);
       setAmountError(
         limitType === "user"
           ? `User-specific minimum amount allowed is ₹${minAmount.toLocaleString('en-IN')}`
@@ -568,11 +615,11 @@ export default function PaymentNewOverView() {
       );
     } else if (newAmount >= minAmount && newAmount <= maxAmount) {
       setCurrentAmount(newAmount);
-      calculateWeightPerGram(newAmount, goldRate);
+      calculateWeightPerGram(newAmount, effectiveRate);
       setAmountError(""); // Clear any previous error
     } else if (newAmount > maxAmount) {
       setCurrentAmount(maxAmount);
-      calculateWeightPerGram(maxAmount, goldRate);
+      calculateWeightPerGram(maxAmount, effectiveRate);
       setAmountError(
         limitType === "user"
           ? `User-specific maximum amount allowed is ₹${maxAmount.toLocaleString('en-IN')}`
@@ -592,7 +639,7 @@ export default function PaymentNewOverView() {
 
     if (amount < minAmount) {
       setCurrentAmount(minAmount);
-      calculateWeightPerGram(minAmount, goldRate);
+      calculateWeightPerGram(minAmount, effectiveRate);
       setAmountError(
         limitType === "user"
           ? `User-specific minimum amount allowed is ₹${minAmount.toLocaleString('en-IN')}`
@@ -600,7 +647,7 @@ export default function PaymentNewOverView() {
       );
     } else if (amount > maxAmount) {
       setCurrentAmount(maxAmount);
-      calculateWeightPerGram(maxAmount, goldRate);
+      calculateWeightPerGram(maxAmount, effectiveRate);
       setAmountError(
         limitType === "user"
           ? `User-specific maximum amount allowed is ₹${maxAmount.toLocaleString('en-IN')}`
@@ -608,7 +655,7 @@ export default function PaymentNewOverView() {
       );
     } else {
       setCurrentAmount(amount);
-      calculateWeightPerGram(amount, goldRate);
+      calculateWeightPerGram(amount, effectiveRate);
       setAmountError("");
     }
   };
@@ -662,6 +709,281 @@ export default function PaymentNewOverView() {
     return name;
   }, [params.schemeName, userDetails?.schemeName, t, language]);
 
+  // Bonus Scheme slabs from params, userDetails, or fetched scheme data
+  const rawSlabs = useMemo(() => {
+    if (params.interestSlabs) {
+      try {
+        const parsed = typeof params.interestSlabs === "string" ? JSON.parse(params.interestSlabs) : params.interestSlabs;
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      } catch (e) {
+        logger.warn("Error parsing params.interestSlabs:", e);
+      }
+    }
+    if (userDetails?.interest_slabs && Array.isArray(userDetails.interest_slabs) && userDetails.interest_slabs.length > 0) {
+      return userDetails.interest_slabs;
+    }
+    if (userDetails?.interestSlabs && Array.isArray(userDetails.interestSlabs) && userDetails.interestSlabs.length > 0) {
+      return userDetails.interestSlabs;
+    }
+    if (fetchedSlabs.length > 0) return fetchedSlabs;
+    return [];
+  }, [params.interestSlabs, userDetails?.interest_slabs, userDetails?.interestSlabs, fetchedSlabs]);
+
+  // Fallback API call to fetch scheme bonus slabs if not passed via navigation params
+  useEffect(() => {
+    const fetchSlabsIfNeeded = async () => {
+      const schemeId = params.schemeId || userDetails?.schemeId;
+      if (!schemeId) return;
+      try {
+        const res = await api.get(`/schemes/${schemeId}`);
+        const data = res?.data?.data || res?.data;
+        if (data?.serverDate) setServerDate(String(data.serverDate));
+        const metal = data?.metal || data?.metal_type || data?.metalType || "";
+        if (metal) setSchemeMetal(metal);
+        if (rawSlabs.length === 0) {
+          const s = data?.interest_slabs || data?.interest_slab || data?.interestSlabs;
+          if (Array.isArray(s) && s.length > 0) {
+            setFetchedSlabs(s);
+          } else if (typeof s === "string") {
+            try {
+              const parsed = JSON.parse(s);
+              if (Array.isArray(parsed)) setFetchedSlabs(parsed);
+            } catch {}
+          }
+        }
+      } catch (err) {
+        logger.warn("Could not fetch scheme bonus slabs:", err);
+      }
+    };
+    fetchSlabsIfNeeded();
+  }, [params.schemeId, userDetails?.schemeId, rawSlabs.length]);
+
+  const normalizedSlabs = useMemo(() => {
+    if (!Array.isArray(rawSlabs)) return [];
+    return rawSlabs.map((s: any) => ({
+      from_day: Number(s.from_day ?? s.fromDay ?? s.from ?? 0),
+      to_day: Number(s.to_day ?? s.toDay ?? s.to ?? 0),
+      percentage: Number(s.percentage ?? s.bonus_percentage ?? s.bonusPercentage ?? s.interest_percentage ?? 0),
+    })).filter((s: any) => (
+      Number.isInteger(s.from_day) && s.from_day >= 1 &&
+      Number.isInteger(s.to_day) && s.to_day >= s.from_day &&
+      Number.isFinite(s.percentage) && s.percentage > 0 && s.percentage <= 100
+    )).sort((a: any, b: any) => a.from_day - b.from_day);
+  }, [rawSlabs]);
+
+  // Metal type detection
+  const isSilverScheme = useMemo(() => {
+    const name = String(
+      params.schemeName ||
+      userDetails?.schemeName ||
+      (userDetails as any)?.schemename ||
+      ""
+    ).toLowerCase();
+    const type = String(
+      params.metalType ||
+      params.metal ||
+      params.metal_type ||
+      userDetails?.metalType ||
+      userDetails?.metal ||
+      (userDetails as any)?.metal_type ||
+      schemeMetal ||
+      ""
+    ).toLowerCase();
+    const isSilverFlag =
+      String(params.isSilver) === "true" ||
+      (userDetails as any)?.isSilver === true ||
+      (userDetails as any)?.isSilver === "true";
+    return (
+      isSilverFlag ||
+      name.includes("silver") ||
+      name.includes("வெள்ளி") ||
+      name.includes("வெண்டி") ||
+      name.includes("వెండి") ||
+      name.includes("चांदी") ||
+      type.includes("silver")
+    );
+  }, [
+    params.schemeName,
+    userDetails?.schemeName,
+    (userDetails as any)?.schemename,
+    params.metalType,
+    params.metal,
+    params.metal_type,
+    params.isSilver,
+    userDetails?.metalType,
+    userDetails?.metal,
+    (userDetails as any)?.metal_type,
+    (userDetails as any)?.isSilver,
+    schemeMetal,
+  ]);
+
+  const effectiveRate = useMemo(() => {
+    if (isSilverScheme && silverRate > 0) return silverRate;
+    if (!isSilverScheme && goldRate > 0) return goldRate;
+    return silverRate > 0 ? silverRate : (goldRate > 0 ? goldRate : 0);
+  }, [isSilverScheme, silverRate, goldRate]);
+
+  // Automatically sync weightPerGram whenever currentAmount or effectiveRate changes
+  useEffect(() => {
+    if (effectiveRate > 0 && currentAmount >= 0) {
+      const weight = currentAmount / effectiveRate;
+      if (isFinite(weight) && !isNaN(weight)) {
+        setWeightPerGram(weight);
+      }
+    }
+  }, [currentAmount, effectiveRate]);
+
+  const isWeightScheme = useMemo(() => {
+    const st = String(params.savinsTypes || params.savingType || userDetails?.savingType || "").toLowerCase();
+    return (
+      st === "weight" ||
+      Boolean(Number(params.goldWeight) > 0) ||
+      Boolean(Number(params.silverWeight) > 0) ||
+      (isSilverScheme && (weightPerGram > 0 || Number(params.silverWeight) > 0))
+    );
+  }, [params.savinsTypes, params.savingType, userDetails?.savingType, params.goldWeight, params.silverWeight, isSilverScheme, weightPerGram]);
+
+  // Days elapsed since enrollment
+  const currentDay = useMemo(() => {
+    const rawDate = params.joiningDate || userDetails?.joiningDate || (userDetails as any)?.created_at || (userDetails as any)?.joiningdate;
+    if (!rawDate) return 1;
+    try {
+      let joinDate: Date;
+      if (typeof rawDate === "string" && rawDate.includes("-")) {
+        const parts = rawDate.split("T")[0].split("-");
+        if (parts[0].length === 4) {
+          joinDate = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+        } else if (parts[2].length === 4) {
+          joinDate = new Date(Number(parts[2]), Number(parts[1]) - 1, Number(parts[0]));
+        } else {
+          joinDate = new Date(rawDate);
+        }
+      } else {
+        joinDate = new Date(rawDate);
+      }
+      if (isNaN(joinDate.getTime())) return 1;
+      const today = serverDate ? new Date(`${serverDate}T00:00:00`) : new Date();
+      const todayMidnight = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+      const joinMidnight = new Date(joinDate.getFullYear(), joinDate.getMonth(), joinDate.getDate()).getTime();
+      const diffTime = todayMidnight - joinMidnight;
+      const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24)) + 1;
+      return Math.max(1, diffDays);
+    } catch {
+      return 1;
+    }
+  }, [params.joiningDate, userDetails?.joiningDate, (userDetails as any)?.created_at, (userDetails as any)?.joiningdate, serverDate]);
+
+  // Payment installment number
+  const paymentNumber = useMemo(() => {
+    const paidCountParam = params.paidPaymentCount !== undefined && params.paidPaymentCount !== null && params.paidPaymentCount !== ""
+      ? Number(params.paidPaymentCount)
+      : null;
+    if (paidCountParam !== null && !isNaN(paidCountParam) && paidCountParam >= 0) {
+      return paidCountParam + 1;
+    }
+    const monthsPaid = Number(userDetails?.monthsPaid || params.monthsPaid || 0);
+    return Math.max(1, monthsPaid + 1);
+  }, [params.paidPaymentCount, userDetails?.monthsPaid, params.monthsPaid]);
+
+  // Frequency-aware installment progress (Daily -> Days, Weekly -> Weeks, Monthly -> Months)
+  const installmentProgressInfo = useMemo(() => {
+    let parsedSchemesData: any = null;
+    try {
+      if (typeof params.schemesData === "string" && params.schemesData.trim()) {
+        parsedSchemesData = JSON.parse(params.schemesData);
+      } else if (params.schemesData && typeof params.schemesData === "object") {
+        parsedSchemesData = params.schemesData;
+      }
+    } catch {
+      parsedSchemesData = null;
+    }
+
+    const freq =
+      parsedSchemesData?.paymentFrequencyName ||
+      params.paymentFrequency ||
+      userDetails?.paymentFrequency ||
+      params.schemeName ||
+      "";
+    const paid =
+      params.paidPaymentCount ??
+      userDetails?.paidPaymentCount ??
+      userDetails?.monthsPaid ??
+      params.monthsPaid ??
+      0;
+
+    const rawTotal = Number(
+      params.scheduleTotal ||
+      parsedSchemesData?.schedule_total_slots ||
+      params.noOfIns ||
+      userDetails?.noOfIns ||
+      0
+    );
+    const tenureMonths = Number(parsedSchemesData?.duration_months || 0);
+    const cyclesPerMonth = Number(parsedSchemesData?.frequency_duration || 0);
+    const intervalCount = Number(parsedSchemesData?.interval_count || 1);
+
+    let total = resolveConfiguredScheduleTotal({
+      rawFrequency: String(freq),
+      apiTotal: rawTotal,
+      tenureMonths,
+      cyclesPerMonth,
+      intervalCount,
+    });
+
+    const isDaily = /daily|தினசரி/i.test(String(freq));
+    const isWeekly = /week|வார/i.test(String(freq));
+    // Never show legacy 11/12 month NOINS as "11 Days" or "11 Weeks" when cyclesPerMonth wasn't supplied
+    if (isDaily && total > 0 && total <= Math.max(tenureMonths, 12) && cyclesPerMonth <= 0) {
+      total = 0;
+    } else if (isWeekly && total > 0 && total <= Math.max(tenureMonths, 12) && cyclesPerMonth <= 0) {
+      total = 0;
+    }
+
+    return resolveInstallmentInfo(String(freq), total as any, paid as any, t("months") || "Months");
+  }, [
+    params.schemesData,
+    params.paymentFrequency,
+    userDetails?.paymentFrequency,
+    params.schemeName,
+    params.paidPaymentCount,
+    userDetails?.paidPaymentCount,
+    userDetails?.monthsPaid,
+    params.monthsPaid,
+    params.noOfIns,
+    params.scheduleTotal,
+    userDetails?.noOfIns,
+    t,
+  ]);
+
+  // Active bonus slab based on current day
+  const activeSlab = useMemo(() => {
+    if (!normalizedSlabs.length) return null;
+    return normalizedSlabs.find(
+      (slab: any) => currentDay >= slab.from_day && currentDay <= slab.to_day
+    ) || null;
+  }, [normalizedSlabs, currentDay]);
+
+  const activeBonusPercent = activeSlab ? activeSlab.percentage : 0;
+
+  // Live dynamic bonus calculations linked to currentAmount
+  const bonusCalculations = useMemo(() => {
+    const amt = Number(currentAmount) || 0;
+    const rate = effectiveRate > 0 ? effectiveRate : (goldRate > 0 ? goldRate : 1);
+    const baseWeight = rate > 0 ? amt / rate : 0;
+    const bonusCash = (amt * activeBonusPercent) / 100;
+    const bonusWeight = rate > 0 ? bonusCash / rate : 0;
+    const totalWeight = baseWeight + bonusWeight;
+
+    return {
+      baseWeight: Number(baseWeight.toFixed(3)),
+      bonusCash: Math.round(bonusCash * 100) / 100,
+      bonusWeight: Number(bonusWeight.toFixed(3)),
+      totalWeight: Number(totalWeight.toFixed(3)),
+    };
+  }, [currentAmount, activeBonusPercent, effectiveRate, goldRate]);
+
+  const hasBonusRewards = normalizedSlabs.length > 0;
+
   useEffect(() => {
     if (paymentType) {
       setMinAmount(0);
@@ -681,10 +1003,10 @@ export default function PaymentNewOverView() {
           // Set current amount to min/max if out of bounds
           if (currentAmount < min) {
             setCurrentAmount(min);
-            calculateWeightPerGram(min, goldRate);
+            calculateWeightPerGram(min, effectiveRate);
           } else if (currentAmount > max) {
             setCurrentAmount(max);
-            calculateWeightPerGram(max, goldRate);
+            calculateWeightPerGram(max, effectiveRate);
           }
           logger.log("Hybrid dynamic range limits set (Fixed Phase):", { min, max });
         } else {
@@ -694,7 +1016,7 @@ export default function PaymentNewOverView() {
         fetchAmountLimits();
       }
     }
-  }, [params.schemeId, isFlexi, isHybrid, hybridStatus, goldRate, paymentType]);
+  }, [params.schemeId, isFlexi, isHybrid, hybridStatus, effectiveRate, paymentType]);
 
   const fetchTermsAndConditions = async () => {
     try {
@@ -708,7 +1030,7 @@ export default function PaymentNewOverView() {
       if (response && response.data && response.data.success && response.data.data) {
         const policy = response.data.data;
         let selectedTerms = "";
-        
+
         // Match language with robust progressive fallback
         const targetKey = `description_${language}`;
         selectedTerms = policy[targetKey] || "";
@@ -821,6 +1143,10 @@ export default function PaymentNewOverView() {
   const handlePayment = async () => {
     // Immediate UX feedback and guards
     if (isProcessing || isProcessingRef.current) return;
+    if (!paymentType && isMaturedOnOrBeforeToday(params.maturityDate || userDetails?.maturityDate)) {
+      Alert.alert("Scheme Matured", "This scheme has matured. New payments are no longer allowed.");
+      return;
+    }
     isProcessingRef.current = true;
     if (!currentAmount || currentAmount <= 0) {
       if (isMountedRef.current) {
@@ -844,8 +1170,60 @@ export default function PaymentNewOverView() {
         if (isMountedRef.current) {
           Alert.alert("Error", "User details not available. Please go back and try again.");
           setIsProcessing(false);
+          isProcessingRef.current = false;
         }
         return;
+      }
+
+      // Enforce KYC verification before any mobile payment initiation (e.g., shop-created accounts paying 2nd installment)
+      const kycUserId = userDetails.userId || user?.id;
+      if (kycUserId) {
+        try {
+          const kycResponse = await api.get(`/kyc/status/${kycUserId}`);
+          const isKycCompleted = Boolean(
+            kycResponse?.data &&
+            (kycResponse.data.kyc_status === "Completed" || kycResponse.data.data)
+          );
+          if (!isKycCompleted) {
+            if (isMountedRef.current) {
+              setIsProcessing(false);
+              isProcessingRef.current = false;
+              Alert.alert(
+                t("kycRequired", { defaultValue: "KYC Required" }),
+                t("kycRequiredForPaymentMessage", {
+                  defaultValue: "Please complete your KYC verification before proceeding to payment.",
+                }),
+                [
+                  { text: t("cancel", { defaultValue: "Cancel" }), style: "cancel" },
+                  {
+                    text: t("completeKyc", { defaultValue: "Complete KYC" }),
+                    onPress: () => router.push("/home/kyc" as any),
+                  },
+                ]
+              );
+            }
+            return;
+          }
+        } catch {
+          if (isMountedRef.current) {
+            setIsProcessing(false);
+            isProcessingRef.current = false;
+            Alert.alert(
+              t("kycRequired", { defaultValue: "KYC Required" }),
+              t("kycRequiredForPaymentMessage", {
+                defaultValue: "Please complete your KYC verification before proceeding to payment.",
+              }),
+              [
+                { text: t("cancel", { defaultValue: "Cancel" }), style: "cancel" },
+                {
+                  text: t("completeKyc", { defaultValue: "Complete KYC" }),
+                  onPress: () => router.push("/home/kyc" as any),
+                },
+              ]
+            );
+          }
+          return;
+        }
       }
 
       // Bill Payment Flow
@@ -1099,7 +1477,7 @@ export default function PaymentNewOverView() {
       logger.log("initialpayment ======>", payload);
       const schemePaymentStartTime = Date.now();
       console.log(`[Payment Initiation] [${new Date().toISOString()}] Initiating payment with payload:`, JSON.stringify(payload));
-      
+
       const response: any = await paymentService.initiatePayment(payload);
       console.log(`[Payment Initiation] [${new Date().toISOString()}] Payment response received in ${Date.now() - schemePaymentStartTime}ms:`, JSON.stringify(response));
 
@@ -1142,7 +1520,11 @@ export default function PaymentNewOverView() {
             orderId: orderId, // Add orderId to params
             amount: currentAmount.toString(),
             schemeName: schemeName,
-            goldRate: goldRate.toString(),
+            goldRate: (effectiveRate > 0 ? effectiveRate : goldRate).toString(),
+            silverRate: silverRate.toString(),
+            rate: (effectiveRate > 0 ? effectiveRate : goldRate).toString(),
+            metalType: isSilverScheme ? "silver" : (params.metalType || "gold"),
+            isSilver: isSilverScheme ? "true" : "false",
             maturityDate: params.maturityDate ? params.maturityDate.toString() : "",
             joiningDate: params.joiningDate ? params.joiningDate.toString() : "",
             userDetails: JSON.stringify({
@@ -1150,7 +1532,11 @@ export default function PaymentNewOverView() {
               amount: currentAmount,
               orderId: orderId, // Include orderId in userDetails
               schemeName: schemeName,
-              goldRate: goldRate,
+              goldRate: isSilverScheme ? (silverRate || effectiveRate) : goldRate,
+              silverRate: silverRate,
+              rate: effectiveRate > 0 ? effectiveRate : goldRate,
+              metalType: isSilverScheme ? "silver" : (params.metalType || "gold"),
+              isSilver: isSilverScheme,
               maturityDate: params.maturityDate || "",
               joiningDate: params.joiningDate || "",
               // investmentId: params.investmentId,
@@ -1203,7 +1589,11 @@ export default function PaymentNewOverView() {
             orderId: orderId,
             amount: currentAmount.toString(),
             schemeName: schemeName,
-            goldRate: goldRate.toString(),
+            goldRate: (effectiveRate > 0 ? effectiveRate : goldRate).toString(),
+            silverRate: silverRate.toString(),
+            rate: (effectiveRate > 0 ? effectiveRate : goldRate).toString(),
+            metalType: isSilverScheme ? "silver" : (params.metalType || "gold"),
+            isSilver: isSilverScheme ? "true" : "false",
             maturityDate: params.maturityDate ? params.maturityDate.toString() : "",
             joiningDate: params.joiningDate ? params.joiningDate.toString() : "",
             userDetails: JSON.stringify({
@@ -1211,7 +1601,11 @@ export default function PaymentNewOverView() {
               amount: currentAmount,
               orderId: orderId,
               schemeName: schemeName,
-              goldRate: goldRate,
+              goldRate: isSilverScheme ? (silverRate || effectiveRate) : goldRate,
+              silverRate: silverRate,
+              rate: effectiveRate > 0 ? effectiveRate : goldRate,
+              metalType: isSilverScheme ? "silver" : (params.metalType || "gold"),
+              isSilver: isSilverScheme,
               maturityDate: params.maturityDate || "",
               joiningDate: params.joiningDate || "",
               userId: userDetails.userId || user?.id,
@@ -1245,53 +1639,30 @@ export default function PaymentNewOverView() {
     }
   };
 
-  const handleConfirmExit = useCallback(() => {
-    if (!isMountedRef.current) {
-      logger.log("Component unmounted, skipping exit navigation");
-      return;
-    }
-
-    setShowExitModal(false);
-    try {
-      // Validate router is available
-      if (!router || typeof router.back !== 'function') {
-        logger.error("Router not available for back navigation");
-        return;
-      }
-
-      router.back();
-    } catch (error) {
-      logger.error("Error navigating back:", error);
-      // Fallback navigation if router.back() fails
-      try {
-        if (router && typeof router.canGoBack === 'function' && router.canGoBack()) {
-          router.back();
-        } else if (router && typeof router.replace === 'function') {
-          // Ultimate fallback: navigate to home
-          router.replace('/(tabs)/home');
-        }
-      } catch (fallbackError) {
-        logger.error("Fallback navigation also failed:", fallbackError);
-      }
-    }
-  }, [router]);
-
-  const handleCancelExit = () => {
-    setShowExitModal(false);
-  };
-
-
-
   return (
     <View style={styles.container}>
-      {/* Session Timer Banner */}
-      <View style={styles.timerBanner}>
-        <Ionicons name="time-outline" size={18} color="#d97706" />
-        <Text style={styles.timerText}>
-          Session expires in: <Text style={styles.timerCountdown}>{formatTimer(secondsLeft)}</Text>
-        </Text>
-      </View>
-
+      <Stack.Screen
+        options={{
+          headerShown: false,
+          gestureEnabled: false,
+        }}
+      />
+      <SafeAreaView edges={["top"]} style={{ backgroundColor: theme.colors.quaternary || "#F2E6D2" }}>
+        <View style={{ backgroundColor: theme.colors.quaternary || "#F2E6D2", paddingHorizontal: 16, paddingVertical: 10, flexDirection: "row", alignItems: "center" }}>
+          <TouchableOpacity
+            onPress={handleBackButtonPress}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            style={{ marginRight: 12, padding: 2 }}
+            accessibilityRole="button"
+            accessibilityLabel={t("back") || "Back"}
+          >
+            <Ionicons name="arrow-back" size={24} color={theme.colors.textDark || "#0e1e38"} />
+          </TouchableOpacity>
+          <Text style={{ fontSize: 17, fontWeight: "700", color: theme.colors.textDark || "#0e1e38", flex: 1 }} numberOfLines={1}>
+            {t("paymentProcess") || "Payment Process"}
+          </Text>
+        </View>
+      </SafeAreaView>
       <ScrollView
         style={{ flex: 1 }}
         contentContainerStyle={styles.contentContainer}
@@ -1300,7 +1671,7 @@ export default function PaymentNewOverView() {
         {/* Amount Card */}
         {isEditable ? (
           <LinearGradient
-            colors={theme.colors.gradientPrimaryDark || ["#850111", "#5a000b", "#2e0406"]}
+            colors={theme.colors.gradientPrimaryDark || ["#0b162c", "#081121", "#020408"]}
             style={styles.amountCard}
           >
             <View style={styles.amountHeader}>
@@ -1310,6 +1681,13 @@ export default function PaymentNewOverView() {
                 color={theme.colors.secondary}
               />
               <Text style={styles.amountTitle}>{t("totalAmount")}</Text>
+              {!paymentType && !isFlexi && (
+                <View style={styles.installmentBadgePill}>
+                  <Text style={styles.installmentBadgeText}>
+                    {t("installment") || "Installment"} #{paymentNumber}
+                  </Text>
+                </View>
+              )}
               <TouchableOpacity
                 style={styles.editButton}
                 onPress={toggleEditMode}
@@ -1355,9 +1733,9 @@ export default function PaymentNewOverView() {
                     <Text style={styles.amountValue}>{formattedAmount}</Text>
                   </Animated.View>
                 )}
-                {(params.savinsTypes)?.toString().toLowerCase() === "weight" && (
+                {isWeightScheme && (
                   <Text style={styles.weightText}>
-                    {formattedWeight} grams (₹{(goldRate && !isNaN(goldRate) ? Number(goldRate).toFixed(2) : "0.00")}/gram)
+                    {formattedWeight} grams (₹{(effectiveRate && !isNaN(effectiveRate) ? Number(effectiveRate).toFixed(2) : "0.00")}/gram)
                   </Text>
                 )}
                 {amountError ? (
@@ -1443,7 +1821,7 @@ export default function PaymentNewOverView() {
           </LinearGradient>
         ) : (
           <LinearGradient
-            colors={theme.colors.gradientPrimaryDark || ["#850111", "#5a000b", "#2e0406"]}
+            colors={theme.colors.gradientPrimaryDark || ["#0b162c", "#081121", "#020408"]}
             style={styles.amountCard}
           >
             <View style={styles.amountHeader}>
@@ -1459,14 +1837,236 @@ export default function PaymentNewOverView() {
                     ? 'Advance Payment Amount'
                     : t("totalAmount")}
               </Text>
+              {!paymentType && !isFlexi && (
+                <View style={styles.installmentBadgePill}>
+                  <Text style={styles.installmentBadgeText}>
+                    {t("installment") || "Installment"} #{paymentNumber}
+                  </Text>
+                </View>
+              )}
             </View>
             <View style={styles.amountDisplay}>
               <Text style={styles.amountValue}>{formattedAmount}</Text>
-              {(params.savinsTypes)?.toString().toLowerCase() === "weight" && <Text style={styles.weightText}>
-                {formattedWeight} grams (₹{(goldRate && !isNaN(goldRate) ? Number(goldRate).toFixed(2) : "0.00")}/gram)
-              </Text>}
+              {isWeightScheme && (
+                <Text style={styles.weightText}>
+                  {formattedWeight} grams (₹{(effectiveRate && !isNaN(effectiveRate) ? Number(effectiveRate).toFixed(2) : "0.00")}/gram)
+                </Text>
+              )}
             </View>
           </LinearGradient>
+        )}
+
+        {/* Bonus Benefits Card (for Incentive / Bonus Slab Schemes) */}
+        {hasBonusRewards && (
+          <View style={styles.bonusBenefitCard}>
+            <LinearGradient
+              colors={["#FFFBEB", "#FEF3C7"]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.bonusBenefitGradient}
+            >
+              {/* Header: Title + Badges */}
+              <View style={styles.bonusHeaderRow}>
+                <View style={styles.bonusTitleGroup}>
+                  <View style={styles.bonusIconWrap}>
+                    <Ionicons name="gift" size={18} color="#D97706" />
+                  </View>
+                  <View>
+                    <Text style={styles.bonusMainTitle}>
+                      {t("bonusBenefits")}
+                    </Text>
+                    <Text style={styles.bonusSubTitle}>
+                      {isFlexi ? (t("schemeFlexiblePayments") || "Flexible Payment") : `${t("installment")} #${paymentNumber}`}
+                    </Text>
+                  </View>
+                </View>
+
+                {/* Day Badge */}
+                <View style={styles.dayBadgePill}>
+                  <Ionicons name="calendar-outline" size={13} color="#92400E" />
+                  <Text style={styles.dayBadgeText}>
+                    {t("day")} {currentDay}
+                  </Text>
+                </View>
+              </View>
+
+              {/* Active Tier Banner */}
+              <View style={styles.activeTierBanner}>
+                {activeSlab ? (
+                  <>
+                    <View style={styles.activeTierLeft}>
+                      <Ionicons name="sparkles" size={15} color="#D97706" />
+                      <Text style={styles.activeTierLabel}>
+                        {t("activeTier")}:
+                      </Text>
+                      <Text style={styles.activeTierRange}>
+                        {activeSlab.from_day} - {activeSlab.to_day} {t("days")}
+                      </Text>
+                    </View>
+                    <View style={styles.activePercentBadge}>
+                      <Text style={styles.activePercentText}>
+                        +{activeBonusPercent}%
+                      </Text>
+                    </View>
+                  </>
+                ) : (
+                  <View style={styles.noActiveTierRow}>
+                    <Ionicons name="information-circle-outline" size={16} color="#B45309" />
+                    <Text style={styles.noActiveTierText}>
+                      {t("noActiveTier")} {currentDay}
+                    </Text>
+                  </View>
+                )}
+              </View>
+
+              {/* Dynamic Live Calculations Grid */}
+              <View style={styles.bonusMetricsGrid}>
+                {/* 1. Bonus Cash Reward */}
+                <View style={styles.bonusMetricCard}>
+                  <View style={styles.metricIconLabelRow}>
+                    <Ionicons name="cash-outline" size={14} color="#16A34A" />
+                    <Text style={styles.bonusMetricLabel}>
+                      {t("bonusReward")}
+                    </Text>
+                  </View>
+                  <Text style={styles.bonusCashValue}>
+                    +₹{bonusCalculations.bonusCash.toLocaleString("en-IN")}
+                  </Text>
+                  <Text style={styles.bonusMetricSub}>
+                    {activeBonusPercent}% of ₹{Number(currentAmount).toLocaleString("en-IN")}
+                  </Text>
+                </View>
+
+                {/* 2. Bonus Gold/Silver Weight */}
+                <View style={styles.bonusMetricCard}>
+                  <View style={styles.metricIconLabelRow}>
+                    <FontAwesome5 name="coins" size={12} color="#D97706" />
+                    <Text style={styles.bonusMetricLabel}>
+                      {isSilverScheme ? (t("bonusSilver") || "Bonus Silver") : t("bonusGold")}
+                    </Text>
+                  </View>
+                  <Text style={styles.bonusWeightValue}>
+                    +{bonusCalculations.bonusWeight.toFixed(3)}g
+                  </Text>
+                  <Text style={styles.bonusMetricSub}>
+                    @ ₹{(effectiveRate > 0 ? effectiveRate : goldRate).toLocaleString("en-IN")}/g
+                  </Text>
+                </View>
+              </View>
+
+              {/* Total Gold/Silver Credited Row */}
+              <View style={styles.totalGoldRow}>
+                <View style={styles.totalGoldLeft}>
+                  <Text style={styles.totalGoldTitle}>
+                    {isSilverScheme ? (t("totalSilverCredited") || "Total Silver Credited") : t("totalGoldCredited")}
+                  </Text>
+                  <Text style={styles.totalGoldFormula}>
+                    {`${t("base")}: ${bonusCalculations.baseWeight.toFixed(3)}g + ${t("bonus")}: ${bonusCalculations.bonusWeight.toFixed(3)}g`}
+                  </Text>
+                </View>
+                <View style={styles.totalGoldBadge}>
+                  <Text style={styles.totalGoldGrams}>
+                    {bonusCalculations.totalWeight.toFixed(3)} g
+                  </Text>
+                </View>
+              </View>
+
+              {/* Day-Wise Slabs Breakdown Section */}
+              {normalizedSlabs.length > 0 && (
+                <View style={styles.slabsSectionContainer}>
+                  <TouchableOpacity
+                    style={styles.slabsToggleRow}
+                    onPress={() => setShowAllSlabs((prev) => !prev)}
+                    activeOpacity={0.7}
+                  >
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                      <Ionicons name="layers-outline" size={15} color="#92400E" />
+                      <Text style={styles.slabsToggleText}>
+                        {t("dayWiseBonusTiers")}
+                      </Text>
+                      <View style={styles.slabsCountPill}>
+                        <Text style={styles.slabsCountText}>{normalizedSlabs.length}</Text>
+                      </View>
+                    </View>
+                    <Ionicons
+                      name={showAllSlabs ? "chevron-up" : "chevron-down"}
+                      size={18}
+                      color="#92400E"
+                    />
+                  </TouchableOpacity>
+
+                  {showAllSlabs && (
+                    <View style={styles.slabsTable}>
+                      <View style={styles.slabsTableHeader}>
+                        <Text style={[styles.slabsTableHeaderCell, { flex: 1.4 }]}>
+                          {t("daysRange")}
+                        </Text>
+                        <Text style={[styles.slabsTableHeaderCell, { flex: 0.8, textAlign: "right" }]}>
+                          {t("bonusPercentage")}
+                        </Text>
+                        <Text style={[styles.slabsTableHeaderCell, { flex: 0.8, textAlign: "right" }]}>
+                          {t("tierStatus")}
+                        </Text>
+                      </View>
+
+                      {normalizedSlabs.map((slab: any, idx: number) => {
+                        const isCurrent = activeSlab && activeSlab.from_day === slab.from_day && activeSlab.to_day === slab.to_day;
+                        const isPast = currentDay > slab.to_day;
+                        return (
+                          <View
+                            key={idx}
+                            style={[
+                              styles.slabsTableRow,
+                              isCurrent && styles.slabsTableRowActive,
+                              idx % 2 !== 0 && !isCurrent && styles.slabsTableRowAlt,
+                            ]}
+                          >
+                            <View style={{ flex: 1.4, flexDirection: "row", alignItems: "center", gap: 4 }}>
+                              {isCurrent && <Ionicons name="flame" size={14} color="#EA580C" />}
+                              <Text
+                                style={[
+                                  styles.slabsTableCell,
+                                  isCurrent && styles.slabsTableCellActive,
+                                ]}
+                              >
+                                {slab.from_day} - {slab.to_day} {t("days")}
+                              </Text>
+                            </View>
+                            <Text
+                              style={[
+                                styles.slabsTableCell,
+                                { flex: 0.8, textAlign: "right", color: "#16A34A", fontWeight: "700" },
+                                isCurrent && { fontWeight: "900", color: "#15803D" },
+                              ]}
+                            >
+                              +{slab.percentage}%
+                            </Text>
+                            <View style={{ flex: 0.8, alignItems: "flex-end" }}>
+                              {isCurrent ? (
+                                <View style={styles.currentTierTag}>
+                                  <Text style={styles.currentTierTagText}>
+                                    {t("tierActive")}
+                                  </Text>
+                                </View>
+                              ) : isPast ? (
+                                <Text style={styles.pastTierText}>
+                                  {t("tierPast")}
+                                </Text>
+                              ) : (
+                                <Text style={styles.upcomingTierText}>
+                                  {t("tierUpcoming")}
+                                </Text>
+                              )}
+                            </View>
+                          </View>
+                        );
+                      })}
+                    </View>
+                  )}
+                </View>
+              )}
+            </LinearGradient>
+          </View>
         )}
 
         {/* User Details Card */}
@@ -1614,15 +2214,17 @@ export default function PaymentNewOverView() {
             >
               <View style={styles.schemeDetailsRow}>
                 <Text style={styles.schemeDetailLabel}>Metal Type:</Text>
-                <Text style={styles.schemeDetailValue}>{params.metalType || "N/A"}</Text>
+                <Text style={styles.schemeDetailValue}>
+                  {isSilverScheme ? (t("silver") || "Silver") : (params.metalType || "Gold")}
+                </Text>
               </View>
               <View style={styles.schemeDetailsRow}>
                 <Text style={styles.schemeDetailLabel}>Booked Weight:</Text>
-                <Text style={styles.schemeDetailValue}>{params.goldWeight || "0"} grams</Text>
+                <Text style={styles.schemeDetailValue}>{formattedWeight || params.goldWeight || "0"} grams</Text>
               </View>
               <View style={styles.schemeDetailsRow}>
                 <Text style={styles.schemeDetailLabel}>Rate Per Gram:</Text>
-                <Text style={styles.schemeDetailValue}>₹{Number(params.ratePerGram || 0).toLocaleString("en-IN")}/g</Text>
+                <Text style={styles.schemeDetailValue}>₹{Number(params.ratePerGram || effectiveRate || 0).toLocaleString("en-IN")}/g</Text>
               </View>
               <View style={styles.schemeDetailsRow}>
                 <Text style={styles.schemeDetailLabel}>Total Metal Value:</Text>
@@ -1684,7 +2286,7 @@ export default function PaymentNewOverView() {
               <View style={styles.schemeDetailsRow}>
                 <Text style={styles.schemeDetailLabel}>{t("accountNo")}:</Text>
                 <Text style={styles.schemeDetailValue}>
-                  {params.accNo ? `STT-${params.accNo}` : (userDetails?.accNo || "N/A")}
+                  {params.accNo || userDetails?.accNo || "N/A"}
                 </Text>
               </View>
 
@@ -1695,12 +2297,12 @@ export default function PaymentNewOverView() {
                 </View>
               )}
 
-              {!isFlexi && !isHybrid && params.noOfIns && (
+              {!isFlexi && !isHybrid && installmentProgressInfo.total > 0 && (
                 <View style={styles.progressRowContainer}>
                   <View style={styles.schemeDetailsRow}>
                     <Text style={styles.schemeDetailLabel}>{t("installmentProgress")}:</Text>
                     <Text style={styles.schemeDetailValue}>
-                      {params.paidPaymentCount || 0}/{params.noOfIns}
+                      {installmentProgressInfo.paid}/{installmentProgressInfo.total} {installmentProgressInfo.unitLabel}
                     </Text>
                   </View>
                   <View style={styles.progressBarBackground}>
@@ -1712,7 +2314,7 @@ export default function PaymentNewOverView() {
                             100,
                             Math.max(
                               0,
-                              (Number(params.paidPaymentCount || 0) / Number(params.noOfIns)) * 100
+                              (installmentProgressInfo.paid / (installmentProgressInfo.total || 1)) * 100
                             )
                           )}%`,
                         },
@@ -1871,23 +2473,23 @@ export default function PaymentNewOverView() {
       >
         <View style={styles.modalOverlay}>
           <View style={styles.exitModalContent}>
-            <Text style={styles.exitModalTitle}>Leave Payment?</Text>
+            <Text style={styles.exitModalTitle}>{t("leavePayment") || "Leave Payment?"}</Text>
             <Text style={styles.exitModalMessage}>
-              Are you sure you want to leave the payment page? Your payment
-              details will be lost.
+              {t("leavePaymentConfirmMessage") ||
+                "Are you sure you want to leave the payment page? Your payment details will be lost."}
             </Text>
             <View style={styles.exitModalButtons}>
               <TouchableOpacity
                 style={styles.exitModalCancelButton}
                 onPress={handleCancelExit}
               >
-                <Text style={styles.exitModalCancelButtonText}>Cancel</Text>
+                <Text style={styles.exitModalCancelButtonText}>{t("cancel") || "Cancel"}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.exitModalConfirmButton}
                 onPress={handleConfirmExit}
               >
-                <Text style={styles.exitModalConfirmButtonText}>Leave</Text>
+                <Text style={styles.exitModalConfirmButtonText}>{t("leave") || "Leave"}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -1897,735 +2499,1038 @@ export default function PaymentNewOverView() {
   );
 }
 
-function getStyles(theme: any) { return StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#f8f9ff",
-  },
-  content: {
-    flex: 1,
-  },
-  contentContainer: {
-    padding: 16,
-    gap: 16,
-    paddingBottom: 120, // Add bottom padding to prevent content from being hidden behind fixed card
-  },
-  amountCard: {
-    backgroundColor: theme.colors.primary,
-    borderRadius: 24,
-    padding: 24,
-    marginBottom: 20,
-    shadowColor: theme.colors.primary,
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.3,
-    shadowRadius: 12,
-    elevation: 8,
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.1)",
-  },
-  amountHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 12,
-  },
-  amountTitle: {
-    fontSize: 16,
-    color: theme.colors.secondary, // Keep gold for title or change to white if preferred
-    marginLeft: 12,
-    fontWeight: "600",
-    flex: 1,
-    letterSpacing: 0.5,
-    textTransform: "uppercase",
-  },
-  amountAdjustmentContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 12,
-  },
-  arrowButton: {
-    padding: 8,
-    backgroundColor: "rgba(255, 255, 255, 0.2)",
-    borderRadius: 8,
-  },
-  amountDisplay: {
-    flex: 1,
-    alignItems: "center",
-  },
-  amountValue: {
-    fontSize: 42,
-    fontWeight: "800",
-    color: theme.colors.white,
-    textAlign: "center",
-    fontVariant: ["tabular-nums"],
-    textShadowColor: "rgba(0, 0, 0, 0.2)",
-    textShadowOffset: { width: 0, height: 2 },
-    textShadowRadius: 4,
-  },
-  weightText: {
-    fontSize: 14,
-    color: theme.colors.secondary,
-    marginTop: 8,
-    opacity: 0.9,
-    fontWeight: "500",
-  },
-  quickAdjustButtons: {
-    flexDirection: "row",
-    justifyContent: "space-around",
-    marginTop: 12,
-  },
-  quickButton: {
-    backgroundColor: "rgba(255, 255, 255, 0.2)",
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 6,
-  },
-  quickButtonText: {
-    fontSize: 12,
-    color: theme.colors.secondary,
-    fontWeight: "600",
-  },
-  detailsCard: {
-    backgroundColor: theme.colors.white,
-    borderRadius: 16,
-    padding: 20,
-    marginBottom: 0,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 2,
-    borderWidth: 1,
-    borderColor: "#e5e5e5",
-  },
-  cardHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 0,
-    paddingBottom: 12,
-    paddingHorizontal: 0,
-  },
-  cardTitle: {
-    fontSize: 18,
-    fontWeight: "bold",
-    color: theme.colors.textDark,
-    marginLeft: 8,
-    flex: 1,
-  },
-  cardContent: {
-    overflow: "hidden",
-    paddingTop: 12,
-  },
-  cardHeaderWithBorder: {
-    borderBottomWidth: 1,
-    borderBottomColor: "#e5e5e5",
-  },
-  detailsRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 12,
-  },
-  detailLabel: {
-    fontSize: 14,
-    color: "#666",
-    fontWeight: "500",
-  },
-  detailValue: {
-    fontSize: 14,
-    color: "#333",
-    fontWeight: "600",
-  },
-  footer: {
-    position: "absolute",
-    bottom: 0, // Lift the footer up to avoid tab bar overlap
-    left: 0,
-    right: 0,
-    padding: 16,
-    paddingBottom: 20, // Reduced padding since we moved the footer up
-    backgroundColor: theme.colors.white,
-    borderTopWidth: 1,
-    borderTopColor: "#e5e5e5",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: -2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 20,
-    zIndex: 20,
-  },
-  termsContainer: {
-    marginBottom: 16,
-  },
-  checkboxContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 8,
-  },
-  checkbox: {
-    width: 20,
-    height: 20,
-    borderWidth: 2,
-    borderColor: theme.colors.primary,
-    borderRadius: 4,
-    marginRight: 8,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  checkboxChecked: {
-    backgroundColor: theme.colors.primary,
-  },
-  termsText: {
-    fontSize: 14,
-    color: "#666",
-    flex: 1,
-  },
-  termsLink: {
-    color: theme.colors.textDark,
-    textDecorationLine: "underline",
-  },
-  payButtonDisabled: {
-    opacity: 0.6,
-  },
-  payButton: {
-    backgroundColor: theme.colors.primary,
-    borderRadius: 8,
-    padding: 16,
-    alignItems: "center",
-  },
-  payButtonText: {
-    color: theme.colors.white,
-    fontSize: 16,
-    fontWeight: "bold",
-    letterSpacing: 0.5,
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.5)",
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  modalContent: {
-    backgroundColor: theme.colors.white,
-    borderRadius: 16,
-    width: "90%",
-    height: "70%",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 5,
-    flexDirection: "column",
-  },
-  modalHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    padding: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: "#e5e5e5",
-  },
-  modalTitle: {
-    fontSize: 18,
-    fontWeight: "bold",
-    color: theme.colors.textDark,
-  },
-  closeButton: {
-    padding: 4,
-  },
-  modalBody: {
-    flex: 1,
-    padding: 16,
-    maxHeight: 'auto',
-  },
-  modalBodyContent: {
-    flexGrow: 1,
-    paddingBottom: 2,
-  },
-  modalFooter: {
-    padding: 5,
-    borderTopWidth: 1,
-    borderTopColor: "#e5e5e5",
-  },
-  acceptButton: {
-    backgroundColor: theme.colors.primary,
-    borderRadius: 8,
-    padding: 12,
-    alignItems: "center",
-  },
-  acceptButtonText: {
-    color: theme.colors.white, // Ensure white text on primary button
-    fontSize: 16,
-    fontWeight: "600",
-  },
-  editButton: {
-    padding: 8,
-    marginLeft: 8,
-    backgroundColor: "rgba(255, 255, 255, 0.1)",
-    borderRadius: 20,
-  },
-  amountInput: {
-    fontSize: 36,
-    fontWeight: "bold",
-    color: theme.colors.white,
-    textAlign: "center",
-    backgroundColor: "rgba(0, 0, 0, 0.2)",
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    minWidth: 160,
-    borderWidth: 1,
-    borderColor: theme.colors.secondary,
-  },
-  errorText: {
-    fontSize: 12,
-    color: "#ff4444",
-    marginTop: 4,
-    textAlign: "center",
-    fontWeight: "500",
-  },
-  disabledText: {
-    opacity: 0.4,
-  },
-  userDetailsCard: {
-    backgroundColor: theme.colors.white,
-    borderRadius: 20,
-    padding: 24,
-    marginBottom: 20,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.05,
-    shadowRadius: 12,
-    elevation: 3,
-    borderWidth: 1,
-    borderColor: "rgba(0,0,0,0.05)",
-  },
-  userDetailsRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 8,
-  },
-  userDetailLabel: {
-    fontSize: 14,
-    color: "#666",
-    fontWeight: "500",
-  },
-  userDetailValue: {
-    fontSize: 14,
-    color: "#333",
-    fontWeight: "600",
-  },
-  schemeDetailsCard: {
-    backgroundColor: theme.colors.white,
-    borderRadius: 20,
-    padding: 24,
-    marginBottom: 20,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.05,
-    shadowRadius: 12,
-    elevation: 3,
-    borderWidth: 1,
-    borderColor: "rgba(0,0,0,0.05)",
-  },
-  schemeDetailsRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 8,
-  },
-  schemeDetailLabel: {
-    fontSize: 14,
-    color: "#666",
-    fontWeight: "500",
-  },
-  schemeDetailValue: {
-    fontSize: 14,
-    color: "#333",
-    fontWeight: "600",
-  },
-  termsCard: {
-    backgroundColor: theme.colors.white,
-    borderRadius: 16,
-    padding: 20,
-    marginBottom: 16,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 2,
-    borderWidth: 1,
-    borderColor: "#e5e5e5",
-  },
-  termsHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: "#e5e5e5",
-    paddingBottom: 12,
-  },
-  termsCheckbox: {
-    padding: 8,
-  },
-  paymentButton: {
-    backgroundColor: theme.colors.primary,
-    borderRadius: 8,
-    padding: 16,
-    alignItems: "center",
-  },
-  paymentButtonDisabled: {
-    opacity: 0.6,
-  },
-  paymentButtonText: {
-    color: theme.colors.white,
-    fontSize: 16,
-    fontWeight: "bold",
-    letterSpacing: 0.5,
-  },
-  fixedBottomCard: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
-    backgroundColor: theme.colors.white,
-    borderTopWidth: 1,
-    borderTopColor: "#e5e5e5",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: -2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 8,
-    zIndex: 100,
-  },
-  bottomCardContent: {
-    padding: 20,
-    paddingBottom: 10, // Extra padding to avoid tab bar overlap
-  },
-  bottomTermsSection: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 5,
-  },
-  bottomTermsCheckbox: {
-    padding: 2,
-    marginRight: 12,
-  },
-  bottomTermsText: {
-    fontSize: 14,
-    color: "#666",
-    flex: 1,
-    lineHeight: 20,
-  },
-  bottomTermsLink: {
-    color: 'blue',
-    textDecorationLine: "underline",
-  },
-  bottomPaymentButton: {
-    backgroundColor: theme.colors.primary,
-    borderRadius: 8,
-    padding: 16,
-    alignItems: "center",
-  },
-  bottomPaymentButtonDisabled: {
-    opacity: 0.6,
-  },
-  bottomPaymentButtonText: {
-    color: theme.colors.white,
-    fontSize: 16,
-    fontWeight: "bold",
-    letterSpacing: 0.5,
-  },
-  exitModalContent: {
-    backgroundColor: theme.colors.white,
-    borderRadius: 16,
-    padding: 24,
-    margin: 20,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 5,
-    maxWidth: 400,
-    zIndex: 1000,
-  },
-  exitModalTitle: {
-    fontSize: 20,
-    fontWeight: "bold",
-    color: "#333",
-    textAlign: "center",
-    marginBottom: 16,
-  },
-  exitModalMessage: {
-    fontSize: 16,
-    color: "#666",
-    textAlign: "center",
-    marginBottom: 24,
-    lineHeight: 22,
-  },
-  exitModalButtons: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    gap: 12,
-  },
-  exitModalCancelButton: {
-    flex: 1,
-    backgroundColor: "#95a5a6",
-    paddingVertical: 14,
-    paddingHorizontal: 20,
-    borderRadius: 8,
-    alignItems: "center",
-  },
-  exitModalCancelButtonText: {
-    color: "#fff",
-    fontSize: 16,
-    fontWeight: "600",
-  },
-  exitModalConfirmButton: {
-    flex: 1,
-    backgroundColor: "#e74c3c",
-    paddingVertical: 14,
-    paddingHorizontal: 20,
-    borderRadius: 8,
-    alignItems: "center",
-  },
-  exitModalConfirmButtonText: {
-    color: "#fff",
-    fontSize: 16,
-    fontWeight: "600",
-  },
-  schemeCalculationCard: {
-    backgroundColor: theme.colors.white,
-    borderRadius: 20,
-    padding: 0,
-    marginBottom: 16,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 8,
-    elevation: 5,
-    borderWidth: 1,
-    borderColor: "#e5e5e5",
-    overflow: "hidden",
-  },
-  schemeCardHeader: {
-    backgroundColor: theme.colors.primary,
-    padding: 20,
-    paddingBottom: 16,
-  },
-  schemeHeaderGradient: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-  },
-  schemeCardTitle: {
-    fontSize: 20,
-    fontWeight: "bold",
-    color: "#fff",
-    flex: 1,
-  },
-  expandIcon: {
-    marginLeft: "auto",
-  },
-  schemeDateText: {
-    fontSize: 14,
-    color: "#fff",
-    opacity: 0.9,
-    marginTop: 8,
-    fontWeight: "500",
-  },
-  calculationContent: {
-    overflow: "hidden",
-  },
-  schemeMainValueContainer: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    padding: 20,
-    paddingTop: 24,
-    gap: 12,
-  },
-  schemeMainValueBox: {
-    flex: 1,
-  },
-  schemeMainValueGradient: {
-    backgroundColor: theme.colors.primary + "10",
-    borderRadius: 16,
-    padding: 20,
-    alignItems: "center",
-    borderWidth: 2,
-    borderColor: theme.colors.primary + "30",
-  },
-  schemeMainValueLabel: {
-    fontSize: 13,
-    color: "#666",
-    fontWeight: "600",
-    marginBottom: 8,
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-  },
-  schemeMainValueText: {
-    fontSize: 28,
-    fontWeight: "bold",
-    color: theme.colors.textDark,
-  },
-  sliderContainer: {
-    paddingHorizontal: 20,
-    paddingVertical: 20,
-    backgroundColor: "#f8f9fa",
-    position: "relative",
-  },
-  bonusTrackContainer: {
-    flexDirection: "row",
-    height: 36,
-    borderRadius: 18,
-    overflow: "hidden",
-    marginBottom: 8,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  bonusTrackSegment: {
-    justifyContent: "center",
-    alignItems: "center",
-    height: "100%",
-  },
-  bonusTrackLabel: {
-    fontSize: 11,
-    fontWeight: "bold",
-    color: "#fff",
-    textShadowColor: "rgba(0, 0, 0, 0.4)",
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 2,
-  },
-  sliderWrapper: {
-    position: "absolute",
-    top: 0,
-    left: 20,
-    right: 20,
-    height: 40,
-    zIndex: 10,
-    justifyContent: "center",
-  },
-  slider: {
-    width: "100%",
-    height: 40,
-  },
-  rangeMarkersContainer: {
-    position: "relative",
-    height: 30,
-    marginTop: 36,
-    marginBottom: 8,
-  },
-  rangeMarker: {
-    position: "absolute",
-    alignItems: "center",
-    transform: [{ translateX: -15 }],
-  },
-  markerDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: "#333",
-    marginBottom: 4,
-    borderWidth: 2,
-    borderColor: "#fff",
-  },
-  markerLabel: {
-    fontSize: 10,
-    color: "#666",
-    fontWeight: "700",
-  },
-  sliderLabels: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    paddingHorizontal: 4,
-  },
-  sliderLabel: {
-    fontSize: 12,
-    color: "#666",
-    fontWeight: "600",
-  },
-  bonusAmountContainer: {
-    marginTop: 12,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: "rgba(255, 255, 255, 0.3)",
-  },
-  bonusAmountRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 8,
-  },
-  bonusLabel: {
-    fontSize: 14,
-    color: theme.colors.secondary,
-    fontWeight: "600",
-    opacity: 0.9,
-  },
-  bonusAmount: {
-    fontSize: 16,
-    color: "#4CAF50",
-    fontWeight: "bold",
-  },
-  totalAmountRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginTop: 4,
-    paddingTop: 8,
-    borderTopWidth: 1,
-    borderTopColor: "rgba(255, 255, 255, 0.2)",
-  },
-  totalAmountLabel: {
-    fontSize: 15,
-    color: theme.colors.secondary,
-    fontWeight: "700",
-  },
-  totalAmountValue: {
-    fontSize: 20,
-    color: theme.colors.secondary,
-    fontWeight: "bold",
-  },
-  timerBanner: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#fffbeb",
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: "#fef3c7",
-    gap: 8,
-  },
-  timerText: {
-    fontSize: 14,
-    color: "#78350f",
-    fontWeight: "500",
-  },
-  timerCountdown: {
-    fontWeight: "700",
-    color: "#d97706",
-  },
-  progressRowContainer: {
-    marginBottom: 16,
-    width: "100%",
-  },
-  progressBarBackground: {
-    width: "100%",
-    height: 6,
-    backgroundColor: "#e2e8f0",
-    borderRadius: 3,
-    marginTop: 6,
-    overflow: "hidden",
-  },
-  progressBarFill: {
-    height: "100%",
-    backgroundColor: theme.colors.primary,
-    borderRadius: 3,
-  },
-}) }
+function getStyles(theme: any) {
+  return StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: "#f8f9ff",
+    },
+    content: {
+      flex: 1,
+    },
+    contentContainer: {
+      padding: 16,
+      gap: 16,
+      paddingBottom: 120, // Add bottom padding to prevent content from being hidden behind fixed card
+    },
+    amountCard: {
+      backgroundColor: theme.colors.primary,
+      borderRadius: 24,
+      padding: 24,
+      marginBottom: 20,
+      shadowColor: theme.colors.primary,
+      shadowOffset: { width: 0, height: 8 },
+      shadowOpacity: 0.3,
+      shadowRadius: 12,
+      elevation: 8,
+      borderWidth: 1,
+      borderColor: "rgba(255, 255, 255, 0.1)",
+    },
+    amountHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      marginBottom: 12,
+      gap: 8,
+    },
+    installmentBadgePill: {
+      backgroundColor: "rgba(255, 215, 0, 0.2)",
+      borderWidth: 1,
+      borderColor: "rgba(255, 215, 0, 0.55)",
+      borderRadius: 12,
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+    },
+    installmentBadgeText: {
+      fontSize: 11.5,
+      fontWeight: "800",
+      color: "#FFD700",
+      letterSpacing: 0.3,
+    },
+    amountTitle: {
+      fontSize: 16,
+      color: theme.colors.secondary, // Keep gold for title or change to white if preferred
+      marginLeft: 12,
+      fontWeight: "600",
+      flex: 1,
+      letterSpacing: 0.5,
+      textTransform: "uppercase",
+    },
+    amountAdjustmentContainer: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      marginBottom: 12,
+    },
+    arrowButton: {
+      padding: 8,
+      backgroundColor: "rgba(255, 255, 255, 0.2)",
+      borderRadius: 8,
+    },
+    amountDisplay: {
+      flex: 1,
+      alignItems: "center",
+    },
+    amountValue: {
+      fontSize: 42,
+      fontWeight: "800",
+      color: theme.colors.white,
+      textAlign: "center",
+      fontVariant: ["tabular-nums"],
+      textShadowColor: "rgba(0, 0, 0, 0.2)",
+      textShadowOffset: { width: 0, height: 2 },
+      textShadowRadius: 4,
+    },
+    weightText: {
+      fontSize: 14,
+      color: theme.colors.secondary,
+      marginTop: 8,
+      opacity: 0.9,
+      fontWeight: "500",
+    },
+    quickAdjustButtons: {
+      flexDirection: "row",
+      justifyContent: "space-around",
+      marginTop: 12,
+    },
+    quickButton: {
+      backgroundColor: "rgba(255, 255, 255, 0.2)",
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+      borderRadius: 6,
+    },
+    quickButtonText: {
+      fontSize: 12,
+      color: theme.colors.secondary,
+      fontWeight: "600",
+    },
+    detailsCard: {
+      backgroundColor: theme.colors.white,
+      borderRadius: 16,
+      padding: 20,
+      marginBottom: 0,
+      shadowColor: "#000",
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.1,
+      shadowRadius: 4,
+      elevation: 2,
+      borderWidth: 1,
+      borderColor: "#e5e5e5",
+    },
+    cardHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      marginBottom: 0,
+      paddingBottom: 12,
+      paddingHorizontal: 0,
+    },
+    cardTitle: {
+      fontSize: 18,
+      fontWeight: "bold",
+      color: theme.colors.textDark,
+      marginLeft: 8,
+      flex: 1,
+    },
+    cardContent: {
+      overflow: "hidden",
+      paddingTop: 12,
+    },
+    cardHeaderWithBorder: {
+      borderBottomWidth: 1,
+      borderBottomColor: "#e5e5e5",
+    },
+    detailsRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginBottom: 12,
+    },
+    detailLabel: {
+      fontSize: 14,
+      color: "#666",
+      fontWeight: "500",
+    },
+    detailValue: {
+      fontSize: 14,
+      color: "#333",
+      fontWeight: "600",
+    },
+    footer: {
+      position: "absolute",
+      bottom: 0, // Lift the footer up to avoid tab bar overlap
+      left: 0,
+      right: 0,
+      padding: 16,
+      paddingBottom: 20, // Reduced padding since we moved the footer up
+      backgroundColor: theme.colors.white,
+      borderTopWidth: 1,
+      borderTopColor: "#e5e5e5",
+      shadowColor: "#000",
+      shadowOffset: { width: 0, height: -2 },
+      shadowOpacity: 0.1,
+      shadowRadius: 4,
+      elevation: 20,
+      zIndex: 20,
+    },
+    termsContainer: {
+      marginBottom: 16,
+    },
+    checkboxContainer: {
+      flexDirection: "row",
+      alignItems: "center",
+      marginBottom: 8,
+    },
+    checkbox: {
+      width: 20,
+      height: 20,
+      borderWidth: 2,
+      borderColor: theme.colors.primary,
+      borderRadius: 4,
+      marginRight: 8,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    checkboxChecked: {
+      backgroundColor: theme.colors.primary,
+    },
+    termsText: {
+      fontSize: 14,
+      color: "#666",
+      flex: 1,
+    },
+    termsLink: {
+      color: theme.colors.textDark,
+      textDecorationLine: "underline",
+    },
+    payButtonDisabled: {
+      opacity: 0.6,
+    },
+    payButton: {
+      backgroundColor: theme.colors.primary,
+      borderRadius: 8,
+      padding: 16,
+      alignItems: "center",
+    },
+    payButtonText: {
+      color: theme.colors.white,
+      fontSize: 16,
+      fontWeight: "bold",
+      letterSpacing: 0.5,
+    },
+    modalOverlay: {
+      flex: 1,
+      backgroundColor: "rgba(0, 0, 0, 0.5)",
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    modalContent: {
+      backgroundColor: theme.colors.white,
+      borderRadius: 16,
+      width: "90%",
+      height: "70%",
+      shadowColor: "#000",
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.25,
+      shadowRadius: 4,
+      elevation: 5,
+      flexDirection: "column",
+    },
+    modalHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      padding: 16,
+      borderBottomWidth: 1,
+      borderBottomColor: "#e5e5e5",
+    },
+    modalTitle: {
+      fontSize: 18,
+      fontWeight: "bold",
+      color: theme.colors.textDark,
+    },
+    closeButton: {
+      padding: 4,
+    },
+    modalBody: {
+      flex: 1,
+      padding: 16,
+      maxHeight: 'auto',
+    },
+    modalBodyContent: {
+      flexGrow: 1,
+      paddingBottom: 2,
+    },
+    modalFooter: {
+      padding: 5,
+      borderTopWidth: 1,
+      borderTopColor: "#e5e5e5",
+    },
+    acceptButton: {
+      backgroundColor: theme.colors.primary,
+      borderRadius: 8,
+      padding: 12,
+      alignItems: "center",
+    },
+    acceptButtonText: {
+      color: theme.colors.white, // Ensure white text on primary button
+      fontSize: 16,
+      fontWeight: "600",
+    },
+    editButton: {
+      padding: 8,
+      marginLeft: 8,
+      backgroundColor: "rgba(255, 255, 255, 0.1)",
+      borderRadius: 20,
+    },
+    amountInput: {
+      fontSize: 36,
+      fontWeight: "bold",
+      color: theme.colors.white,
+      textAlign: "center",
+      backgroundColor: "rgba(0, 0, 0, 0.2)",
+      borderRadius: 12,
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+      minWidth: 160,
+      borderWidth: 1,
+      borderColor: theme.colors.secondary,
+    },
+    errorText: {
+      fontSize: 12,
+      color: "#ff4444",
+      marginTop: 4,
+      textAlign: "center",
+      fontWeight: "500",
+    },
+    disabledText: {
+      opacity: 0.4,
+    },
+    userDetailsCard: {
+      backgroundColor: theme.colors.white,
+      borderRadius: 20,
+      padding: 24,
+      marginBottom: 20,
+      shadowColor: "#000",
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.05,
+      shadowRadius: 12,
+      elevation: 3,
+      borderWidth: 1,
+      borderColor: "rgba(0,0,0,0.05)",
+    },
+    userDetailsRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginBottom: 8,
+    },
+    userDetailLabel: {
+      fontSize: 14,
+      color: "#666",
+      fontWeight: "500",
+    },
+    userDetailValue: {
+      fontSize: 14,
+      color: "#333",
+      fontWeight: "600",
+    },
+    schemeDetailsCard: {
+      backgroundColor: theme.colors.white,
+      borderRadius: 20,
+      padding: 24,
+      marginBottom: 20,
+      shadowColor: "#000",
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.05,
+      shadowRadius: 12,
+      elevation: 3,
+      borderWidth: 1,
+      borderColor: "rgba(0,0,0,0.05)",
+    },
+    schemeDetailsRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginBottom: 8,
+    },
+    schemeDetailLabel: {
+      fontSize: 14,
+      color: "#666",
+      fontWeight: "500",
+    },
+    schemeDetailValue: {
+      fontSize: 14,
+      color: "#333",
+      fontWeight: "600",
+    },
+    termsCard: {
+      backgroundColor: theme.colors.white,
+      borderRadius: 16,
+      padding: 20,
+      marginBottom: 16,
+      shadowColor: "#000",
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.1,
+      shadowRadius: 4,
+      elevation: 2,
+      borderWidth: 1,
+      borderColor: "#e5e5e5",
+    },
+    termsHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      marginBottom: 12,
+      borderBottomWidth: 1,
+      borderBottomColor: "#e5e5e5",
+      paddingBottom: 12,
+    },
+    termsCheckbox: {
+      padding: 8,
+    },
+    paymentButton: {
+      backgroundColor: theme.colors.primary,
+      borderRadius: 8,
+      padding: 16,
+      alignItems: "center",
+    },
+    paymentButtonDisabled: {
+      opacity: 0.6,
+    },
+    paymentButtonText: {
+      color: theme.colors.white,
+      fontSize: 16,
+      fontWeight: "bold",
+      letterSpacing: 0.5,
+    },
+    fixedBottomCard: {
+      position: "absolute",
+      bottom: 0,
+      left: 0,
+      right: 0,
+      backgroundColor: theme.colors.white,
+      borderTopWidth: 1,
+      borderTopColor: "#e5e5e5",
+      shadowColor: "#000",
+      shadowOffset: { width: 0, height: -2 },
+      shadowOpacity: 0.1,
+      shadowRadius: 4,
+      elevation: 8,
+      zIndex: 100,
+    },
+    bottomCardContent: {
+      padding: 20,
+      paddingBottom: 10, // Extra padding to avoid tab bar overlap
+    },
+    bottomTermsSection: {
+      flexDirection: "row",
+      alignItems: "center",
+      marginBottom: 5,
+    },
+    bottomTermsCheckbox: {
+      padding: 2,
+      marginRight: 12,
+    },
+    bottomTermsText: {
+      fontSize: 14,
+      color: "#666",
+      flex: 1,
+      lineHeight: 20,
+    },
+    bottomTermsLink: {
+      color: 'blue',
+      textDecorationLine: "underline",
+    },
+    bottomPaymentButton: {
+      backgroundColor: theme.colors.primary,
+      borderRadius: 8,
+      padding: 16,
+      alignItems: "center",
+    },
+    bottomPaymentButtonDisabled: {
+      opacity: 0.6,
+    },
+    bottomPaymentButtonText: {
+      color: theme.colors.white,
+      fontSize: 16,
+      fontWeight: "bold",
+      letterSpacing: 0.5,
+    },
+    exitModalContent: {
+      backgroundColor: theme.colors.white,
+      borderRadius: 16,
+      padding: 24,
+      margin: 20,
+      shadowColor: "#000",
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.25,
+      shadowRadius: 8,
+      elevation: 5,
+      maxWidth: 400,
+      zIndex: 1000,
+    },
+    exitModalTitle: {
+      fontSize: 20,
+      fontWeight: "bold",
+      color: "#333",
+      textAlign: "center",
+      marginBottom: 16,
+    },
+    exitModalMessage: {
+      fontSize: 16,
+      color: "#666",
+      textAlign: "center",
+      marginBottom: 24,
+      lineHeight: 22,
+    },
+    exitModalButtons: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      gap: 12,
+    },
+    exitModalCancelButton: {
+      flex: 1,
+      backgroundColor: "#95a5a6",
+      paddingVertical: 14,
+      paddingHorizontal: 20,
+      borderRadius: 8,
+      alignItems: "center",
+    },
+    exitModalCancelButtonText: {
+      color: "#fff",
+      fontSize: 16,
+      fontWeight: "600",
+    },
+    exitModalConfirmButton: {
+      flex: 1,
+      backgroundColor: "#e74c3c",
+      paddingVertical: 14,
+      paddingHorizontal: 20,
+      borderRadius: 8,
+      alignItems: "center",
+    },
+    exitModalConfirmButtonText: {
+      color: "#fff",
+      fontSize: 16,
+      fontWeight: "600",
+    },
+    schemeCalculationCard: {
+      backgroundColor: theme.colors.white,
+      borderRadius: 20,
+      padding: 0,
+      marginBottom: 16,
+      shadowColor: "#000",
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.15,
+      shadowRadius: 8,
+      elevation: 5,
+      borderWidth: 1,
+      borderColor: "#e5e5e5",
+      overflow: "hidden",
+    },
+    schemeCardHeader: {
+      backgroundColor: theme.colors.primary,
+      padding: 20,
+      paddingBottom: 16,
+    },
+    schemeHeaderGradient: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+    },
+    schemeCardTitle: {
+      fontSize: 20,
+      fontWeight: "bold",
+      color: "#fff",
+      flex: 1,
+    },
+    expandIcon: {
+      marginLeft: "auto",
+    },
+    schemeDateText: {
+      fontSize: 14,
+      color: "#fff",
+      opacity: 0.9,
+      marginTop: 8,
+      fontWeight: "500",
+    },
+    calculationContent: {
+      overflow: "hidden",
+    },
+    schemeMainValueContainer: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      padding: 20,
+      paddingTop: 24,
+      gap: 12,
+    },
+    schemeMainValueBox: {
+      flex: 1,
+    },
+    schemeMainValueGradient: {
+      backgroundColor: theme.colors.primary + "10",
+      borderRadius: 16,
+      padding: 20,
+      alignItems: "center",
+      borderWidth: 2,
+      borderColor: theme.colors.primary + "30",
+    },
+    schemeMainValueLabel: {
+      fontSize: 13,
+      color: "#666",
+      fontWeight: "600",
+      marginBottom: 8,
+      textTransform: "uppercase",
+      letterSpacing: 0.5,
+    },
+    schemeMainValueText: {
+      fontSize: 28,
+      fontWeight: "bold",
+      color: theme.colors.textDark,
+    },
+    sliderContainer: {
+      paddingHorizontal: 20,
+      paddingVertical: 20,
+      backgroundColor: "#f8f9fa",
+      position: "relative",
+    },
+    bonusTrackContainer: {
+      flexDirection: "row",
+      height: 36,
+      borderRadius: 18,
+      overflow: "hidden",
+      marginBottom: 8,
+      shadowColor: "#000",
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.15,
+      shadowRadius: 4,
+      elevation: 3,
+    },
+    bonusTrackSegment: {
+      justifyContent: "center",
+      alignItems: "center",
+      height: "100%",
+    },
+    bonusTrackLabel: {
+      fontSize: 11,
+      fontWeight: "bold",
+      color: "#fff",
+      textShadowColor: "rgba(0, 0, 0, 0.4)",
+      textShadowOffset: { width: 0, height: 1 },
+      textShadowRadius: 2,
+    },
+    sliderWrapper: {
+      position: "absolute",
+      top: 0,
+      left: 20,
+      right: 20,
+      height: 40,
+      zIndex: 10,
+      justifyContent: "center",
+    },
+    slider: {
+      width: "100%",
+      height: 40,
+    },
+    rangeMarkersContainer: {
+      position: "relative",
+      height: 30,
+      marginTop: 36,
+      marginBottom: 8,
+    },
+    rangeMarker: {
+      position: "absolute",
+      alignItems: "center",
+      transform: [{ translateX: -15 }],
+    },
+    markerDot: {
+      width: 8,
+      height: 8,
+      borderRadius: 4,
+      backgroundColor: "#333",
+      marginBottom: 4,
+      borderWidth: 2,
+      borderColor: "#fff",
+    },
+    markerLabel: {
+      fontSize: 10,
+      color: "#666",
+      fontWeight: "700",
+    },
+    sliderLabels: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      paddingHorizontal: 4,
+    },
+    sliderLabel: {
+      fontSize: 12,
+      color: "#666",
+      fontWeight: "600",
+    },
+    bonusAmountContainer: {
+      marginTop: 12,
+      paddingTop: 12,
+      borderTopWidth: 1,
+      borderTopColor: "rgba(255, 255, 255, 0.3)",
+    },
+    bonusAmountRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginBottom: 8,
+    },
+    bonusLabel: {
+      fontSize: 14,
+      color: theme.colors.secondary,
+      fontWeight: "600",
+      opacity: 0.9,
+    },
+    bonusAmount: {
+      fontSize: 16,
+      color: "#4CAF50",
+      fontWeight: "bold",
+    },
+    totalAmountRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginTop: 4,
+      paddingTop: 8,
+      borderTopWidth: 1,
+      borderTopColor: "rgba(255, 255, 255, 0.2)",
+    },
+    totalAmountLabel: {
+      fontSize: 15,
+      color: theme.colors.secondary,
+      fontWeight: "700",
+    },
+    totalAmountValue: {
+      fontSize: 20,
+      color: theme.colors.secondary,
+      fontWeight: "bold",
+    },
+    timerBanner: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: "#fffbeb",
+      paddingVertical: 10,
+      paddingHorizontal: 16,
+      borderBottomWidth: 1,
+      borderBottomColor: "#fef3c7",
+      gap: 8,
+    },
+    timerText: {
+      fontSize: 14,
+      color: "#78350f",
+      fontWeight: "500",
+    },
+    timerCountdown: {
+      fontWeight: "700",
+      color: "#d97706",
+    },
+    progressRowContainer: {
+      marginBottom: 16,
+      width: "100%",
+    },
+    progressBarBackground: {
+      width: "100%",
+      height: 6,
+      backgroundColor: "#e2e8f0",
+      borderRadius: 3,
+      marginTop: 6,
+      overflow: "hidden",
+    },
+    progressBarFill: {
+      height: "100%",
+      backgroundColor: theme.colors.primary,
+      borderRadius: 3,
+    },
+    // Bonus Benefit Card Styles
+    bonusBenefitCard: {
+      borderRadius: 20,
+      marginBottom: 20,
+      overflow: "hidden",
+      borderWidth: 1.5,
+      borderColor: "#F59E0B",
+      shadowColor: "#D97706",
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.15,
+      shadowRadius: 8,
+      elevation: 5,
+    },
+    bonusBenefitGradient: {
+      padding: 18,
+    },
+    bonusHeaderRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginBottom: 14,
+    },
+    bonusTitleGroup: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+    },
+    bonusIconWrap: {
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      backgroundColor: "#FEF3C7",
+      borderWidth: 1,
+      borderColor: "#FCD34D",
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    bonusMainTitle: {
+      fontSize: 16,
+      fontWeight: "700",
+      color: "#78350F",
+    },
+    bonusSubTitle: {
+      fontSize: 12,
+      fontWeight: "600",
+      color: "#92400E",
+    },
+    dayBadgePill: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      backgroundColor: "#FEF3C7",
+      paddingVertical: 5,
+      paddingHorizontal: 10,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: "#FCD34D",
+    },
+    dayBadgeText: {
+      fontSize: 12,
+      fontWeight: "700",
+      color: "#92400E",
+    },
+    activeTierBanner: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      backgroundColor: "#FFFBEB",
+      borderRadius: 12,
+      paddingVertical: 10,
+      paddingHorizontal: 12,
+      borderWidth: 1,
+      borderColor: "#FDE68A",
+      marginBottom: 14,
+    },
+    activeTierLeft: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      flex: 1,
+      flexWrap: "wrap",
+    },
+    activeTierLabel: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: "#92400E",
+    },
+    activeTierRange: {
+      fontSize: 13,
+      fontWeight: "800",
+      color: "#B45309",
+    },
+    activePercentBadge: {
+      backgroundColor: "#16A34A",
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      borderRadius: 10,
+    },
+    activePercentText: {
+      color: "#FFFFFF",
+      fontWeight: "800",
+      fontSize: 13,
+    },
+    noActiveTierRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+    },
+    noActiveTierText: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: "#92400E",
+    },
+    bonusMetricsGrid: {
+      flexDirection: "row",
+      gap: 12,
+      marginBottom: 12,
+    },
+    bonusMetricCard: {
+      flex: 1,
+      backgroundColor: "#FFFFFF",
+      borderRadius: 14,
+      padding: 12,
+      borderWidth: 1,
+      borderColor: "#FDE68A",
+      shadowColor: "#000",
+      shadowOffset: { width: 0, height: 1 },
+      shadowOpacity: 0.05,
+      shadowRadius: 3,
+      elevation: 2,
+    },
+    metricIconLabelRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      marginBottom: 6,
+    },
+    bonusMetricLabel: {
+      fontSize: 12,
+      fontWeight: "600",
+      color: "#78350F",
+    },
+    bonusCashValue: {
+      fontSize: 18,
+      fontWeight: "800",
+      color: "#16A34A",
+      marginBottom: 2,
+    },
+    bonusWeightValue: {
+      fontSize: 18,
+      fontWeight: "800",
+      color: "#D97706",
+      marginBottom: 2,
+    },
+    bonusMetricSub: {
+      fontSize: 11,
+      color: "#9CA3AF",
+    },
+    totalGoldRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      backgroundColor: "#78350F",
+      borderRadius: 14,
+      paddingVertical: 12,
+      paddingHorizontal: 14,
+      marginBottom: 14,
+    },
+    totalGoldLeft: {
+      flex: 1,
+      marginRight: 10,
+    },
+    totalGoldTitle: {
+      fontSize: 13,
+      fontWeight: "700",
+      color: "#FEF3C7",
+      marginBottom: 2,
+    },
+    totalGoldFormula: {
+      fontSize: 11,
+      color: "#FDE68A",
+    },
+    totalGoldBadge: {
+      backgroundColor: "#F59E0B",
+      paddingVertical: 6,
+      paddingHorizontal: 12,
+      borderRadius: 10,
+    },
+    totalGoldGrams: {
+      fontSize: 15,
+      fontWeight: "900",
+      color: "#FFFFFF",
+    },
+    slabsSectionContainer: {
+      marginTop: 2,
+      backgroundColor: "rgba(255, 255, 255, 0.7)",
+      borderRadius: 12,
+      overflow: "hidden",
+      borderWidth: 1,
+      borderColor: "#FDE68A",
+    },
+    slabsToggleRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      paddingVertical: 10,
+      paddingHorizontal: 12,
+    },
+    slabsToggleText: {
+      fontSize: 13,
+      fontWeight: "700",
+      color: "#92400E",
+    },
+    slabsCountPill: {
+      backgroundColor: "#FEF3C7",
+      paddingHorizontal: 6,
+      paddingVertical: 2,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: "#FCD34D",
+    },
+    slabsCountText: {
+      fontSize: 10,
+      fontWeight: "700",
+      color: "#92400E",
+    },
+    slabsTable: {
+      paddingHorizontal: 12,
+      paddingBottom: 10,
+    },
+    slabsTableHeader: {
+      flexDirection: "row",
+      paddingVertical: 6,
+      borderBottomWidth: 1,
+      borderBottomColor: "#FDE68A",
+      marginBottom: 4,
+    },
+    slabsTableHeaderCell: {
+      fontSize: 11,
+      fontWeight: "700",
+      color: "#78350F",
+      textTransform: "uppercase",
+    },
+    slabsTableRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      paddingVertical: 7,
+      paddingHorizontal: 6,
+      borderRadius: 6,
+    },
+    slabsTableRowActive: {
+      backgroundColor: "#FEF3C7",
+      borderWidth: 1,
+      borderColor: "#F59E0B",
+    },
+    slabsTableRowAlt: {
+      backgroundColor: "rgba(254, 243, 199, 0.4)",
+    },
+    slabsTableCell: {
+      fontSize: 12,
+      color: "#4B5563",
+    },
+    slabsTableCellActive: {
+      color: "#78350F",
+      fontWeight: "800",
+    },
+    currentTierTag: {
+      backgroundColor: "#EA580C",
+      paddingHorizontal: 6,
+      paddingVertical: 2,
+      borderRadius: 6,
+    },
+    currentTierTagText: {
+      color: "#FFFFFF",
+      fontSize: 10,
+      fontWeight: "800",
+    },
+    pastTierText: {
+      fontSize: 11,
+      color: "#9CA3AF",
+      fontStyle: "italic",
+    },
+    upcomingTierText: {
+      fontSize: 11,
+      color: "#B45309",
+    },
+  })
+}
 
 var styles = getStyles(theme);;

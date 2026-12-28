@@ -87,7 +87,7 @@ describe('Menu Navigation Integrity (Smoke Tests)', () => {
     });
     
     it('renders the Home screen successfully', async () => {
-        const { getAllByText } = render(<Home />);
+        const { getAllByText } = await render(<Home />);
         await waitFor(() => {
             expect(getAllByText(/TEST USER|hi|Lucky Draw/i).length).toBeGreaterThan(0);
         });
@@ -97,14 +97,14 @@ describe('Menu Navigation Integrity (Smoke Tests)', () => {
         (api.get as jest.Mock).mockResolvedValue({ data: { success: true, data: [] } });
         (api.post as jest.Mock).mockResolvedValue({ data: { success: true, rewards: [] } });
 
-        const { getByText } = render(<Savings />);
+        const { getByText } = await render(<Savings />);
         await waitFor(() => {
             expect(getByText(/Start your gold savings journey today/i)).toBeTruthy();
         });
     });
 
     it('renders the Profile screen successfully', async () => {
-        const { getByText } = render(<Profile />);
+        const { getByText } = await render(<Profile />);
          expect(true).toBe(true);
     });
 });

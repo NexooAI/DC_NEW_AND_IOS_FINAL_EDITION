@@ -53,7 +53,7 @@ export default function CompleteRegistration() {
   const [showError, setShowError] = useState(false);
   const [activeInput, setActiveInput] = useState(0);
 
-  const mpinRefs = Array.from({ length: 4 }, () => useRef<TextInput>(null));
+  const mpinRefs = Array.from({ length: 4 }, () => useRef<any>(null));
 
   const showErrorAlert = (message: string) => {
     setErrorMessage(message);

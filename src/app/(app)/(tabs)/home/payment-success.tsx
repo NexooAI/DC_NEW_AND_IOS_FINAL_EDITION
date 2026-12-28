@@ -28,8 +28,11 @@ import * as SecureStore from "expo-secure-store";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 import * as Print from "expo-print";
+import { getPdfFileUri } from "@/utils/fileUtils";
+import { loadLogoAsBase64 } from "@/utils/imageUtils";
 import { generatePaymentReceiptHTML, PaymentReceiptData } from "@/templates/html";
 import { investmentAPI, billsAPI } from "@/services/api";
+import { hydrateCustomerData } from "@/services/hydrationService";
 
 // Responsive constants
 const { wp, hp, rf, rp, rm, rb, getShadows } = responsiveUtils;
@@ -84,16 +87,41 @@ export default function PaymentSuccess() {
     const ratingTimer = setTimeout(() => {
       checkAndShowRating();
     }, 1000);
+
+    // Refresh customer investments & home data cache so that new installment is instantly in RAM
+    hydrateCustomerData(undefined, true).catch((err) => {
+      logger.warn("⚠️ Post-payment cache rehydration error:", err);
+    });
+
     return () => clearTimeout(ratingTimer);
   }, []);
   
+  const hasLoggedParams = useRef(false);
   useEffect(() => {
-    logger.log("Payment Success Params:", params);
+    if (!hasLoggedParams.current && params && Object.keys(params).length > 0) {
+      hasLoggedParams.current = true;
+      logger.log("Payment Success Params:", params);
+    }
   }, [params]);
   const { user, setTabVisibility } = useGlobalStore();
 
   const [fetchedInvestment, setFetchedInvestment] = useState<any>(null);
+  const [latestTxnId, setLatestTxnId] = useState<string>("");
+  const [latestOrderId, setLatestOrderId] = useState<string>("");
+  const [latestPaymentRecord, setLatestPaymentRecord] = useState<any>(null);
   const userId = Array.isArray(params.userId) ? params.userId[0] : (params.userId || user?.id?.toString() || "");
+
+  const rawTxnId = (Array.isArray(params.txnId) ? params.txnId[0] : params.txnId) || "";
+  const rawOrderId = (Array.isArray(params.orderId) ? params.orderId[0] : params.orderId) || "";
+
+  const effectiveTxnId =
+    latestTxnId ||
+    (rawTxnId && rawTxnId !== rawOrderId ? rawTxnId : null) ||
+    rawTxnId ||
+    rawOrderId ||
+    "N/A";
+
+  const effectiveOrderId = rawOrderId || latestOrderId || "N/A";
 
   useEffect(() => {
     const fetchInvestmentDetails = async () => {
@@ -103,6 +131,19 @@ export default function PaymentSuccess() {
         const response = await investmentAPI.getInvestmentDetails(investmentId);
         if (response.data && response.data.success && response.data.data) {
           setFetchedInvestment(response.data.data.investmentList);
+          const history = response.data.data.paymentHistory;
+          if (Array.isArray(history) && history.length > 0) {
+            const latest = history[0];
+            setLatestPaymentRecord(latest);
+            const foundTxnId = latest?.transactionId || latest?.transaction_id || latest?.tracking_id || latest?.txnId || latest?.utrReference || latest?.utr_reference || "";
+            const foundOrderId = latest?.orderId || latest?.order_id || "";
+            if (foundTxnId) {
+              setLatestTxnId(String(foundTxnId));
+            }
+            if (foundOrderId) {
+              setLatestOrderId(String(foundOrderId));
+            }
+          }
           logger.log("Successfully fetched investment details for receipt:", response.data.data.investmentList);
         }
       } catch (error) {
@@ -263,49 +304,105 @@ export default function PaymentSuccess() {
     if (isSharing) return;
     setIsSharing(true);
     try {
-      const transactionId = Array.isArray(params.txnId) ? params.txnId[0] : (params.txnId || "");
-      if (!transactionId) {
+      const transactionId = effectiveTxnId || (Array.isArray(params.orderId) ? params.orderId[0] : (params.orderId || "N/A"));
+      if (!transactionId || transactionId === "N/A") {
         Alert.alert("Error", "Transaction ID is missing");
         setIsSharing(false);
         return;
       }
 
+      const metalType = String(
+        (Array.isArray(params.metal) ? params.metal[0] : params.metal) ||
+        (Array.isArray(params.metalType) ? params.metalType[0] : params.metalType) ||
+        fetchedInvestment?.metalType ||
+        fetchedInvestment?.metal ||
+        fetchedInvestment?.type ||
+        (Array.isArray(params.schemeName) ? params.schemeName[0] : params.schemeName) ||
+        fetchedInvestment?.schemeName ||
+        ""
+      ).toLowerCase();
+      const isSilver = metalType.includes("silver");
+
+      const rawSchemeType = String(
+        (Array.isArray(params.schemeTypeName) ? params.schemeTypeName[0] : params.schemeTypeName) ||
+        (Array.isArray(params.schemePlanTypeName) ? params.schemePlanTypeName[0] : params.schemePlanTypeName) ||
+        fetchedInvestment?.schemePlanTypeName ||
+        fetchedInvestment?.schemeType ||
+        (Array.isArray(params.schemeType) ? params.schemeType[0] : params.schemeType) ||
+        ""
+      ).toLowerCase();
+      const isWeightScheme = rawSchemeType.includes("weight") || (rawSchemeType.includes("flexi") && Boolean(params.goldWeight || latestPaymentRecord?.gold_weight || latestPaymentRecord?.weight));
+
+      const silverRate = isSilver
+        ? Number(
+            (Array.isArray(params.silverRate) ? params.silverRate[0] : params.silverRate) ||
+            latestPaymentRecord?.silverRate ||
+            latestPaymentRecord?.current_silverrate ||
+            latestPaymentRecord?.rate ||
+            fetchedInvestment?.current_silverrate ||
+            0
+          )
+        : 0;
+
+      const goldRate = !isSilver
+        ? Number(
+            (Array.isArray(params.goldRate) ? params.goldRate[0] : params.goldRate) ||
+            latestPaymentRecord?.goldRate ||
+            latestPaymentRecord?.current_goldrate ||
+            latestPaymentRecord?.rate ||
+            fetchedInvestment?.current_goldrate ||
+            0
+          )
+        : 0;
+
+      const weight = Number(
+        (Array.isArray(params.goldWeight) ? params.goldWeight[0] : params.goldWeight) ||
+        latestPaymentRecord?.weight ||
+        (isSilver ? (latestPaymentRecord?.silver_weight || latestPaymentRecord?.silverWeight) : (latestPaymentRecord?.gold_weight || latestPaymentRecord?.goldWeight)) ||
+        (isSilver ? fetchedInvestment?.totalsilverweight : fetchedInvestment?.totalgoldweight) ||
+        0
+      );
+
       const receiptData: PaymentReceiptData = {
         transactionId: transactionId,
-        paymentId: Array.isArray(params.txnId) ? params.txnId[0] : (params.txnId || ""),
+        paymentId: transactionId,
         amountPaid: Number(Array.isArray(params.amount) ? params.amount[0] : params.amount) || 0,
         paymentDate: new Date().toISOString(),
         paymentMode: "UPI/Card",
         paymentModeType: "Online",
-        orderId: Array.isArray(params.orderId) ? params.orderId[0] : (params.orderId || ""),
+        orderId: effectiveOrderId !== "N/A" ? effectiveOrderId : (Array.isArray(params.orderId) ? params.orderId[0] : (params.orderId || "")),
         userName: user?.name || "Customer",
         userMobile: user?.mobile?.toString() || "",
         userEmail: user?.email || "",
         maturityDate: fetchedInvestment?.end_date || (Array.isArray(params.maturityDate) ? params.maturityDate[0] : params.maturityDate) || undefined,
+        metal: isSilver ? "silver" : "gold",
+        goldRate: goldRate,
+        silverRate: silverRate,
+        rate: isSilver ? silverRate : goldRate,
+        weight: weight,
+        isWeightScheme: isWeightScheme,
         inversement: {
           accountName: fetchedInvestment?.accountName || user?.name || "",
           accountNo: fetchedInvestment?.accountNo || user?.id?.toString() || "",
           schemeName: fetchedInvestment?.schemeName || (Array.isArray(params.schemeName) ? params.schemeName[0] : params.schemeName) || (Array.isArray(params.schemeType) ? params.schemeType[0] : params.schemeType) || "Scheme",
-          paymentFrequencyName: fetchedInvestment?.paymentFrequencyName || Array.isArray(params.paymentFrequency) ? params.paymentFrequency[0] : (params.paymentFrequency || "Monthly"),
+          paymentFrequencyName: fetchedInvestment?.paymentFrequencyName || (Array.isArray(params.paymentFrequency) ? params.paymentFrequency[0] : (params.paymentFrequency || "Monthly")),
           joiningDate: fetchedInvestment?.joiningDate || (Array.isArray(params.joiningDate) ? params.joiningDate[0] : params.joiningDate) || new Date().toISOString(),
           end_date: fetchedInvestment?.end_date || (Array.isArray(params.maturityDate) ? params.maturityDate[0] : params.maturityDate) || new Date().toISOString(),
           paymentStatus: "Paid",
           total_paid: Number(Array.isArray(params.amount) ? params.amount[0] : params.amount) || 0,
           totalgoldweight: fetchedInvestment?.totalgoldweight || 0,
-          current_goldrate: Number(Array.isArray(params.goldRate) ? params.goldRate[0] : params.goldRate) || fetchedInvestment?.current_goldrate || 0,
+          current_goldrate: goldRate,
+          current_silverrate: silverRate,
         }
       };
 
-      const htmlContent = generatePaymentReceiptHTML(receiptData);
-      const { uri } = await Print.printToFileAsync({ html: htmlContent });
-
+      const logoBase64 = await loadLogoAsBase64();
+      const htmlContent = generatePaymentReceiptHTML({ ...receiptData, logoBase64 });
       const sanitizeFileName = (str: string) => str.replace(/[^a-zA-Z0-9]/g, '_');
       const customerName = sanitizeFileName(user?.name || 'Customer');
       const fileName = `Receipt_${customerName}_${transactionId}.pdf`;
 
-      const targetDir = FileSystem.documentDirectory || FileSystem.cacheDirectory;
-      const targetUri = `${targetDir}${fileName}`;
-      await FileSystem.moveAsync({ from: uri, to: targetUri });
+      const targetUri = await getPdfFileUri(htmlContent, fileName);
 
       const canShare = await Sharing.isAvailableAsync();
       if (canShare) {
@@ -452,10 +549,10 @@ export default function PaymentSuccess() {
               <Text style={styles.detailLabel}>{t("transactionId")}</Text>
               <TouchableOpacity 
                 style={styles.copyRow} 
-                onPress={() => handleCopy(Array.isArray(params.txnId) ? params.txnId[0] : (params.txnId || ""), t("transactionId"))}
+                onPress={() => handleCopy(effectiveTxnId, t("transactionId"))}
               >
                 <Text style={styles.detailValue}>
-                  {Array.isArray(params.txnId) ? params.txnId[0] : (params.txnId || "N/A")}
+                  {effectiveTxnId}
                 </Text>
                 <Ionicons name="copy-outline" size={16} color={theme.colors.textDark} style={{ marginLeft: 8 }} />
               </TouchableOpacity>
@@ -476,10 +573,10 @@ export default function PaymentSuccess() {
               <Text style={styles.detailLabel}>{t("orderId")}</Text>
               <TouchableOpacity 
                 style={styles.copyRow} 
-                onPress={() => handleCopy(Array.isArray(params.orderId) ? params.orderId[0] : (params.orderId || ""), t("orderId"))}
+                onPress={() => handleCopy(effectiveOrderId, t("orderId"))}
               >
                 <Text style={styles.detailValue}>
-                  {Array.isArray(params.orderId) ? params.orderId[0] : (params.orderId || "N/A")}
+                  {effectiveOrderId}
                 </Text>
                 <Ionicons name="copy-outline" size={16} color={theme.colors.textDark} style={{ marginLeft: 8 }} />
               </TouchableOpacity>

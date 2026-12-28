@@ -14,8 +14,8 @@ describe("KycPendingActionCardV2 Component", () => {
     mockPush.mockClear();
   });
 
-  it("renders pending action badge and KYC texts", () => {
-    const { getByText } = render(
+  it("renders pending action badge and KYC texts", async () => {
+    const { getByText } = await render(
       <KycPendingActionCardV2
         title="Complete KYC Verification"
         description="Verify your KYC details now"
@@ -28,8 +28,8 @@ describe("KycPendingActionCardV2 Component", () => {
     expect(getByText("Verify your KYC details now")).toBeTruthy();
   });
 
-  it("navigates to KYC screen when tapped", () => {
-    const { getByText } = render(
+  it("navigates to KYC screen when tapped", async () => {
+    const { getByText } = await render(
       <KycPendingActionCardV2 />
     );
 
@@ -37,9 +37,9 @@ describe("KycPendingActionCardV2 Component", () => {
     expect(mockPush).toHaveBeenCalledWith("/(app)/(tabs)/home/kyc");
   });
 
-  it("triggers custom onPress callback if supplied", () => {
+  it("triggers custom onPress callback if supplied", async () => {
     const customPress = jest.fn();
-    const { getByText } = render(
+    const { getByText } = await render(
       <KycPendingActionCardV2 onPress={customPress} />
     );
 

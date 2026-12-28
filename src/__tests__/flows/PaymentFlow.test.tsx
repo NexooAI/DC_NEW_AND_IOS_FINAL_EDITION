@@ -41,7 +41,7 @@ describe('E2E Payment Flow: My Schemes -> Pay Now', () => {
         pendingInstallments: 1, 
         monthsPaid: 1,
         emiAmount: 5000,
-        maturityDate: '2025-05-01',
+        maturityDate: '2027-05-01',
         goldWeight: 10.5,
         accountHolder: 'Test User',
         accNo: '123456789',
@@ -76,7 +76,7 @@ describe('E2E Payment Flow: My Schemes -> Pay Now', () => {
 
     it('navigates to Payment Overview when "Pay Now" is clicked', async () => {
         // 1. Render Component
-        const { getByText, getByTestId } = render(
+        const { getByText, getByTestId } = await render(
             <EnhancedSchemeCard item={mockScheme} translations={{ payNow: 'Pay Now' }} />
         );
 
@@ -85,7 +85,7 @@ describe('E2E Payment Flow: My Schemes -> Pay Now', () => {
         const payButton = getByText('Pay Now'); 
 
         // 3. Simulate User Interaction
-        fireEvent.press(payButton);
+        await fireEvent.press(payButton);
 
         // 4. Verify API Call
         await waitFor(() => {

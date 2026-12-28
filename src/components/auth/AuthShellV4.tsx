@@ -72,7 +72,7 @@ export default function AuthShellV4({
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="light-content" translucent backgroundColor="transparent" />
+      <StatusBar barStyle="light-content" />
 
       {/* Full-bleed Luxury Visual with Editorial Scrim */}
       <ImageBackground

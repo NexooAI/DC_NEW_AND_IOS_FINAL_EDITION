@@ -18,14 +18,15 @@ import {
   Platform,
   Animated,
   ScrollView,
+  Modal,
 } from "react-native";
 import {
   SafeAreaView,
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import { useRouter, useLocalSearchParams, useFocusEffect } from "expo-router";
-import { LinearGradient } from "expo-linear-gradient"; // For gradient background
 // AppHeader is now handled by the layout wrapper
 import { useTranslation } from "@/hooks/useTranslation";
 import useGlobalStore, { useAppTheme, getAppConfig } from "@/store/global.store";
@@ -37,11 +38,17 @@ import { formatGoldWeight } from "@/utils/imageUtils";
 import EnhancedSchemeCard from "./EnhancedSchemeCard";
 import OldGoldSchemeCard from "./OldGoldSchemeCard";
 import {
+  RollingAmountText,
+  CoinDropPotIcon,
+  AnimatedWeightText,
+} from "@/components/savings/AnimatedPortfolioWidgets";
+import {
   SkeletonSavingsCard,
   SkeletonSavingsPortfolio,
 } from "@/components/SkeletonLoader";
 
 import { logger } from "@/utils/logger";
+import { isMaturedOnOrBeforeToday } from "@/utils/maturity";
 type Transaction = {
   id: string;
   date: string;
@@ -61,7 +68,10 @@ type Scheme = {
   monthsPaid: number;
   emiAmount: number;
   maturityDate: string; // parsed date string
+  maturityDateRaw?: string;
   goldWeight: number;
+  silverWeight?: number;
+  metal?: string;
   accountHolder: string; // accountName
   accNo: string; // accountNo
   schemeCode: string;
@@ -72,6 +82,11 @@ type Scheme = {
   chitData: any;
   paymentFrequency: string; // Add payment frequency
   dueDate?: string;
+  flexiMonthlyPayments?: Array<{
+    month: string;
+    totalAmount: number;
+    paymentCount: number;
+  }>;
 };
 
 interface InvestmentResponse {
@@ -82,6 +97,8 @@ interface InvestmentResponse {
     schemeName: string;
     type: string;
     schemeType: string;
+    metal?: string;
+    metalType?: string;
     duration_months?: number | string;
   };
   chits?: {
@@ -94,6 +111,12 @@ interface InvestmentResponse {
   start_date: string;
   end_date: string;
   totalgoldweight: string;
+  totalsilverweight?: string | number;
+  total_silver?: string | number;
+  total_silver_weight?: string | number;
+  silver_weight?: string | number;
+  metal?: string;
+  metalType?: string;
   accountName: string;
   accountNo: string;
   amount: string;
@@ -121,16 +144,20 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
 
   const [savings, setSavings] = useState<Scheme[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Set initial tab based on params (default Active)
   const [selectedType, setSelectedType] = useState<"Active" | "Matured" | "Claimed" | "Drop">("Active");
   // Flexi vs Fixed filter (default to All)
   const [subFilter, setSubFilter] = useState<"All" | "Flexi" | "Fixed">("All");
+  // Category filter: All / Gold / Silver / Diamond / One-Time
+  const [categoryFilter, setCategoryFilter] = useState<"All" | "Gold" | "Silver" | "Diamond" | "One-Time">("All");
+  const [openDropdown, setOpenDropdown] = useState<"category" | "sub" | null>(null);
 
   const { top } = useSafeAreaInsets();
   // Reduced bottomPadding to prevent massive blank gap above menu tab bar
-  const bottomPadding = 20;
+  const bottomPadding = 110;
 
   // React to param changes to switch tabs even if component is already mounted
   useEffect(() => {
@@ -161,15 +188,24 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
     }
   }, [loading, savings, params.investmentId]);
 
-  // Fetch user investment data
-  const fetchUserData = useCallback(async () => {
+  // Fetch user investment data (cache-first when switching tabs)
+  const fetchUserData = useCallback(async (forceRefresh: boolean = false) => {
     if (!user) return;
 
-    setLoading(true);
+    const store = useGlobalStore.getState();
+    if (!forceRefresh && savings.length > 0 && store.isInvestmentsCacheValid(5 * 60 * 1000)) {
+      logger.log("📦 [MySchemes] Using valid cached investments, skipping redundant API call on focus.");
+      setLoading(false);
+      return;
+    }
+
+    if (savings.length === 0) {
+      setLoading(true);
+    }
     setError(null);
     try {
       //logger.log("=== FETCHING SAVINGS LIST ===");
-      const response = await api.get(`investments/user_investments/${user.id}`, { skipLoading: true } as any);
+      const response = await api.get(`investments/user_investments/${user.id}?includeAll=true`, { skipLoading: true } as any);
       // Fetch rewards data
       let rewardsResponse: any = null;
       try {
@@ -223,8 +259,6 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
         );
         setLoading(false);
         return;
-      } else if (isNoInvestments) {
-        investments = [];
       } else {
         // No data field or data is undefined
         logger.error("No investments data found in response:", response.data);
@@ -317,8 +351,9 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
             })
             : "N/A";
 
-          const dom = item.end_date
-            ? new Date(item.end_date).toLocaleDateString("en-US", {
+          const maturityDateRaw = item.end_date || (item as any).maturity_date || (item as any).maturityDate || "";
+          const dom = maturityDateRaw
+            ? new Date(maturityDateRaw).toLocaleDateString("en-US", {
               month: "short",
               day: "numeric",
               year: "numeric",
@@ -328,14 +363,16 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
           // Calculate installment amount based on scheme type with validation
           let installmentAmount = 0;
           try {
-            installmentAmount = parseFloat(item.amount) || 0;
+            installmentAmount =
+              parseFloat(item.amount) ||
+              parseFloat((item as any)?.chitAmount || "0") ||
+              parseFloat(item.chits?.amount || "0") ||
+              parseFloat((item as any)?.installment_amount || "0") ||
+              parseFloat((item as any)?.firstMonthAmount || "0") ||
+              0;
 
-            // Validate installment amount
-            if (isNaN(installmentAmount) || installmentAmount <= 0) {
-              logger.warn(
-                `Invalid installment amount for investment ${item.investmentId}:`,
-                installmentAmount
-              );
+            // Ensure non-negative number
+            if (isNaN(installmentAmount) || installmentAmount < 0) {
               installmentAmount = 0;
             }
           } catch (error) {
@@ -365,23 +402,66 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
             totalPaid = 0;
           }
 
+          // Check if scheme is Silver based on all available fields
+          const isSilverScheme = String(
+            (item as any).metal ||
+            (item as any).metalType ||
+            (item as any).metal_type ||
+            schemeObj.metal ||
+            schemeObj.metalType ||
+            schemeObj.type ||
+            item.schemeName ||
+            schemeObj.schemeName ||
+            ""
+          ).toLowerCase().includes("silver") ||
+          String(
+            (item as any).metal ||
+            item.schemeName ||
+            schemeObj.schemeName ||
+            ""
+          ).includes("வெள்ளி") ||
+          String(
+            (item as any).metal ||
+            item.schemeName ||
+            schemeObj.schemeName ||
+            ""
+          ).includes("వెండి") ||
+          String(
+            (item as any).metal ||
+            item.schemeName ||
+            schemeObj.schemeName ||
+            ""
+          ).includes("चांदी");
+
           // Calculate gold weight with validation
           let goldWeight = 0;
           try {
             goldWeight = parseFloat(item.totalgoldweight) || 0;
             if (isNaN(goldWeight) || goldWeight < 0) {
-              logger.warn(
-                `Invalid gold weight for investment ${item.investmentId}:`,
-                goldWeight
-              );
               goldWeight = 0;
             }
           } catch (error) {
-            logger.error(
-              `Error calculating gold weight for investment ${item.investmentId}:`,
-              error
-            );
             goldWeight = 0;
+          }
+
+          // Calculate silver weight with validation
+          let silverWeight = 0;
+          try {
+            silverWeight = parseFloat(
+              String(
+                (item as any).totalsilverweight ??
+                (item as any).total_silver ??
+                (item as any).total_silver_weight ??
+                (item as any).silver_weight ??
+                (item as any).silverWeight ??
+                0
+              )
+            ) || 0;
+            if (isNaN(silverWeight) || silverWeight < 0) {
+              silverWeight = 0;
+            }
+          } catch (error) {
+            silverWeight = 0;
           }
 
           // Validate months paid
@@ -407,16 +487,27 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
             id: item.investmentId,
             schemeName:
               schemeObj.schemeName || item.schemeName || "Unknown Scheme",
-            metalType: schemeObj.type ? schemeObj.type.toLowerCase() : "gold",
+            metalType: isSilverScheme ? "silver" : (schemeObj.type ? schemeObj.type.toLowerCase() : "gold"),
+            metal: isSilverScheme ? "silver" : "gold",
             savingType: schemeObj.schemeType
               ? schemeObj.schemeType.toLowerCase()
               : "weight",
-            status: item.status || "active",
+            status: Boolean((item as any).is_settled) && /move to purchase/i.test(String((item as any).deactivation_reason || ""))
+              ? "claimed"
+              : /move to purchase/i.test(String((item as any).deactivation_reason || ""))
+                ? "settlement-pending"
+                : /^(deactive|deactivated|closed)$/i.test(item.status || "")
+                ? "dropped"
+                : isMaturedOnOrBeforeToday(maturityDateRaw) && /^(active|pending|y)$/i.test(item.status || "active")
+                  ? "matured"
+                  : (item.status || "active"),
             totalPaid,
             monthsPaid,
             emiAmount: installmentAmount,
             maturityDate: dom,
-            goldWeight,
+            maturityDateRaw,
+            goldWeight: isSilverScheme ? (silverWeight || goldWeight) : goldWeight,
+            silverWeight: silverWeight,
             accountHolder: item.accountName || "",
             accNo: item.accountNo || "",
             joiningDate: doj,
@@ -427,9 +518,30 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
             schemesData: schemeObj,
             chitData: chit,
             transactions: [],
-            paymentFrequency: item.paymentFrequency || "Monthly",
+            paymentFrequency:
+              item.paymentFrequency ||
+              (schemeObj as any).paymentFrequencyName ||
+              (Number((schemeObj as any).paymentFrequencyId || (item as any).payment_frequency_id) === 1
+                ? "Daily"
+                : Number((schemeObj as any).paymentFrequencyId || (item as any).payment_frequency_id) === 2
+                  ? "Weekly"
+                  : "Monthly"),
             rewards: item.rewards || [],
             dueDate: item.dueDate || "",
+            missedCount: Number((item as any).missedCount ?? (item as any).missedSummary?.missedCount ?? 0),
+            payableMissedCount: Number((item as any).payableMissedCount ?? (item as any).missedSummary?.payableCount ?? 0),
+            lockedMissedCount: Number((item as any).lockedMissedCount ?? (item as any).missedSummary?.lockedCount ?? 0),
+            missedSummary: (item as any).missedSummary || null,
+            flexiMonthlyPayments: Array.isArray((item as any).flexi_monthly_payments)
+              ? (item as any).flexi_monthly_payments
+              : [],
+            schedule: (item as any).schedule || {
+              totalSlots: Number((schemeObj as any).schedule_total_slots || chit.noOfInstallments || 0),
+              frequency: (schemeObj as any).paymentFrequencyName || item.paymentFrequency || "",
+            },
+            hybridStatus: (item as any).hybridStatus || null,
+            closureReason: (item as any).deactivation_reason || "",
+            settlementStatus: (item as any).settlement_status || "",
           };
         });
 
@@ -462,11 +574,14 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
               schemeName: dep.schemeName || "Old Gold Chit Scheme",
               metalType: "gold",
               savingType: "old_gold",
-              status: dep.status || "active",
+              status: isMaturedOnOrBeforeToday(dep.maturityDate) && /^(active|pending|y)$/i.test(dep.status || "active")
+                ? "matured"
+                : (dep.status || "active"),
               totalPaid: dep.valuationAmount || 0,
               monthsPaid: 11 - Math.ceil(dep.daysToMaturity / 30) > 0 ? 11 - Math.ceil(dep.daysToMaturity / 30) : 0,
               emiAmount: 0,
               maturityDate: dom,
+              maturityDateRaw: dep.maturityDate || "",
               goldWeight: dep.netGoldWeight || dep.net_gold_weight || 0,
               accountHolder: user.name || "",
               accNo: String(dep.id),
@@ -508,17 +623,30 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
       setSavings([...transformedSavings, ...oldGoldDeposits]);
     } catch (err: any) {
       logger.error("Error fetching data:", err);
-      setError(err.message || "Failed to fetch savings data");
+      if (savings.length === 0) {
+        setError(err.message || "Failed to fetch savings data");
+      }
     } finally {
       setLoading(false);
     }
-  }, [user]);
+  }, [user, savings.length]);
 
   useFocusEffect(
     useCallback(() => {
-      fetchUserData();
+      fetchUserData(false);
     }, [fetchUserData])
   );
+
+  const handleRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      // Pull-to-refresh must bypass the five-minute list cache so newly paid
+      // installments and current schedule data appear immediately.
+      await fetchUserData(true);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [fetchUserData]);
 
   const translations = useMemo(
     () => ({
@@ -570,48 +698,154 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
     [language]
   );
 
-  const totalInvested = savings.reduce((acc, curr) => acc + curr.totalPaid, 0);
-  const totalGold = savings.reduce((acc, curr) => acc + curr.goldWeight, 0);
-  const hasAmountType = savings.some((s) => s.savingType === "amount");
+  const {
+    totalInvested,
+    totalGoldWeight,
+    totalSilverWeight,
+    goldInvested,
+    silverInvested,
+    hasWeightGoldScheme,
+    hasWeightSilverScheme,
+  } = useMemo(() => {
+    return savings.reduce(
+      (acc, curr) => {
+        const paid = Number(curr.totalPaid) || 0;
+        const status = String(curr.status || "").toLowerCase();
+        acc.lifetimeInvested += paid;
+        if (status === "claimed") {
+          acc.purchasedValue += paid;
+          return acc;
+        }
+        const metal = String(curr.metalType || "").toLowerCase();
+        const nameLower = String(curr.schemeName || "").toLowerCase();
+        const isSilver = metal.includes("silver") || nameLower.includes("silver");
+        const isDiamond = metal.includes("diamond") || nameLower.includes("diamond");
+        const isWeightBased = String(curr.savingType || "").toLowerCase() !== "amount" && !isDiamond;
+        acc.totalInvested += paid;
+        if (isWeightBased && isSilver) {
+          acc.hasWeightSilverScheme = true;
+          acc.silverInvested += paid;
+          acc.totalSilverWeight += Number(curr.silverWeight || curr.goldWeight || 0);
+        } else if (isWeightBased && !isSilver) {
+          acc.hasWeightGoldScheme = true;
+          acc.goldInvested += paid;
+          acc.totalGoldWeight += Number(curr.goldWeight || 0);
+        }
+        return acc;
+      },
+      {
+        totalInvested: 0,
+        totalGoldWeight: 0,
+        totalSilverWeight: 0,
+        goldInvested: 0,
+        silverInvested: 0,
+        lifetimeInvested: 0,
+        purchasedValue: 0,
+        hasWeightGoldScheme: false,
+        hasWeightSilverScheme: false,
+      }
+    );
+  }, [savings]);
 
-  // Determine if the user has both types (at least one Fixed and at least one Flexi/Hybrid)
-  // of schemes in the currently selected status tab.
-  const showSubFilter = useMemo(() => {
-    const statusMatchedSavings = savings.filter((item: any) => {
+  const hasBothWeightMetals = hasWeightGoldScheme && hasWeightSilverScheme;
+  const hasSingleWeightMetal = (hasWeightGoldScheme || hasWeightSilverScheme) && !hasBothWeightMetals;
+
+  const availableStatusTabs = useMemo(() => {
+    const counts = { Active: 0, Matured: 0, Claimed: 0, Drop: 0 };
+    savings.forEach((item: any) => {
       const status = item.status?.toLowerCase() || "active";
-      if (selectedType === "Active") return (status === "active" || status === "y");
-      if (selectedType === "Matured") return (status === "matured");
-      if (selectedType === "Claimed") return (status.includes("claim") || status === "closed");
-      if (selectedType === "Drop") return (status.includes("drop") || status === "cancelled");
+      if (status === "active" || status === "y") counts.Active += 1;
+      else if (status === "matured") counts.Matured += 1;
+      else if (status.includes("claim") || status === "closed" || status === "settlement-pending") counts.Claimed += 1;
+      else if (status.includes("drop") || status.includes("cancel")) counts.Drop += 1;
+    });
+    return (["Active", "Matured", "Claimed", "Drop"] as const).filter((tab) => counts[tab] > 0);
+  }, [savings]);
+
+  useEffect(() => {
+    if (availableStatusTabs.length > 0 && !availableStatusTabs.includes(selectedType)) {
+      setSelectedType(availableStatusTabs[0]);
+    }
+  }, [availableStatusTabs, selectedType]);
+
+  const getSchemeCategory = useCallback((item: any): "Gold" | "Silver" | "Diamond" | "One-Time" => {
+    const nameStr = item.schemeName?.toLowerCase() || "";
+    const freqStr = item.paymentFrequency?.toLowerCase() || "";
+    const metalStr = (item.metalType || item.metal || item.schemesData?.metal || item.schemesData?.metalType || "").toLowerCase();
+    const planTypeStr = (item.schemesData?.schemeType || item.schemesData?.type || "").toLowerCase();
+    const isOneTime =
+      freqStr.includes("one") ||
+      planTypeStr.includes("one") ||
+      nameStr.includes("one-time") ||
+      nameStr.includes("one time") ||
+      nameStr.includes("onetime") ||
+      nameStr.includes("deposit");
+    if (isOneTime) return "One-Time";
+    if (metalStr.includes("diamond") || nameStr.includes("diamond")) return "Diamond";
+    if (metalStr.includes("silver") || nameStr.includes("silver")) return "Silver";
+    return "Gold";
+  }, []);
+
+  const statusMatchedSavings = useMemo(() => {
+    return savings.filter((item: any) => {
+      const status = item.status?.toLowerCase() || "active";
+      if (selectedType === "Active") return status === "active" || status === "y";
+      if (selectedType === "Matured") return status === "matured";
+      if (selectedType === "Claimed") return status.includes("claim") || status === "closed" || status === "settlement-pending";
+      if (selectedType === "Drop") return status.includes("drop") || status === "cancelled";
       return false;
     });
+  }, [savings, selectedType]);
+
+  // Left Dropdown options: dynamically populated from user's holdings in current status tab
+  const availableCategoryOptions = useMemo(() => {
+    const order: Array<"Gold" | "Silver" | "Diamond" | "One-Time"> = ["Gold", "Silver", "Diamond", "One-Time"];
+    const present = new Set(statusMatchedSavings.map((item: any) => getSchemeCategory(item)));
+    const found = order.filter((cat) => present.has(cat));
+    if (found.length > 1) return ["All", ...found] as Array<"All" | "Gold" | "Silver" | "Diamond" | "One-Time">;
+    if (found.length === 1) return found as Array<"All" | "Gold" | "Silver" | "Diamond" | "One-Time">;
+    return ["All"] as Array<"All" | "Gold" | "Silver" | "Diamond" | "One-Time">;
+  }, [statusMatchedSavings, getSchemeCategory]);
+
+  useEffect(() => {
+    if (!availableCategoryOptions.includes(categoryFilter)) {
+      setCategoryFilter(availableCategoryOptions[0] || "All");
+    }
+  }, [availableCategoryOptions, categoryFilter]);
+
+  // Right Dropdown options: dynamically populated (All/Flexi/Fixed if both exist, else single type)
+  const availableSubFilterOptions = useMemo(() => {
+    const scoped = categoryFilter === "All"
+      ? statusMatchedSavings
+      : statusMatchedSavings.filter((item: any) => getSchemeCategory(item) === categoryFilter);
 
     let hasFixed = false;
     let hasFlexi = false;
-
-    for (const item of statusMatchedSavings) {
+    for (const item of scoped) {
       const nameStr = item.schemeName?.toLowerCase() || "";
       const freqStr = item.paymentFrequency?.toLowerCase() || "";
-      // Flexi/Hybrid schemes have 'flexi' or 'hybrid' in name or payment frequency
       const isFlexi =
         freqStr.includes("flexi") ||
         nameStr.includes("flexi") ||
         freqStr.includes("hybrid") ||
         nameStr.includes("hybrid");
-
-      if (isFlexi) {
-        hasFlexi = true;
-      } else {
-        hasFixed = true;
-      }
-
-      if (hasFixed && hasFlexi) {
-        return true;
-      }
+      if (isFlexi) hasFlexi = true;
+      else hasFixed = true;
     }
 
-    return false;
-  }, [savings, selectedType]);
+    if (hasFixed && hasFlexi) return ["All", "Flexi", "Fixed"] as Array<"All" | "Flexi" | "Fixed">;
+    if (hasFlexi) return ["Flexi"] as Array<"All" | "Flexi" | "Fixed">;
+    if (hasFixed) return ["Fixed"] as Array<"All" | "Flexi" | "Fixed">;
+    return ["All"] as Array<"All" | "Flexi" | "Fixed">;
+  }, [statusMatchedSavings, categoryFilter, getSchemeCategory]);
+
+  useEffect(() => {
+    if (!availableSubFilterOptions.includes(subFilter)) {
+      setSubFilter(availableSubFilterOptions[0] || "All");
+    }
+  }, [availableSubFilterOptions, subFilter]);
+
+  const showSubFilter = availableSubFilterOptions.length > 1;
 
   // Filtered savings based on selectedType, subFilter and showSubFilter presence
   const filteredSavings = useMemo(() => {
@@ -622,16 +856,33 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
       let statusMatch = false;
       if (selectedType === "Active") statusMatch = (status === "active" || status === "y");
       else if (selectedType === "Matured") statusMatch = (status === "matured");
-      else if (selectedType === "Claimed") statusMatch = (status.includes("claim") || status === "closed");
+      else if (selectedType === "Claimed") statusMatch = (status.includes("claim") || status === "closed" || status === "settlement-pending");
       else if (selectedType === "Drop") statusMatch = (status.includes("drop") || status === "cancelled");
 
       if (!statusMatch) return false;
 
-      // 2. SubFilter (Flexi vs Fixed) - only if we show sub-filters (both present)
-      if (!showSubFilter) return true;
-
+      // 1b. Category filter (All / Gold / Silver / Diamond / One-Time)
       const nameStr = item.schemeName?.toLowerCase() || "";
       const freqStr = item.paymentFrequency?.toLowerCase() || "";
+      const metalStr = (item.metalType || item.metal || item.schemesData?.metal || item.schemesData?.metalType || "").toLowerCase();
+      const planTypeStr = (item.schemesData?.schemeType || item.schemesData?.type || "").toLowerCase();
+      const isOneTime =
+        freqStr.includes("one") ||
+        planTypeStr.includes("one") ||
+        nameStr.includes("one-time") ||
+        nameStr.includes("one time") ||
+        nameStr.includes("onetime") ||
+        nameStr.includes("deposit");
+      const isDiamond = metalStr.includes("diamond") || nameStr.includes("diamond");
+      const isSilver = metalStr.includes("silver") || nameStr.includes("silver");
+
+      if (categoryFilter === "One-Time" && !isOneTime) return false;
+      if (categoryFilter === "Diamond" && !isDiamond) return false;
+      if (categoryFilter === "Silver" && !isSilver) return false;
+      if (categoryFilter === "Gold" && (isDiamond || isSilver || isOneTime)) return false;
+
+      // 2. SubFilter (Flexi vs Fixed) - only if we show sub-filters (both present)
+      if (!showSubFilter) return true;
 
       // Flexi schemes have 'flexi' or 'hybrid' in name or payment frequency
       const isFlexi =
@@ -646,7 +897,7 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
 
       return false;
     });
-  }, [savings, selectedType, subFilter, showSubFilter]);
+  }, [savings, selectedType, subFilter, showSubFilter, categoryFilter]);
 
   // Partition filtered savings to render regular schemes first, and then old gold schemes under a separate heading
   const listData = useMemo(() => {
@@ -724,53 +975,132 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
       );
     },
     [translations, params.investmentId]
-  );
-
-  // Component definitions - moved before early returns
+  );  // Component definitions - moved before early returns
   const ListHeader = () => (
     <View style={styles.headerContainer}>
-      {!hasAmountType && (
+      {savings.length > 0 && (
         <LinearGradient
-          colors={theme.colors.gradientPrimary || ["#0b162c", "#16315c", "#d4af37"]}
+          colors={[theme.colors.primary || "#0b162c", "#16315c", "#081121"]}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
-          style={styles.portfolioCard}
+          style={[styles.portfolioCard, hasBothWeightMetals && { paddingVertical: 16, paddingHorizontal: 16 }]}
         >
-          <View style={styles.portfolioStats}>
-            <View style={styles.statItem}>
-              <View style={styles.statIconContainer}>
-                <Image
-                  source={require("../../../../../assets/images/saveasmoneyproduct.png")}
-                  style={{ width: 20, height: 20 }}
-                />
+          {/* Decorative Gold Curved Arcs on Right Side */}
+          <View pointerEvents="none" style={styles.portfolioArcTop} />
+          <View pointerEvents="none" style={styles.portfolioArcBottom} />
+          {hasBothWeightMetals ? (
+            <>
+              {/* Expanded Card: Both Gold & Silver Weight Schemes exist */}
+              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingBottom: 12 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                  <View style={styles.statIconContainer}>
+                    <Image
+                      source={require("../../../../../assets/images/saveasmoneyproduct.png")}
+                      style={{ width: 22, height: 22 }}
+                    />
+                  </View>
+                  <View>
+                    <Text style={styles.statLabel}>
+                      Current balance
+                    </Text>
+                    <RollingAmountText
+                      amount={totalInvested}
+                      style={[styles.statValue, { fontSize: 22 }]}
+                    />
+                  </View>
+                </View>
               </View>
-              <View style={styles.statInfo}>
-                <Text style={styles.statLabel}>
-                  {translations.totalInvested}
-                </Text>
-                <Text style={styles.statValue}>
-                  ₹{totalInvested.toLocaleString()}
-                </Text>
-              </View>
-            </View>
-            <View style={styles.statDivider} />
-            <View style={styles.statItem}>
-              <View style={styles.statIconContainer}>
-                <Image
-                  source={require("../../../../../assets/images/savegold.png")}
-                  style={{ width: 20, height: 20 }}
-                />
-              </View>
-              <View style={styles.statInfo}>
-                <Text style={styles.statLabel}>{translations.gold}</Text>
-                <Text style={styles.statValue}>{totalGold.toFixed(3)} g</Text>
-              </View>
-            </View>
-          </View>
 
+              <View
+                style={[
+                  styles.portfolioStats,
+                  {
+                    borderTopWidth: 1,
+                    borderTopColor: "rgba(212, 175, 55, 0.32)",
+                    paddingTop: 12,
+                    marginTop: 2,
+                  },
+                ]}
+              >
+                <View style={styles.statItem}>
+                  <View style={[styles.statIconContainer, styles.goldStatIcon, { width: 38, height: 38 }]}>
+                    <CoinDropPotIcon metal="gold" size={30} />
+                  </View>
+                  <View style={styles.statInfo}>
+                    <Text style={styles.statLabel}>{translations.gold || "Gold"} balance</Text>
+                    <AnimatedWeightText weight={totalGoldWeight} style={styles.statValue} />
+                    <Text style={[styles.statAmount, styles.goldStatAmount]}>
+                      ₹{goldInvested.toLocaleString("en-IN")}
+                    </Text>
+                  </View>
+                </View>
 
+                <View style={styles.statDivider} />
+
+                <View style={styles.statItem}>
+                  <View style={[styles.statIconContainer, styles.silverStatIcon, { width: 38, height: 38 }]}>
+                    <CoinDropPotIcon metal="silver" size={30} />
+                  </View>
+                  <View style={styles.statInfo}>
+                    <Text style={styles.statLabel}>{t("silver") || "Silver"} balance</Text>
+                    <AnimatedWeightText weight={totalSilverWeight} style={styles.statValue} />
+                    <Text style={[styles.statAmount, styles.silverStatAmount]}>
+                      ₹{silverInvested.toLocaleString("en-IN")}
+                    </Text>
+                  </View>
+                </View>
+              </View>
+            </>
+          ) : (
+            /* Single-Row Compact Card: Only 1 Weight metal OR Amount-only schemes */
+            <View style={styles.portfolioStats}>
+              <View style={styles.statItem}>
+                <View style={styles.statIconContainer}>
+                  <Image
+                    source={require("../../../../../assets/images/saveasmoneyproduct.png")}
+                    style={{ width: 22, height: 22 }}
+                  />
+                </View>
+                <View style={styles.statInfo}>
+                  <Text style={styles.statLabel}>
+                    Current balance
+                  </Text>
+                  <RollingAmountText
+                    amount={totalInvested}
+                    style={styles.statValue}
+                  />
+                </View>
+              </View>
+
+              {hasSingleWeightMetal && (
+                <>
+                  <View style={styles.statDivider} />
+                  <View style={styles.statItem}>
+                    <View style={[styles.statIconContainer, { width: 38, height: 38 }]}>
+                      <CoinDropPotIcon
+                        metal={hasWeightSilverScheme ? "silver" : "gold"}
+                        size={30}
+                      />
+                    </View>
+                    <View style={styles.statInfo}>
+                      <Text style={styles.statLabel}>
+                        {hasWeightSilverScheme ? (t("silver") || "Silver") : (translations.gold || "Gold")} balance
+                      </Text>
+                      <AnimatedWeightText
+                        weight={hasWeightSilverScheme ? totalSilverWeight : totalGoldWeight}
+                        style={styles.statValue}
+                      />
+                    </View>
+                  </View>
+                </>
+              )}
+            </View>
+          )}
         </LinearGradient>
       )}
+
+      {/* Top Filter Tabs: Active / Matured / Claimed / Dropped */}
+      {FilterToggle()}
     </View>
   );
 
@@ -821,7 +1151,7 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
       </Text>
       <TouchableOpacity
         className="bg-red-600 px-6 py-3 rounded-lg flex-row items-center"
-        onPress={fetchUserData}
+        onPress={() => fetchUserData(true)}
         disabled={loading}
         style={{ opacity: loading ? 0.6 : 1 }}
       >
@@ -855,90 +1185,288 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
     switch (tab) {
       case "Active": return t("active") || "Active";
       case "Matured": return t("matured") || "Matured";
-      case "Claimed": return t("claimed") || "Claimed";
+      case "Claimed": return t("purchase") || "Purchase";
       case "Drop": return t("dropped") || "Dropped";
       default: return tab;
     }
   };
 
-  // Filter Toggle UI (4 Status Tabs + Flexi/Fixed SubToggle)
-  const FilterToggle = () => (
-    <View style={styles.bottomTabBarContainer}>
-      {/* Main Status Pill Tabs */}
-      <View style={styles.bottomTabBar}>
-        {["Active", "Matured", "Claimed", "Drop"].map((tab) => (
-          <TouchableOpacity
-            key={tab}
-            style={[
-              styles.bottomTabItem,
-              selectedType === tab && styles.bottomTabActive
-            ]}
-            onPress={() => setSelectedType(tab as any)}
-            activeOpacity={0.9}
-          >
-            <Ionicons
-              name={getTabIcon(tab) as any}
-              size={18}
-              color={selectedType === tab ? (theme.colors.secondary || "#FFD700") : (isDark ? "rgba(255,255,255,0.4)" : "rgba(0,0,0,0.4)")}
-              style={{ marginBottom: 2 }}
-            />
-            <Text
-              style={[
-                styles.bottomTabText,
-                selectedType === tab && styles.bottomTabActiveText,
-              ]}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-            >
-              {getTabLabel(tab)}
-            </Text>
-            {selectedType === tab && <View style={styles.activeIndicator} />}
-          </TouchableOpacity>
-        ))}
-      </View>
+  // Filter Toggle UI (Status Tabs shown only when non-Active or multiple statuses exist + Flexi/Fixed SubToggle)
+  const showStatusTabsRow =
+    availableStatusTabs.length > 1 ||
+    (availableStatusTabs.length === 1 && availableStatusTabs[0] !== "Active");
 
-      {/* Sub Filter: Flexi vs Fixed Pill Tabs */}
-      {showSubFilter && (
-        <View style={styles.subPillContainer}>
-          <View style={styles.subPillBg}>
-            {["All", "Flexi", "Fixed"].map((filterOpt) => (
-              <TouchableOpacity
-                key={filterOpt}
-                style={[
-                  styles.subPillItem,
-                  subFilter === filterOpt && styles.pillTabActive
-                ]}
-                onPress={() => setSubFilter(filterOpt as any)}
-                activeOpacity={0.9}
+  const FilterToggle = () => {
+    const showDropdownsRow = statusMatchedSavings.length > 0;
+    if (!showStatusTabsRow && !showDropdownsRow) return null;
+
+    return (
+      <View style={styles.topTabBarContainer}>
+        {/* Main Status Pill Tabs */}
+        {showStatusTabsRow && (
+          <View style={styles.topTabBar}>
+            {availableStatusTabs.map((tab) => {
+              const isActive = selectedType === tab;
+              return (
+                <TouchableOpacity
+                  key={tab}
+                  style={[
+                    styles.topTabItem,
+                    isActive && styles.topTabActive
+                  ]}
+                  onPress={() => setSelectedType(tab as any)}
+                  activeOpacity={0.8}
+                >
+                  <Ionicons
+                    name={getTabIcon(tab) as any}
+                    size={14}
+                    color={isActive ? (theme.colors.secondary || "#FFD700") : (isDark ? "rgba(255,255,255,0.5)" : "rgba(0,0,0,0.45)")}
+                  />
+                  <Text
+                    style={[
+                      styles.topTabText,
+                      isActive && styles.topTabActiveText,
+                    ]}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                  >
+                    {getTabLabel(tab)}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
+
+        {/* Side-by-Side Dynamic Dropdowns: Left = Category, Right = Plan Type (Flexi/Fixed) + Conditional Reset */}
+        {showDropdownsRow && (
+          <View
+            style={{
+              flexDirection: "row",
+              justifyContent: "space-between",
+              alignItems: "flex-end",
+              paddingHorizontal: 16,
+              paddingTop: 10,
+              paddingBottom: 4,
+              gap: 8,
+            }}
+          >
+            {/* Left Dropdown: Category (All / Gold / Silver / Diamond / One-Time) */}
+            <View style={{ flex: 1 }}>
+              <Text
+                style={{
+                  fontSize: 10.5,
+                  fontWeight: "600",
+                  color: isDark ? "rgba(255,255,255,0.65)" : "#6B7280",
+                  marginBottom: 4,
+                  marginLeft: 2,
+                }}
               >
-                {subFilter === filterOpt && (
-                  <LinearGradient
-                    colors={['#FFD700', '#DAA520']}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 0 }}
-                    style={StyleSheet.absoluteFill}
+                Category
+              </Text>
+              <TouchableOpacity
+                onPress={() => availableCategoryOptions.length > 1 && setOpenDropdown("category")}
+                activeOpacity={availableCategoryOptions.length > 1 ? 0.8 : 1}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  paddingHorizontal: 12,
+                  paddingVertical: 9,
+                  borderRadius: 10,
+                  backgroundColor: isDark ? "rgba(255,255,255,0.08)" : "#FFFFFF",
+                  borderWidth: 1,
+                  borderColor: categoryFilter !== availableCategoryOptions[0]
+                    ? (isDark ? "#FFD700" : "#0e1e38")
+                    : (isDark ? "rgba(212,175,55,0.35)" : "#E5E7EB"),
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: 12.5,
+                    fontWeight: "600",
+                    color: isDark ? "#FFFFFF" : "#1F2937",
+                  }}
+                  numberOfLines={1}
+                >
+                  {categoryFilter}
+                </Text>
+                {availableCategoryOptions.length > 1 && (
+                  <Ionicons
+                    name="chevron-down"
+                    size={15}
+                    color={isDark ? "#FFD700" : "#0e1e38"}
                   />
                 )}
+              </TouchableOpacity>
+            </View>
+
+            {/* Right Dropdown: Plan Type (All / Flexi / Fixed) */}
+            <View style={{ flex: 1 }}>
+              <Text
+                style={{
+                  fontSize: 10.5,
+                  fontWeight: "600",
+                  color: isDark ? "rgba(255,255,255,0.65)" : "#6B7280",
+                  marginBottom: 4,
+                  marginLeft: 2,
+                }}
+              >
+                Plan Type
+              </Text>
+              <TouchableOpacity
+                onPress={() => availableSubFilterOptions.length > 1 && setOpenDropdown("sub")}
+                activeOpacity={availableSubFilterOptions.length > 1 ? 0.8 : 1}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  paddingHorizontal: 12,
+                  paddingVertical: 9,
+                  borderRadius: 10,
+                  backgroundColor: isDark ? "rgba(255,255,255,0.08)" : "#FFFFFF",
+                  borderWidth: 1,
+                  borderColor: subFilter !== availableSubFilterOptions[0]
+                    ? (isDark ? "#FFD700" : "#0e1e38")
+                    : (isDark ? "rgba(212,175,55,0.35)" : "#E5E7EB"),
+                }}
+              >
                 <Text
-                  style={[
-                    styles.pillTabText,
-                    { fontSize: 12 },
-                    subFilter === filterOpt && styles.pillTabActiveText,
-                  ]}
+                  style={{
+                    fontSize: 12.5,
+                    fontWeight: "600",
+                    color: isDark ? "#FFFFFF" : "#1F2937",
+                  }}
+                  numberOfLines={1}
                 >
-                  {filterOpt === "All"
+                  {subFilter === "All"
                     ? (translations.filterAll || "All")
-                    : filterOpt === "Flexi"
+                    : subFilter === "Flexi"
                       ? (translations.flexi || "Flexi")
                       : (translations.fixed || "Fixed")}
                 </Text>
+                {availableSubFilterOptions.length > 1 && (
+                  <Ionicons
+                    name="chevron-down"
+                    size={15}
+                    color={isDark ? "#FFD700" : "#0e1e38"}
+                  />
+                )}
               </TouchableOpacity>
-            ))}
+            </View>
+
+            {/* Small Reset Icon Button: Enabled only when any filter is active */}
+            {(categoryFilter !== (availableCategoryOptions[0] || "All") ||
+              subFilter !== (availableSubFilterOptions[0] || "All")) && (
+              <TouchableOpacity
+                onPress={() => {
+                  setCategoryFilter(availableCategoryOptions[0] || "All");
+                  setSubFilter("All");
+                }}
+                activeOpacity={0.8}
+                accessibilityLabel="Reset filters"
+                style={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: 10,
+                  justifyContent: "center",
+                  alignItems: "center",
+                  backgroundColor: isDark ? "rgba(212,175,55,0.18)" : "#FEE2E2",
+                  borderWidth: 1,
+                  borderColor: isDark ? "#FFD700" : "#0e1e38",
+                }}
+              >
+                <Ionicons
+                  name="refresh"
+                  size={17}
+                  color={isDark ? "#FFD700" : "#0e1e38"}
+                />
+              </TouchableOpacity>
+            )}
           </View>
-        </View>
-      )}
-    </View>
-  );
+        )}
+
+        {/* Dropdown Selection Modal */}
+        <Modal
+          visible={openDropdown !== null}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setOpenDropdown(null)}
+        >
+          <TouchableOpacity
+            activeOpacity={1}
+            onPress={() => setOpenDropdown(null)}
+            style={{
+              flex: 1,
+              backgroundColor: "rgba(0,0,0,0.45)",
+              justifyContent: "center",
+              alignItems: "center",
+              padding: 24,
+            }}
+          >
+            <View
+              style={{
+                width: "100%",
+                maxWidth: 320,
+                borderRadius: 14,
+                backgroundColor: isDark ? "#1F1F24" : "#FFFFFF",
+                padding: 16,
+                borderWidth: 1,
+                borderColor: isDark ? "rgba(212,175,55,0.3)" : "#E5E7EB",
+              }}
+            >
+              <Text
+                style={{
+                  fontSize: 14,
+                  fontWeight: "700",
+                  color: isDark ? "#FFD700" : "#0e1e38",
+                  marginBottom: 10,
+                }}
+              >
+                {openDropdown === "category" ? "Select Category" : "Select Plan Type"}
+              </Text>
+              {(openDropdown === "category" ? availableCategoryOptions : availableSubFilterOptions).map((opt) => {
+                const selected = openDropdown === "category" ? categoryFilter === opt : subFilter === opt;
+                return (
+                  <TouchableOpacity
+                    key={opt}
+                    onPress={() => {
+                      if (openDropdown === "category") setCategoryFilter(opt as any);
+                      else setSubFilter(opt as any);
+                      setOpenDropdown(null);
+                    }}
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      paddingVertical: 11,
+                      paddingHorizontal: 12,
+                      borderRadius: 8,
+                      marginBottom: 4,
+                      backgroundColor: selected ? (isDark ? "rgba(212,175,55,0.16)" : "#FEF2F2") : "transparent",
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 13.5,
+                        fontWeight: selected ? "700" : "500",
+                        color: selected ? (isDark ? "#FFD700" : "#0e1e38") : (isDark ? "#E5E7EB" : "#374151"),
+                      }}
+                    >
+                      {opt}
+                    </Text>
+                    {selected && (
+                      <Ionicons name="checkmark" size={18} color={isDark ? "#FFD700" : "#0e1e38"} />
+                    )}
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </TouchableOpacity>
+        </Modal>
+      </View>
+    );
+  };
 
   // Skeleton loading state component
   const SkeletonLoadingState = () => (
@@ -950,39 +1478,31 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
             {t("mySchemes") || "My Schemes"}
           </Text>
         </View>
-
-        <ScrollView
-          contentContainerStyle={{
-            paddingBottom: bottomPadding,
-          }}
-          showsVerticalScrollIndicator={false}
-        >
-          {/* Portfolio Skeleton */}
-          <View style={styles.headerContainer}>
-            <SkeletonSavingsPortfolio />
-
-            {/* Section Title Skeleton */}
-            <View style={{ alignItems: "center", marginVertical: 20 }}>
-              <View style={{ width: 180, height: 22, backgroundColor: "#E1E9EE", borderRadius: 4 }} />
+        {/* Cards Skeleton */}
+        <ScrollView style={{ flex: 1, padding: 16 }}>
+          {[1, 2, 3].map((key) => (
+            <View
+              key={key}
+              style={{
+                backgroundColor: isDark ? "#1E293B" : "#F1F5F9",
+                height: 140,
+                borderRadius: 16,
+                marginBottom: 16,
+                padding: 16,
+                justifyContent: "space-between",
+              }}
+            >
+              <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+                <View style={{ width: 120, height: 20, backgroundColor: isDark ? "#334155" : "#CBD5E1", borderRadius: 4 }} />
+                <View style={{ width: 60, height: 20, backgroundColor: isDark ? "#334155" : "#CBD5E1", borderRadius: 4 }} />
+              </View>
+              <View style={{ width: 180, height: 24, backgroundColor: isDark ? "#334155" : "#CBD5E1", borderRadius: 4 }} />
+              <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+                <View style={{ width: 80, height: 16, backgroundColor: isDark ? "#334155" : "#CBD5E1", borderRadius: 4 }} />
+                <View style={{ width: 80, height: 16, backgroundColor: isDark ? "#334155" : "#CBD5E1", borderRadius: 4 }} />
+              </View>
             </View>
-
-            {/* Filter Toggle Skeleton */}
-            <View style={{
-              flexDirection: "row",
-              backgroundColor: "#1a2a39",
-              borderRadius: 40,
-              padding: 6,
-              marginVertical: 10,
-            }}>
-              <View style={{ flex: 1, height: 40, backgroundColor: "rgba(255,255,255,0.2)", borderRadius: 30, marginHorizontal: 2 }} />
-              <View style={{ flex: 1, height: 40, backgroundColor: "rgba(255,255,255,0.1)", borderRadius: 30, marginHorizontal: 2 }} />
-            </View>
-          </View>
-
-          {/* Savings Card Skeletons */}
-          <SkeletonSavingsCard />
-          <SkeletonSavingsCard style={{ marginTop: 16 }} />
-          <SkeletonSavingsCard style={{ marginTop: 16 }} />
+          ))}
         </ScrollView>
       </View>
     </View>
@@ -1027,7 +1547,7 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
             return `${type}_${id}`;
           }}
           renderItem={renderSchemeItem}
-          ListHeaderComponent={savings.length > 0 ? <ListHeader /> : null}
+          ListHeaderComponent={ListHeader()}
           ListEmptyComponent={<EmptyState isPageEmpty={savings.length === 0} />}
           contentContainerStyle={{
             paddingBottom: bottomPadding,
@@ -1038,6 +1558,8 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
           maxToRenderPerBatch={10}
           windowSize={5}
           initialNumToRender={10}
+          refreshing={refreshing}
+          onRefresh={handleRefresh}
           onScrollToIndexFailed={(info) => {
             const wait = new Promise(resolve => setTimeout(resolve, 500));
             wait.then(() => {
@@ -1045,7 +1567,6 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
             });
           }}
         />
-        <FilterToggle />
       </View>
     </View>
   );
@@ -1063,15 +1584,15 @@ export default function MySchemesContent({ isNested = false }: { isNested?: bool
   );
 }
 
-function getStyles(theme: any) {
+const getStyles = (theme: any) => {
+  const isDark = theme.dark;
   return StyleSheet.create({
     sectionHeaderContainer: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      marginTop: 16,
+      marginBottom: 8,
       paddingHorizontal: 16,
-      paddingTop: 16,
-      paddingBottom: 12,
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 12,
     },
     sectionHeaderTitle: {
       fontSize: 16,
@@ -1117,20 +1638,44 @@ function getStyles(theme: any) {
       paddingHorizontal: 10,
     },
     portfolioCard: {
-      borderRadius: 24,
-      padding: 0,
-      marginBottom: 20,
+      borderRadius: 20,
+      padding: 16,
+      marginBottom: 16,
+      overflow: "hidden",
+      position: "relative",
+      borderWidth: 1,
+      borderColor: "rgba(212, 175, 55, 0.38)",
       ...Platform.select({
         ios: {
-          shadowColor: "#000",
+          shadowColor: "#081121",
           shadowOffset: { width: 0, height: 8 },
-          shadowOpacity: 0.25,
+          shadowOpacity: 0.28,
           shadowRadius: 12,
         },
         android: {
           elevation: 8,
         },
       }),
+    },
+    portfolioArcTop: {
+      position: "absolute",
+      right: -36,
+      top: -48,
+      width: 112,
+      height: 112,
+      borderRadius: 56,
+      borderWidth: 12,
+      borderColor: "rgba(212, 175, 55, 0.22)",
+    },
+    portfolioArcBottom: {
+      position: "absolute",
+      right: -36,
+      bottom: -52,
+      width: 112,
+      height: 112,
+      borderRadius: 56,
+      borderWidth: 12,
+      borderColor: "rgba(212, 175, 55, 0.22)",
     },
     portfolioHeader: {
       flexDirection: "row",
@@ -1183,12 +1728,10 @@ function getStyles(theme: any) {
       flexDirection: "row",
       justifyContent: "space-between",
       alignItems: "center",
-      backgroundColor: theme.colors.primary,
-      borderRadius: 16,
-      padding: 16,
+      backgroundColor: "transparent",
+      paddingVertical: 4,
+      paddingHorizontal: 2,
       marginBottom: 0,
-      borderWidth: 1,
-      borderColor: "rgba(249, 249, 249, 0.95)",
     },
     statItem: {
       flex: 1,
@@ -1196,37 +1739,56 @@ function getStyles(theme: any) {
       alignItems: "center",
     },
     statIconContainer: {
-      width: 36,
-      height: 36,
-      borderRadius: 18,
-      backgroundColor: "rgba(255,215,0,0.25)",
+      width: 38,
+      height: 38,
+      borderRadius: 19,
+      backgroundColor: "rgba(255, 215, 0, 0.14)",
       justifyContent: "center",
       alignItems: "center",
-      marginRight: 12,
+      marginRight: 10,
       borderWidth: 1,
-      borderColor: "rgba(255,215,0,0.3)",
+      borderColor: "rgba(255, 215, 0, 0.35)",
     },
     statInfo: {
       flex: 1,
     },
     statLabel: {
       fontSize: 12,
-      color: "rgba(255,255,255,0.8)",
-      marginBottom: 4,
+      color: "rgba(255, 255, 255, 0.85)",
+      marginBottom: 3,
       fontWeight: "500",
-      letterSpacing: 0.3,
+      letterSpacing: 0.2,
     },
     statValue: {
-      fontSize: 16,
+      fontSize: 21,
       fontWeight: "800",
-      color: "#fff",
-      letterSpacing: 0.5,
+      color: "#FFFFFF",
+      letterSpacing: 0.3,
     },
     statDivider: {
       width: 1,
-      height: 36,
-      backgroundColor: "rgba(255,255,255,0.25)",
-      marginHorizontal: 16,
+      height: 44,
+      backgroundColor: "rgba(212, 175, 55, 0.48)",
+      marginHorizontal: 14,
+    },
+    goldStatIcon: {
+      backgroundColor: "rgba(255, 215, 0, 0.16)",
+      borderColor: "rgba(255, 215, 0, 0.42)",
+    },
+    silverStatIcon: {
+      backgroundColor: "rgba(255, 255, 255, 0.14)",
+      borderColor: "rgba(255, 255, 255, 0.35)",
+    },
+    statAmount: {
+      fontSize: 11,
+      fontWeight: "600",
+      marginTop: 2,
+    },
+    goldStatAmount: {
+      color: "#FDE68A",
+    },
+    silverStatAmount: {
+      color: "#E2E8F0",
     },
     portfolioFooter: {
       flexDirection: "row",
@@ -1548,7 +2110,7 @@ function getStyles(theme: any) {
     },
     progressFill: {
       height: "100%",
-      backgroundColor: "#850111",
+      backgroundColor: "#0e1e38",
       borderRadius: 4,
     },
     monthsInfo: {
@@ -1586,7 +2148,7 @@ function getStyles(theme: any) {
       borderRadius: 16,
       overflow: "hidden",
       elevation: 6,
-      shadowColor: "#850111",
+      shadowColor: "#0e1e38",
       shadowOffset: { width: 0, height: 3 },
       shadowOpacity: 0.3,
       shadowRadius: 6,
@@ -1839,7 +2401,7 @@ function getStyles(theme: any) {
       width: 12,
       height: 12,
       borderRadius: 6,
-      backgroundColor: "#850111",
+      backgroundColor: "#0e1e38",
       marginBottom: 8,
     },
     timelineInfo: {
@@ -1919,58 +2481,49 @@ function getStyles(theme: any) {
       borderRadius: 18,
       overflow: 'hidden',
     },
-    bottomTabBarContainer: {
-      backgroundColor: theme.colors.background || "#fafafa",
-      borderTopWidth: 1.5,
-      borderTopColor: theme.colors.borderLight || "rgba(0,0,0,0.05)",
-      borderTopLeftRadius: 24,
-      borderTopRightRadius: 24,
-      paddingTop: 10,
-      paddingBottom: Platform.OS === 'ios' ? 24 : 10,
+    topTabBarContainer: {
       paddingHorizontal: 16,
-      shadowColor: "#000",
-      shadowOffset: { width: 0, height: -4 },
-      shadowOpacity: 0.08,
-      shadowRadius: 6,
-      elevation: 10,
+      paddingTop: 6,
+      paddingBottom: 10,
+      backgroundColor: "transparent",
     },
-    bottomTabBar: {
+    topTabBar: {
       flexDirection: "row",
       justifyContent: "space-between",
       alignItems: "center",
-      backgroundColor: theme.colors.backgroundSecondary || "rgba(0,0,0,0.03)",
-      borderRadius: 18,
-      padding: 4,
+      backgroundColor: isDark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.04)",
+      borderRadius: 14,
+      padding: 3,
       borderWidth: 1,
-      borderColor: theme.colors.borderLight || "rgba(0,0,0,0.04)",
+      borderColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.04)",
     },
-    bottomTabItem: {
+    topTabItem: {
       flex: 1,
-      paddingVertical: 10,
+      flexDirection: "row",
+      paddingVertical: 7,
+      paddingHorizontal: 4,
       alignItems: "center",
       justifyContent: "center",
-      borderRadius: 14,
+      borderRadius: 11,
       position: "relative",
     },
-    bottomTabActive: {
+    topTabActive: {
       backgroundColor: theme.colors.primary || "#0b162c",
+      shadowColor: "#000",
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.15,
+      shadowRadius: 3,
+      elevation: 2,
     },
-    bottomTabText: {
-      fontSize: moderateScale(12.5),
-      fontWeight: "700",
+    topTabText: {
+      fontSize: moderateScale(11.5),
+      fontWeight: "600",
       color: theme.colors.textSecondary || "rgba(0,0,0,0.5)",
+      marginLeft: 4,
     },
-    bottomTabActiveText: {
+    topTabActiveText: {
       color: theme.colors.secondary || "#FFD700",
-      fontWeight: "900",
-    },
-    activeIndicator: {
-      position: "absolute",
-      top: 2,
-      width: 12,
-      height: 3,
-      backgroundColor: theme.colors.secondary || "#FFD700",
-      borderRadius: 1.5,
+      fontWeight: "800",
     },
   })
 }

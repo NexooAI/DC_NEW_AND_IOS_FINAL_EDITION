@@ -19,7 +19,6 @@ export default function HomeLayout() {
     <>
       <StatusBar
         barStyle="dark-content"
-        backgroundColor={theme.colors.background || '#fafafa'}
       />
       <Stack
         screenOptions={{

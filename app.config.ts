@@ -1,3 +1,5 @@
+process.env.EXPO_ROUTER_DISABLE_RN_NAVIGATION_CHECK = "1";
+
 import { ExpoConfig, ConfigContext } from 'expo/config';
 import { themeConfig } from './src/constants/theme.config';
 
@@ -15,9 +17,10 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         name: themeConfig.customerName,
         slug: themeConfig.slug,
         version: version,
+        platforms: ["ios", "android"],
         orientation: "portrait",
         userInterfaceStyle: "automatic",
-        scheme: "acme",
+        scheme: themeConfig.slug || "srithangathamarai",
 
         icon: themeConfig.icon || "./assets/images/logo_trans.png",
 
@@ -30,7 +33,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         android: {
             package: bundleIdentifier,
             googleServicesFile: "./google-services.json",
-            versionCode: 10,
+            versionCode: (themeConfig as any).versionCode || 10,
             adaptiveIcon: {
                 foregroundImage: themeConfig.adaptiveIcon || "./assets/images/adaptive-icon.png",
                 backgroundColor: themeConfig.primaryColor,
@@ -63,7 +66,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
             icon: themeConfig.icon || "./assets/images/logo_trans.png",
             bundleIdentifier: bundleIdentifier,
             googleServicesFile: "./GoogleService-Info.plist",
-            buildNumber: "2",
+            buildNumber: (themeConfig as any).buildNumber || "2",
             config: {
                 googleMapsApiKey: mapsApiKey,
             },
@@ -73,10 +76,38 @@ export default ({ config }: ConfigContext): ExpoConfig => {
                 NSCameraUsageDescription: "This app needs access to your camera so you can take photos of receipts, jewellery, or documents for order verification, profile pictures, and customer support.",
                 NSPhotoLibraryAddUsageDescription: "This app needs permission to save images to your photo library so you can keep copies of receipts, order confirmations, or jewellery images for your records.",
                 NSFaceIDUsageDescription: "This app uses Face ID / Touch ID to securely authenticate you without entering your MPIN.",
+                NSLocationWhenInUseUsageDescription: "This app uses your location to show nearby showroom branches on the store locator map.",
+                NSAppTransportSecurity: {
+                    NSAllowsArbitraryLoads: false,
+                    NSAllowsArbitraryLoadsInWebContent: true,
+                    NSExceptionDomains: {
+                        "smartgateway.hdfcuat.bank.in": {
+                            NSExceptionAllowsInsecureHTTPLoads: false,
+                            NSIncludesSubdomains: true,
+                        },
+                        "hdfcbank.com": {
+                            NSExceptionAllowsInsecureHTTPLoads: false,
+                            NSIncludesSubdomains: true,
+                        },
+                        "mastercard.com": {
+                            NSExceptionAllowsInsecureHTTPLoads: false,
+                            NSIncludesSubdomains: true,
+                        },
+                        "visa.com": {
+                            NSExceptionAllowsInsecureHTTPLoads: false,
+                            NSIncludesSubdomains: true,
+                        },
+                        "securecode.com": {
+                            NSExceptionAllowsInsecureHTTPLoads: false,
+                            NSIncludesSubdomains: true,
+                        },
+                    },
+                },
                 LSApplicationQueriesSchemes: [
                     "phonepe",
                     "tez",
                     "paytm",
+                    "paytmmp",
                     "bhim",
                     "upi",
                     "gpay"
@@ -106,10 +137,10 @@ export default ({ config }: ConfigContext): ExpoConfig => {
                 "expo-build-properties",
                 {
                     android: {
-                        compileSdkVersion: 36,
+                        compileSdkVersion: 37,
                         targetSdkVersion: 36,
-                        enableProguardInReleaseBuilds: true,
-                        enableShrinkResources: true,
+                        enableProguardInReleaseBuilds: false,
+                        enableShrinkResources: false,
                         blockedPermissions: [
                             "android.permission.READ_MEDIA_IMAGES",
                             "android.permission.READ_MEDIA_VIDEO",
@@ -155,7 +186,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
             },
         },
 
-        assetBundlePatterns: ["**/*"],
+        assetBundlePatterns: ["assets/**/*"],
 
         updates: {
             url: `https://u.expo.dev/${projectId}`,

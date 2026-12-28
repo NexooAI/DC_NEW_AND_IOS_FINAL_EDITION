@@ -101,8 +101,14 @@ export default function ReferCodeScreen() {
     Alert.alert(t("copied") || "Copied", t("referral_code_copied") || "Referral Code Copied");
   };
 
-  const referBaseUrl = theme?.baseUrl || "https://api.prod.kanisaajewellery.com";
-  const shareMessage = (t("refer_earn_share_message") || `Use my referral code {code} to sign up and earn rewards! Click here to download the app: ${referBaseUrl}/refer?code={code}`).replace(/{code}/g, code);
+  const referBaseUrl = theme?.baseUrl || "https://api.srithangathamarai.com";
+  const referralUrl = `${referBaseUrl}/refer?code=${encodeURIComponent(code)}`;
+  const shareMessage = (
+    t("refer_earn_share_message") ||
+    `Use my referral code {code} to sign up and earn rewards! Click here to download the app: {url}`
+  )
+    .replace(/\{url\}/gi, referralUrl)
+    .replace(/\{code}/gi, code);
 
   const onShare = async () => {
     try {
@@ -466,7 +472,7 @@ export default function ReferCodeScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
-      <StatusBar barStyle="dark-content" backgroundColor={theme.colors.background || "#fff"} />
+      <StatusBar barStyle="dark-content" />
       <ScreenHeader title={t("referAndEarn") || "Refer & Earn"} />
 
       <View style={[styles.tabsContainer, { backgroundColor: theme.colors.white, zIndex: 10 }]}>

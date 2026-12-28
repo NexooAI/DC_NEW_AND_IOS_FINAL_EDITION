@@ -3,9 +3,9 @@ import { render, fireEvent } from "@testing-library/react-native";
 import { SmoothPinInput } from "@/components/auth/SmoothPinInput";
 
 describe("SmoothPinInput Component Unit Tests", () => {
-  it("renders 4 empty pin boxes by default", () => {
+  it("renders 4 empty pin boxes by default", async () => {
     const handleChange = jest.fn();
-    const { getByTestId, queryByText } = render(
+    const { getByTestId, queryByText } = await render(
       <SmoothPinInput value="" onChangeText={handleChange} testID="test-pin" />
     );
 
@@ -18,9 +18,9 @@ describe("SmoothPinInput Component Unit Tests", () => {
     expect(queryByText("1")).toBeNull();
   });
 
-  it("renders plain digits when secure is false", () => {
+  it("renders plain digits when secure is false", async () => {
     const handleChange = jest.fn();
-    const { getByText } = render(
+    const { getByText } = await render(
       <SmoothPinInput
         value="123"
         onChangeText={handleChange}
@@ -34,9 +34,9 @@ describe("SmoothPinInput Component Unit Tests", () => {
     expect(getByText("3")).toBeTruthy();
   });
 
-  it("renders secure bullets (●) when secure is true", () => {
+  it("renders secure bullets (●) when secure is true", async () => {
     const handleChange = jest.fn();
-    const { getAllByText, queryByText } = render(
+    const { getAllByText, queryByText } = await render(
       <SmoothPinInput
         value="1234"
         onChangeText={handleChange}
@@ -56,11 +56,11 @@ describe("SmoothPinInput Component Unit Tests", () => {
     expect(bullets.length).toBe(4);
   });
 
-  it("handles smooth typing from digit 1 through digit 4 without dropping 4th digit", () => {
+  it("handles smooth typing from digit 1 through digit 4 without dropping 4th digit", async () => {
     const handleChange = jest.fn();
     const handleComplete = jest.fn();
 
-    const { getByTestId } = render(
+    const { getByTestId } = await render(
       <SmoothPinInput
         value=""
         onChangeText={handleChange}
@@ -72,32 +72,32 @@ describe("SmoothPinInput Component Unit Tests", () => {
     const hiddenInput = getByTestId("test-pin-hidden-input");
 
     // Digit 1
-    fireEvent.changeText(hiddenInput, "5");
+    await fireEvent.changeText(hiddenInput, "5");
     expect(handleChange).toHaveBeenLastCalledWith("5");
     expect(handleComplete).not.toHaveBeenCalled();
 
     // Digit 2
-    fireEvent.changeText(hiddenInput, "58");
+    await fireEvent.changeText(hiddenInput, "58");
     expect(handleChange).toHaveBeenLastCalledWith("58");
     expect(handleComplete).not.toHaveBeenCalled();
 
     // Digit 3
-    fireEvent.changeText(hiddenInput, "582");
+    await fireEvent.changeText(hiddenInput, "582");
     expect(handleChange).toHaveBeenLastCalledWith("582");
     expect(handleComplete).not.toHaveBeenCalled();
 
     // Digit 4 - CRITICAL FIX TEST: 4th digit must trigger onComplete
-    fireEvent.changeText(hiddenInput, "5829");
+    await fireEvent.changeText(hiddenInput, "5829");
     expect(handleChange).toHaveBeenLastCalledWith("5829");
     expect(handleComplete).toHaveBeenCalledTimes(1);
     expect(handleComplete).toHaveBeenCalledWith("5829");
   });
 
-  it("clamps input to maximum length (4 digits) even if keyboard sends more", () => {
+  it("clamps input to maximum length (4 digits) even if keyboard sends more", async () => {
     const handleChange = jest.fn();
     const handleComplete = jest.fn();
 
-    const { getByTestId } = render(
+    const { getByTestId } = await render(
       <SmoothPinInput
         value=""
         onChangeText={handleChange}
@@ -107,30 +107,30 @@ describe("SmoothPinInput Component Unit Tests", () => {
     );
 
     const hiddenInput = getByTestId("test-pin-hidden-input");
-    fireEvent.changeText(hiddenInput, "12345678");
+    await fireEvent.changeText(hiddenInput, "12345678");
 
     // Should slice to length 4
     expect(handleChange).toHaveBeenCalledWith("1234");
     expect(handleComplete).toHaveBeenCalledWith("1234");
   });
 
-  it("sanitizes non-numeric characters", () => {
+  it("sanitizes non-numeric characters", async () => {
     const handleChange = jest.fn();
 
-    const { getByTestId } = render(
+    const { getByTestId } = await render(
       <SmoothPinInput value="" onChangeText={handleChange} testID="test-pin" />
     );
 
     const hiddenInput = getByTestId("test-pin-hidden-input");
-    fireEvent.changeText(hiddenInput, "1a2#b3");
+    await fireEvent.changeText(hiddenInput, "1a2#b3");
 
     expect(handleChange).toHaveBeenCalledWith("123");
   });
 
-  it("supports backspacing properly", () => {
+  it("supports backspacing properly", async () => {
     const handleChange = jest.fn();
 
-    const { getByTestId } = render(
+    const { getByTestId } = await render(
       <SmoothPinInput
         value="5829"
         onChangeText={handleChange}
@@ -139,14 +139,14 @@ describe("SmoothPinInput Component Unit Tests", () => {
     );
 
     const hiddenInput = getByTestId("test-pin-hidden-input");
-    fireEvent.changeText(hiddenInput, "582");
+    await fireEvent.changeText(hiddenInput, "582");
 
     expect(handleChange).toHaveBeenCalledWith("582");
   });
 
-  it("toggles between secure bullet and plain text digits when eye toggle is pressed", () => {
+  it("toggles between secure bullet and plain text digits when eye toggle is pressed", async () => {
     const handleChange = jest.fn();
-    const { getByTestId, getAllByText, queryByText, getByText } = render(
+    const { getByTestId, getAllByText, queryByText, getByText } = await render(
       <SmoothPinInput
         value="1234"
         onChangeText={handleChange}
@@ -165,7 +165,7 @@ describe("SmoothPinInput Component Unit Tests", () => {
     expect(toggleBtn).toBeTruthy();
 
     // Press toggle -> reveal digits
-    fireEvent.press(toggleBtn);
+    await fireEvent.press(toggleBtn);
     expect(queryByText("●")).toBeNull();
     expect(getByText("1")).toBeTruthy();
     expect(getByText("2")).toBeTruthy();
@@ -173,7 +173,7 @@ describe("SmoothPinInput Component Unit Tests", () => {
     expect(getByText("4")).toBeTruthy();
 
     // Press toggle again -> mask with bullets
-    fireEvent.press(toggleBtn);
+    await fireEvent.press(toggleBtn);
     expect(getAllByText("●").length).toBe(4);
     expect(queryByText("1")).toBeNull();
   });

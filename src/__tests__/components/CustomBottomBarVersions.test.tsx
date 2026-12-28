@@ -55,26 +55,26 @@ const createMockProps = (tabs = mock4Tabs, current = "home", onTabPress = jest.f
 
 describe("Bottom Navigation Bar 4 Models & Configuration Logic", () => {
   describe("Style Resolution Logic (resolveBottomNavStyle)", () => {
-    it("defaults to v1_classic when no config is provided", () => {
+    it("defaults to v1_classic when no config is provided", async () => {
       expect(resolveBottomNavStyle(undefined, undefined)).toBe("v1_classic");
       expect(resolveBottomNavStyle({}, {})).toBe("v1_classic");
     });
 
-    it("prioritizes API bottomNavStyle strings", () => {
+    it("prioritizes API bottomNavStyle strings", async () => {
       expect(resolveBottomNavStyle({ bottomNavStyle: "v1_classic" })).toBe("v1_classic");
       expect(resolveBottomNavStyle({ bottomNavStyle: "v2_floating" })).toBe("v2_floating");
       expect(resolveBottomNavStyle({ bottomNavStyle: "v3_center_fab" })).toBe("v3_center_fab");
       expect(resolveBottomNavStyle({ bottomNavStyle: "v4_curved" })).toBe("v4_curved");
     });
 
-    it("resolves API numeric versions (1, 2, 3, 4)", () => {
+    it("resolves API numeric versions (1, 2, 3, 4)", async () => {
       expect(resolveBottomNavStyle({ bottomNavVersion: 1 })).toBe("v1_classic");
       expect(resolveBottomNavStyle({ bottomNavVersion: 2 })).toBe("v2_floating");
       expect(resolveBottomNavStyle({ bottomNavVersion: 3 })).toBe("v3_center_fab");
       expect(resolveBottomNavStyle({ bottomNavVersion: 4 })).toBe("v4_curved");
     });
 
-    it("falls back to local appConfig when API is not set", () => {
+    it("falls back to local appConfig when API is not set", async () => {
       expect(resolveBottomNavStyle(undefined, { bottomNavStyle: "v2_floating" })).toBe("v2_floating");
       expect(resolveBottomNavStyle(undefined, { bottomNavVersion: 3 })).toBe("v3_center_fab");
       expect(resolveBottomNavStyle(undefined, { constants: { bottomNavStyle: "v4_curved" } })).toBe("v4_curved");
@@ -82,27 +82,27 @@ describe("Bottom Navigation Bar 4 Models & Configuration Logic", () => {
   });
 
   describe("Dashboard Visibility Logic (resolveShowDashboardTab)", () => {
-    it("resolves false when showBottomNavDashboard is false", () => {
+    it("resolves false when showBottomNavDashboard is false", async () => {
       expect(resolveShowDashboardTab({ showBottomNavDashboard: 0 }, { showBottomNavDashboard: false })).toBe(false);
       expect(resolveShowDashboardTab(undefined, { showBottomNavDashboard: false })).toBe(false);
     });
 
-    it("resolves true when API sets showBottomNavDashboard: 1 or true", () => {
+    it("resolves true when API sets showBottomNavDashboard: 1 or true", async () => {
       expect(resolveShowDashboardTab({ showBottomNavDashboard: 1 }, {})).toBe(true);
       expect(resolveShowDashboardTab({ showBottomNavDashboard: true }, {})).toBe(true);
     });
 
-    it("resolves true when appConfig sets showBottomNavDashboard: true", () => {
+    it("resolves true when appConfig sets showBottomNavDashboard: true", async () => {
       expect(resolveShowDashboardTab(undefined, { showBottomNavDashboard: true })).toBe(true);
       expect(resolveShowDashboardTab(undefined, { constants: { showBottomNavDashboard: true } })).toBe(true);
     });
   });
 
   describe("Model 1: BottomBarV1Classic", () => {
-    it("renders all tabs with labels and responds to press", () => {
+    it("renders all tabs with labels and responds to press", async () => {
       const onTabPress = jest.fn();
       const props = createMockProps(mock4Tabs, "home", onTabPress);
-      const { getByText } = render(<BottomBarV1Classic {...props} />);
+      const { getByText } = await render(<BottomBarV1Classic {...props} />);
 
       expect(getByText("Home")).toBeTruthy();
       expect(getByText("Savings")).toBeTruthy();
@@ -113,18 +113,18 @@ describe("Bottom Navigation Bar 4 Models & Configuration Logic", () => {
       expect(onTabPress).toHaveBeenCalledWith(mock4Tabs[1], 1);
     });
 
-    it("renders badge when provided", () => {
+    it("renders badge when provided", async () => {
       const props = createMockProps(mock4Tabs, "home");
-      const { getByText } = render(<BottomBarV1Classic {...props} />);
+      const { getByText } = await render(<BottomBarV1Classic {...props} />);
       expect(getByText("3")).toBeTruthy();
     });
   });
 
   describe("Model 2: BottomBarV2Floating", () => {
-    it("renders floating island structure with 4 tabs", () => {
+    it("renders floating island structure with 4 tabs", async () => {
       const onTabPress = jest.fn();
       const props = createMockProps(mock4Tabs, "savings", onTabPress);
-      const { getByText } = render(<BottomBarV2Floating {...props} />);
+      const { getByText } = await render(<BottomBarV2Floating {...props} />);
 
       expect(getByText("Home")).toBeTruthy();
       expect(getByText("Savings")).toBeTruthy();
@@ -137,10 +137,10 @@ describe("Bottom Navigation Bar 4 Models & Configuration Logic", () => {
   });
 
   describe("Model 3: BottomBarV3CenterFab", () => {
-    it("renders 5 tabs with center hero FAB button (Dashboard)", () => {
+    it("renders 5 tabs with center hero FAB button (Dashboard)", async () => {
       const onTabPress = jest.fn();
       const props = createMockProps(mock5Tabs, "home", onTabPress);
-      const { getByText } = render(<BottomBarV3CenterFab {...props} />);
+      const { getByText } = await render(<BottomBarV3CenterFab {...props} />);
 
       expect(getByText("Home")).toBeTruthy();
       expect(getByText("Savings")).toBeTruthy();
@@ -152,10 +152,10 @@ describe("Bottom Navigation Bar 4 Models & Configuration Logic", () => {
       expect(onTabPress).toHaveBeenCalledWith(mock5Tabs[2], 2);
     });
 
-    it("renders 4 tabs with center hero button", () => {
+    it("renders 4 tabs with center hero button", async () => {
       const onTabPress = jest.fn();
       const props = createMockProps(mock4Tabs, "home", onTabPress);
-      const { getByText } = render(<BottomBarV3CenterFab {...props} />);
+      const { getByText } = await render(<BottomBarV3CenterFab {...props} />);
 
       expect(getByText("Home")).toBeTruthy();
       expect(getByText("Savings")).toBeTruthy();
@@ -165,10 +165,10 @@ describe("Bottom Navigation Bar 4 Models & Configuration Logic", () => {
   });
 
   describe("Model 4: BottomBarV4Curved", () => {
-    it("renders curved bar with active glowing dot", () => {
+    it("renders curved bar with active glowing dot", async () => {
       const onTabPress = jest.fn();
       const props = createMockProps(mock4Tabs, "profile", onTabPress);
-      const { getByText } = render(<BottomBarV4Curved {...props} />);
+      const { getByText } = await render(<BottomBarV4Curved {...props} />);
 
       expect(getByText("Home")).toBeTruthy();
       expect(getByText("Savings")).toBeTruthy();

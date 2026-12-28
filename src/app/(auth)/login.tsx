@@ -12,7 +12,7 @@ import {
   Alert,
   Animated,
   NativeSyntheticEvent,
-  TextInputKeyPressEventData,
+  TextInputKeyPressEvent,
   Linking,
   Modal,
   AppState,
@@ -699,7 +699,7 @@ function LoginV1() {
 
   // Refs for OTP inputs
   const inputRefs = [
-    useRef<TextInput>(null),
+    useRef<any>(null),
   ];
 
   // Modal state
@@ -1246,7 +1246,7 @@ function LoginV1() {
         backgroundColor: '#FFFFFF',
       }}
     >
-      <StatusBar barStyle="light-content" backgroundColor={theme.colors.primary} />
+      <StatusBar barStyle="light-content" />
       <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
         <View style={{ flex: 1, position: 'relative' }}>
           <SimpleLanguageSwitcher />

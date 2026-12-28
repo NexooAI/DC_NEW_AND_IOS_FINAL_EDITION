@@ -59,15 +59,15 @@ describe('E2E Auth Flow: Login -> OTP -> Verify', () => {
             json: async () => ({ success: true, token: 'fake-token' }),
         });
 
-        const { getByText, getByPlaceholderText, getByTestId } = render(<Login />);
+        const { getByText, getByPlaceholderText, getByTestId } = await render(<Login />);
 
         // 1. Enter Mobile Number
         const mobileInput = getByPlaceholderText('enterMobileNumber');
-        fireEvent.changeText(mobileInput, '9876543210');
+        await fireEvent.changeText(mobileInput, '9876543210');
 
         // 2. Click "Get OTP" / "Send OTP"
         const getOtpBtn = getByText(/sendOtp|getOtp/i);
-        fireEvent.press(getOtpBtn);
+        await fireEvent.press(getOtpBtn);
 
         // 3. Verify OTP Screen appears (Wait for state update)
         await waitFor(() => {

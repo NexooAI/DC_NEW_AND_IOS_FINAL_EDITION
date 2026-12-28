@@ -50,7 +50,7 @@ export const SmoothPinInput: React.FC<SmoothPinInputProps> = ({
   textStyle,
   testID,
 }) => {
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<any>(null);
   const [isSecureVisible, setIsSecureVisible] = useState<boolean>(false);
 
   // When allowToggleSecure is true, toggle determines whether we mask with bullets

@@ -278,7 +278,7 @@ export const HomePageV2: React.FC<HomePageV2Props> = ({
 
   return (
     <SafeAreaView style={styles.safeArea} edges={["top"]}>
-      <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
+      <StatusBar barStyle="dark-content" />
 
       {/* 1. Header (Always visible) */}
       <HeaderV2 />
@@ -308,11 +308,11 @@ export const HomePageV2: React.FC<HomePageV2Props> = ({
         <View style={styles.poweredByContainer}>
           <TouchableOpacity
             style={styles.poweredByButton}
-            onPress={() => Linking.openURL("http://agnisofterp.com/")}
+            onPress={() => Linking.openURL(theme?.constants?.providerUrl || "http://agnisofterp.com/")}
             activeOpacity={0.7}
           >
-            <Text style={styles.poweredByText}>Powered by </Text>
-            <Text style={styles.poweredByLink}>agnisofterp.com</Text>
+            <Text style={styles.poweredByText}>{t("poweredBy") || "Powered by"} </Text>
+            <Text style={styles.poweredByLink}>{theme?.constants?.providerName || "agnisofterp.com"}</Text>
           </TouchableOpacity>
         </View>
 

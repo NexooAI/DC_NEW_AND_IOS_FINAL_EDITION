@@ -16,12 +16,13 @@ import {
   Easing,
   ImageBackground,
   Image,
+  ToastAndroid,
 } from "react-native";
 import { runAfterInteractions } from "@/utils/interactionUtils";
 import { useKeyboardVisibility } from "@/hooks/useKeyboardVisibility";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons, MaterialCommunityIcons, FontAwesome5 } from "@expo/vector-icons";
-import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
+import { Stack, useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
 import { useTranslation } from "@/hooks/useTranslation";
 import useGlobalStore, { useAppTheme, getAppConfig } from "@/store/global.store";
 import api from "@/services/api";
@@ -35,6 +36,7 @@ import { formatGoldWeight } from "@/utils/imageUtils";
 import ResponsiveButton from "@/components/ResponsiveButton";
 
 import { logger } from "@/utils/logger";
+import { isWeightBasedScheme } from "@/utils/schemeUtils";
 const { width } = Dimensions.get("window");
 
 // Add type definitions
@@ -97,33 +99,9 @@ export default function JoinSavings() {
 
           //logger.log('Loaded scheme data from storage:', parsedData);
 
-          // Safely extract scheme ID across naming variations (schemeId, id, SCHEMEID, scheme_id)
-          const storedSchemeId =
-            parsedData?.schemeId ??
-            parsedData?.id ??
-            parsedData?.SCHEMEID ??
-            parsedData?.scheme_id;
-          const currentParamId = Array.isArray(schemeId) ? schemeId[0] : schemeId;
-
-          const matches =
-            storedSchemeId != null &&
-            currentParamId != null &&
-            String(storedSchemeId) === String(currentParamId);
-
-          if (matches || (storedSchemeId != null && (!currentParamId || currentParamId === "undefined"))) {
-            setSchemeData({
-              ...parsedData,
-              schemeId: storedSchemeId,
-              id: storedSchemeId,
-              SCHEMEID: storedSchemeId,
-            });
-          } else if (parsedData && !storedSchemeId && currentParamId) {
-            setSchemeData({
-              ...parsedData,
-              schemeId: currentParamId,
-              id: currentParamId,
-              SCHEMEID: currentParamId,
-            });
+          // Verify that the stored data matches the current schemeId
+          if (parsedData.schemeId.toString() === schemeId?.toString()) {
+            setSchemeData(parsedData);
           } else {
             logger.warn("Stored scheme data does not match current schemeId");
             // Fallback: try to fetch from API
@@ -135,7 +113,7 @@ export default function JoinSavings() {
           await fetchSchemeDataFromAPI();
         }
       } catch (error) {
-        logger.warn("Error loading scheme data from storage:", error);
+        logger.error("Error loading scheme data:", error);
         await fetchSchemeDataFromAPI();
       } finally {
         setSchemeDataLoading(false);
@@ -165,15 +143,14 @@ export default function JoinSavings() {
               type: schemeObj.SCHEMETYPE || "Monthly",
               chits: chitsList,
               schemeType:
-                schemeObj.SCHEMETYPE?.toLowerCase()?.includes("flexi") ||
-                  schemeObj.SCHEMETYPE?.toLowerCase()?.includes("flexible")
+                String(schemeObj.SCHEMETYPE || "").toLowerCase().includes("flexi") ||
+                  String(schemeObj.SCHEMETYPE || "").toLowerCase().includes("flexible")
                   ? "flexi"
                   : "fixed",
-              savingType:
-                schemeObj.savingType ||
-                (schemeObj.SCHEMETYPE?.toLowerCase() === "weight"
-                  ? "weight"
-                  : "amount"),
+              savingType: isWeightBasedScheme(schemeObj)
+                ? "weight"
+                : schemeObj.savingType || "amount",
+              is_fixed_weight: isWeightBasedScheme(schemeObj),
               benefits: schemeObj.BENEFITS || [
                 "Competitive rates",
                 "Flexible payments",
@@ -299,6 +276,8 @@ export default function JoinSavings() {
   const [isTyping, setIsTyping] = useState(false);
   const [inputValue, setInputValue] = useState("0");
   const [goldWeight, setGoldWeight] = useState(0);
+  const [isTypingWeight, setIsTypingWeight] = useState(false);
+  const [weightInputValue, setWeightInputValue] = useState("");
   const [goldRate, setGoldRate] = useState(5847); // Default fallback
   const [silverRate, setSilverRate] = useState(0);
 
@@ -309,12 +288,104 @@ export default function JoinSavings() {
 
   // Check if the current scheme is specifically a silver scheme
   const isSilverScheme = useMemo(() => {
-    const name = (parsedData?.name || parsedData?.SCHEMENAME || "").toLowerCase();
-    const type = (parsedData?.schemeType || parsedData?.type || "").toLowerCase();
-    const metal = (parsedData?.metal || "").toLowerCase();
-    return name.includes("silver") || name.includes("வெள்ளி") || type.includes("silver") || metal.includes("silver");
+    const name = (
+      typeof parsedData?.name === "string" ? parsedData.name :
+      (typeof parsedData?.name === "object" ? Object.values(parsedData.name).join(" ") : "") ||
+      (typeof parsedData?.SCHEMENAME === "string" ? parsedData.SCHEMENAME :
+      (typeof parsedData?.SCHEMENAME === "object" ? Object.values(parsedData.SCHEMENAME).join(" ") : "")) ||
+      ""
+    ).toLowerCase();
+    const type = String(parsedData?.schemeType || parsedData?.type || "").toLowerCase();
+    const metal = String(parsedData?.metal || parsedData?.metalType || parsedData?.metal_type || parsedData?.METATYPE || "").toLowerCase();
+    return (
+      name.includes("silver") ||
+      name.includes("வெள்ளி") ||
+      name.includes("வெண்டி") ||
+      name.includes("వెండి") ||
+      name.includes("चांदी") ||
+      type.includes("silver") ||
+      metal.includes("silver")
+    );
   }, [parsedData]);
 
+  // State for max limit toast/banner warning
+  const [maxLimitWarning, setMaxLimitWarning] = useState<string | null>(null);
+
+  // Check if scheme is a deposit or lumpsum scheme
+  const isDepositScheme = useMemo(() => {
+    const typeStr = (parsedData?.schemeType || parsedData?.type || "").toLowerCase();
+    const nameStr = (parsedData?.name || parsedData?.SCHEMENAME || "").toLowerCase();
+    return Boolean(
+      parsedData?.scheme_plan_type_id === 5 ||
+      parsedData?.SCHEME_PLAN_TYPE_ID === 5 ||
+      typeStr.includes("deposit") ||
+      typeStr.includes("lumpsum") ||
+      nameStr.includes("deposit") ||
+      nameStr.includes("lumpsum")
+    );
+  }, [parsedData]);
+
+  // Extract bonus/interest slabs from scheme
+  const interestSlabs = useMemo(() => {
+    if (!parsedData) return [];
+    const raw = parsedData.interest_slabs || parsedData.interest_slab || parsedData.interestSlabs;
+    if (!raw) return [];
+    if (Array.isArray(raw)) return raw;
+    if (typeof raw === "string") {
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      } catch {}
+    }
+    return [];
+  }, [parsedData]);
+
+  const hasBonusRewards = useMemo(() => {
+    return interestSlabs.length > 0;
+  }, [interestSlabs]);
+
+  const isFixedWeightScheme = useMemo(() => {
+    return isWeightBasedScheme(parsedData);
+  }, [parsedData]);
+
+  // Support dual Weight + Amount input ONLY for Flexi, Deposit, or Fixed Weight schemes; Fixed Amount schemes show Amount only
+  const allowWeightCalc = useMemo(() => {
+    const isFlexi =
+      parsedData?.schemeType?.toLowerCase() === "flexi" ||
+      parsedData?.type?.toLowerCase()?.includes("flexi");
+    return Boolean(isFlexi || isDepositScheme || isFixedWeightScheme);
+  }, [parsedData, isDepositScheme, isFixedWeightScheme]);
+
+  // Active bonus slab for Day 1
+  const activeSlab = useMemo(() => {
+    if (!interestSlabs || interestSlabs.length === 0) return null;
+    const currentDay = 1;
+    return interestSlabs.find(
+      (slab: any) => currentDay >= Number(slab.from_day) && currentDay <= Number(slab.to_day)
+    ) || interestSlabs[0];
+  }, [interestSlabs]);
+
+  const activeBonusPercent = useMemo(() => {
+    return activeSlab ? Number(activeSlab.percentage) : 0;
+  }, [activeSlab]);
+
+  const activeRate = useMemo(() => {
+    if (isSilverScheme) {
+      return silverRate > 0 ? silverRate : 95;
+    }
+    return goldRate > 0 ? goldRate : 5847;
+  }, [isSilverScheme, silverRate, goldRate]);
+
+  const bonusAmount = useMemo(() => {
+    if (activeBonusPercent <= 0 || amount <= 0) return 0;
+    return Math.round(amount * (activeBonusPercent / 100));
+  }, [amount, activeBonusPercent]);
+
+  const bonusGoldWeight = useMemo(() => {
+    const rateToUse = activeRate;
+    if (bonusAmount <= 0 || rateToUse <= 0) return 0;
+    return bonusAmount / rateToUse;
+  }, [bonusAmount, activeRate]);
 
   // State for collapsible KYC cards
   const [addressExpanded, setAddressExpanded] = useState(false);
@@ -363,7 +434,7 @@ export default function JoinSavings() {
   // Slider animation value
   const sliderValue = useRef(new Animated.Value(0)).current;
   const sliderWidth = useRef(0);
-  const amountInputRef = useRef<TextInput>(null);
+  const amountInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const [countdown, setCountdown] = useState<number | null>(null);
   const countdownTimerRef = useRef<NodeJS.Timeout | null>(null);
   const kycRedirectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -447,6 +518,15 @@ export default function JoinSavings() {
       }));
     }
   }, [user]);
+
+  // Automatically sync weight when active metal rate loads or changes
+  useEffect(() => {
+    if (allowWeightCalc && activeRate > 0 && amount > 0 && !isTypingWeight) {
+      const w = calculateGoldWeight(amount);
+      setGoldWeight(w);
+      setWeightInputValue(String(w.toFixed(3)));
+    }
+  }, [activeRate, allowWeightCalc, isSilverScheme]);
 
   // Update amount when payment frequency changes
   // BUT: Don't reset if we have amount from calculator params
@@ -559,8 +639,26 @@ export default function JoinSavings() {
         setBranch(branchData);
         // Auto-select based on user's registered branch, or if only one branch exists
         const userAny = user as any;
-        if (userAny?.branch_id) {
-          handleChange("associated_branch", String(userAny.branch_id));
+        let targetBranchId = userAny?.branch_id ? String(userAny.branch_id) : "";
+        if (!targetBranchId) {
+          try {
+            const rawStored = await AsyncStorage.getItem("userData");
+            if (rawStored) {
+              const parsed = JSON.parse(rawStored);
+              if (parsed?.branch_id) {
+                targetBranchId = String(parsed.branch_id);
+                useGlobalStore.getState().updateUser({
+                  ...(user || {}),
+                  branch_id: parsed.branch_id,
+                  allow_multi_branch: parsed.allow_multi_branch,
+                });
+              }
+            }
+          } catch (e) {}
+        }
+
+        if (targetBranchId) {
+          handleChange("associated_branch", targetBranchId);
         } else if (branchData.length === 1) {
           handleChange("associated_branch", String(branchData[0].id));
         }
@@ -570,6 +668,16 @@ export default function JoinSavings() {
     };
     fetchBranche();
   }, [user]);
+
+  // Hide bottom navigation tab bar when on join savings screen
+  useFocusEffect(
+    React.useCallback(() => {
+      useGlobalStore.getState().setTabVisibility(false);
+      return () => {
+        useGlobalStore.getState().setTabVisibility(true);
+      };
+    }, [])
+  );
 
   // Fetch KYC status
   useFocusEffect(
@@ -660,15 +768,16 @@ export default function JoinSavings() {
     // First update input value
     setInputValue(numericValue);
 
-    // Check if scheme is weight-based or amount-based
-    const isWeightBased = parsedData?.savingType === "weight";
-    const isFlexi = parsedData?.schemeType === "flexi" || parsedData?.type?.toLowerCase()?.includes("flexi");
-    const allowWeightCalc = isWeightBased || isFlexi;
+    // Only Flexi / Deposit / Fixed Weight schemes calculate gold weight dynamically alongside amount
+    const isFlexi =
+      parsedData?.schemeType?.toLowerCase() === "flexi" ||
+      parsedData?.type?.toLowerCase()?.includes("flexi");
+    const allowWeightCalcLocal = Boolean(isFlexi || isDepositScheme || isFixedWeightScheme);
 
     // Handle empty input
     if (numericValue === "0") {
       setAmount(0);
-      if (allowWeightCalc) {
+      if (allowWeightCalcLocal) {
         setGoldWeight(0);
       }
       handleChange("amount", "0");
@@ -677,14 +786,19 @@ export default function JoinSavings() {
 
     // If amount exceeds max limit
     if (newAmount > maxAmount) {
-      // Calculate gold weight for max amount (only if weight-based or flexi)
       const maxGoldWeight = allowWeightCalc ? calculateGoldWeight(maxAmount) : 0;
+      const metalUnit = isSilverScheme ? "silver" : "gold";
+      setMaxLimitWarning(`Maximum allowed limit is ₹${maxAmount.toLocaleString('en-IN')} (max ${maxGoldWeight.toFixed(3)}g ${metalUnit})`);
+      if (Platform.OS === 'android') {
+        ToastAndroid.show(`Maximum allowed limit is ₹${maxAmount.toLocaleString('en-IN')}`, ToastAndroid.SHORT);
+      }
 
-      // Update all values to max (no alert during typing, validation on Next click)
+      // Update all values to max
       setInputValue(String(maxAmount));
       setAmount(maxAmount);
       if (allowWeightCalc) {
         setGoldWeight(maxGoldWeight);
+        setWeightInputValue(String(maxGoldWeight.toFixed(3)));
       }
       handleChange("amount", String(maxAmount));
 
@@ -693,24 +807,25 @@ export default function JoinSavings() {
       const sliderPosition = (maxAmount - minAmount) / (maxAmount - minAmount);
       sliderValue.setValue(sliderPosition);
       return;
+    } else {
+      if (maxLimitWarning) setMaxLimitWarning(null);
     }
 
     // Update amount and gold weight
-    // Don't clamp below min during typing - let validation catch it on Next click
-    // Only clamp above max to prevent exceeding maximum
     const minAmount = getMinAmount();
     const validAmount = Math.min(maxAmount, newAmount);
 
-    // Calculate exact gold weight for the amount (only if weight-based or flexi)
+    // Calculate exact gold/silver weight for the amount
     const exactGoldWeight = allowWeightCalc ? calculateGoldWeight(validAmount) : 0;
 
     setAmount(validAmount);
     if (allowWeightCalc) {
       setGoldWeight(exactGoldWeight);
+      setWeightInputValue(String(exactGoldWeight.toFixed(3)));
     }
     handleChange("amount", String(validAmount));
 
-    // Update slider position (handle case where amount might be below min)
+    // Update slider position
     const clampedAmountForSlider = Math.max(minAmount, Math.min(maxAmount, validAmount));
     const sliderPosition = (clampedAmountForSlider - minAmount) / (maxAmount - minAmount);
     sliderValue.setValue(Math.max(0, Math.min(1, sliderPosition)));
@@ -727,7 +842,6 @@ export default function JoinSavings() {
     // Only round if amount is not at boundaries and not already a step multiple
     if (amount !== minAmount && amount !== maxAmount) {
       const roundedAmount = Math.round(amount / step) * step;
-      // Only apply rounding if it doesn't push us outside bounds
       if (roundedAmount >= minAmount && roundedAmount <= maxAmount) {
         finalAmount = roundedAmount;
       }
@@ -736,41 +850,52 @@ export default function JoinSavings() {
     // Only clamp above max, don't clamp below min (let validation handle it)
     finalAmount = Math.min(maxAmount, finalAmount);
 
+    if (amount > maxAmount) {
+      setMaxLimitWarning(`Maximum allowed limit is ₹${maxAmount.toLocaleString('en-IN')}`);
+    } else {
+      if (maxLimitWarning) setMaxLimitWarning(null);
+    }
+
     setAmount(finalAmount);
     setInputValue(
       finalAmount === 0 ? "0" : String(finalAmount).replace(/^0+/, "")
     );
     handleChange("amount", String(finalAmount));
-    // Only calculate gold weight if it's a weight-based scheme or flexi
-    const isWeightBased = parsedData?.savingType === "weight";
-    const isFlexi = parsedData?.schemeType === "flexi" || parsedData?.type?.toLowerCase()?.includes("flexi");
-    const allowWeightCalc = isWeightBased || isFlexi;
 
     if (allowWeightCalc) {
-      setGoldWeight(calculateGoldWeight(finalAmount));
+      const calcW = calculateGoldWeight(finalAmount);
+      setGoldWeight(calcW);
+      setWeightInputValue(String(calcW.toFixed(3)));
     }
 
-    // Update slider position (handle case where amount might be below min)
+    // Update slider position
     const clampedAmountForSlider = Math.max(minAmount, Math.min(maxAmount, finalAmount));
     const sliderPosition = (clampedAmountForSlider - minAmount) / (maxAmount - minAmount);
     sliderValue.setValue(Math.max(0, Math.min(1, sliderPosition)));
   };
 
   const calculateGoldWeight = (amt: number) => {
-    const rateToUse = isSilverScheme && silverRate > 0 ? silverRate : (goldRate > 0 ? goldRate : 5847);
+    const rateToUse = activeRate > 0 ? activeRate : 1;
     const weight = amt / rateToUse;
-    // Return the raw number for calculations, formatting will be done when displaying
     return weight;
   };
 
   const calculateAmount = (weight: number) => {
-    const rateToUse = isSilverScheme && silverRate > 0 ? silverRate : (goldRate > 0 ? goldRate : 5847);
+    const rateToUse = activeRate > 0 ? activeRate : 1;
     return Math.round(weight * rateToUse);
   };
 
   const handleGoldWeightInput = (text: string) => {
+    setWeightInputValue(text);
     // Allow only numbers and one decimal point
     const numericValue = text.replace(/[^0-9.]/g, "");
+    if (!numericValue || numericValue === "." || numericValue === "0") {
+      setGoldWeight(0);
+      setAmount(0);
+      setInputValue("0");
+      handleChange("amount", "0");
+      return;
+    }
     const weight = parseFloat(numericValue) || 0;
     const maxAmount = getMaxAmount();
 
@@ -779,13 +904,17 @@ export default function JoinSavings() {
 
     // If amount would exceed max limit
     if (calculatedAmount > maxAmount) {
-      // Calculate max allowed weight based on current gold rate
       const maxWeight = calculateGoldWeight(maxAmount);
+      const metalUnit = isSilverScheme ? "silver" : "gold";
+      setMaxLimitWarning(`Maximum allowed limit is ₹${maxAmount.toLocaleString('en-IN')} (max ${maxWeight.toFixed(3)}g ${metalUnit})`);
+      if (Platform.OS === 'android') {
+        ToastAndroid.show(`Maximum allowed limit is ₹${maxAmount.toLocaleString('en-IN')}`, ToastAndroid.SHORT);
+      }
 
-      // Update all values to maximum allowed (no alert during typing, validation on Next click)
       setGoldWeight(maxWeight);
       setAmount(maxAmount);
       setInputValue(String(maxAmount));
+      setWeightInputValue(String(maxWeight.toFixed(3)));
       handleChange("amount", String(maxAmount));
 
       // Update slider position for max amount
@@ -793,6 +922,8 @@ export default function JoinSavings() {
       const sliderPosition = (maxAmount - minAmount) / (maxAmount - minAmount);
       sliderValue.setValue(sliderPosition);
       return;
+    } else {
+      if (maxLimitWarning) setMaxLimitWarning(null);
     }
 
     // Update with exact values
@@ -814,17 +945,20 @@ export default function JoinSavings() {
     const maxAmount = getMaxAmount();
     const newAmount = Math.min(maxAmount, Math.max(minAmount, amount + 100));
 
+    if (newAmount >= maxAmount) {
+      setMaxLimitWarning(`Maximum allowed limit is ₹${maxAmount.toLocaleString('en-IN')}`);
+    } else {
+      if (maxLimitWarning) setMaxLimitWarning(null);
+    }
+
     setAmount(newAmount);
     setInputValue(String(newAmount));
     handleChange("amount", String(newAmount));
 
-    // Update gold weight if weight-based or flexi
-    const isWeightBased = parsedData?.savingType === "weight";
-    const isFlexi = parsedData?.schemeType === "flexi" || parsedData?.type?.toLowerCase()?.includes("flexi");
-    const allowWeightCalc = isWeightBased || isFlexi;
-
-    if (allowWeightCalc && goldRate > 0) {
-      setGoldWeight(calculateGoldWeight(newAmount));
+    if (allowWeightCalc && (goldRate > 0 || silverRate > 0)) {
+      const calcW = calculateGoldWeight(newAmount);
+      setGoldWeight(calcW);
+      setWeightInputValue(String(calcW.toFixed(3)));
     }
 
     // Update slider position
@@ -837,17 +971,16 @@ export default function JoinSavings() {
     const minAmount = getMinAmount();
     const newAmount = Math.max(minAmount, amount - 100);
 
+    if (maxLimitWarning) setMaxLimitWarning(null);
+
     setAmount(newAmount);
     setInputValue(String(newAmount));
     handleChange("amount", String(newAmount));
 
-    // Update gold weight if weight-based or flexi
-    const isWeightBased = parsedData?.savingType === "weight";
-    const isFlexi = parsedData?.schemeType === "flexi" || parsedData?.type?.toLowerCase()?.includes("flexi");
-    const allowWeightCalc = isWeightBased || isFlexi;
-
-    if (allowWeightCalc && goldRate > 0) {
-      setGoldWeight(calculateGoldWeight(newAmount));
+    if (allowWeightCalc && (goldRate > 0 || silverRate > 0)) {
+      const calcW = calculateGoldWeight(newAmount);
+      setGoldWeight(calcW);
+      setWeightInputValue(String(calcW.toFixed(3)));
     }
 
     // Update slider position
@@ -856,59 +989,60 @@ export default function JoinSavings() {
     sliderValue.setValue(Math.max(0, Math.min(1, sliderPosition)));
   };
 
-  // Handle gold weight increment (by 0.1g = 100ml)
+  // Handle weight increment (1g for silver, 0.1g for gold)
   const handleGoldWeightIncrement = () => {
     const maxAmount = getMaxAmount();
-    const newWeight = goldWeight + 0.1;
+    const stepWeight = isSilverScheme ? 1 : 0.1;
+    const newWeight = Math.round((goldWeight + stepWeight) * 1000) / 1000;
     const calculatedAmount = calculateAmount(newWeight);
 
     // Check if calculated amount exceeds max
     if (calculatedAmount > maxAmount) {
       const maxWeight = calculateGoldWeight(maxAmount);
+      const metalUnit = isSilverScheme ? "silver" : "gold";
+      setMaxLimitWarning(`Maximum allowed limit is ₹${maxAmount.toLocaleString('en-IN')} (max ${maxWeight.toFixed(3)}g ${metalUnit})`);
+      if (Platform.OS === 'android') {
+        ToastAndroid.show(`Maximum allowed limit is ₹${maxAmount.toLocaleString('en-IN')}`, ToastAndroid.SHORT);
+      }
       setGoldWeight(maxWeight);
       setAmount(maxAmount);
       setInputValue(String(maxAmount));
+      setWeightInputValue(String(maxWeight.toFixed(3)));
       handleChange("amount", String(maxAmount));
     } else {
+      if (maxLimitWarning) setMaxLimitWarning(null);
       setGoldWeight(newWeight);
       setAmount(calculatedAmount);
       setInputValue(String(calculatedAmount));
+      setWeightInputValue(String(newWeight));
       handleChange("amount", String(calculatedAmount));
     }
 
-    // Update slider position
     const minAmount = getMinAmount();
-    const finalAmount = Math.min(maxAmount, calculatedAmount);
-    const sliderPosition = (finalAmount - minAmount) / (maxAmount - minAmount);
+    const sliderPosition = (Math.min(maxAmount, calculatedAmount) - minAmount) / (maxAmount - minAmount);
     sliderValue.setValue(Math.max(0, Math.min(1, sliderPosition)));
   };
 
-  // Handle gold weight decrement (by 0.1g = 100ml)
+  // Handle weight decrement (1g for silver, 0.1g for gold)
   const handleGoldWeightDecrement = () => {
-    const newWeight = Math.max(0, goldWeight - 0.1);
-    const calculatedAmount = calculateAmount(newWeight);
     const minAmount = getMinAmount();
-
-    // Ensure amount doesn't go below minimum
-    if (calculatedAmount < minAmount) {
-      const minWeight = calculateGoldWeight(minAmount);
-      setGoldWeight(minWeight);
-      setAmount(minAmount);
-      setInputValue(String(minAmount));
-      handleChange("amount", String(minAmount));
-    } else {
-      setGoldWeight(newWeight);
-      setAmount(calculatedAmount);
-      setInputValue(String(calculatedAmount));
-      handleChange("amount", String(calculatedAmount));
-    }
-
-    // Update slider position
     const maxAmount = getMaxAmount();
-    const finalAmount = Math.max(minAmount, calculatedAmount);
-    const sliderPosition = (finalAmount - minAmount) / (maxAmount - minAmount);
+    const stepWeight = isSilverScheme ? 1 : 0.1;
+    const newWeight = Math.max(0, Math.round((goldWeight - stepWeight) * 1000) / 1000);
+    const calculatedAmount = Math.max(minAmount, calculateAmount(newWeight));
+
+    if (maxLimitWarning) setMaxLimitWarning(null);
+    setGoldWeight(newWeight);
+    setAmount(calculatedAmount);
+    setInputValue(String(calculatedAmount));
+    setWeightInputValue(String(newWeight));
+    handleChange("amount", String(calculatedAmount));
+
+    const sliderPosition = (calculatedAmount - minAmount) / (maxAmount - minAmount);
     sliderValue.setValue(Math.max(0, Math.min(1, sliderPosition)));
   };
+
+
 
   const translations = useMemo(
     () => ({
@@ -965,6 +1099,7 @@ export default function JoinSavings() {
       details: t("details"),
       summary: t("summary"),
       goldWeight: t("goldWeight"),
+      silverWeight: t("silverWeight") || "Silver Weight",
       goldLabel: t("goldLabel"),
       goldSymbol: t("goldSymbol"),
       goldRateToday: t("goldRateToday"),
@@ -1388,7 +1523,7 @@ export default function JoinSavings() {
   //             !showWeightInput && styles.fullWidthInput
   //           ]}>
   //             <Image
-  //               source={require("../../../../../assets/images/rupee-bg.png")}
+  //               source={null}
   //               style={styles.amountCardBgImage}
   //               resizeMode="contain"
   //             />
@@ -1531,10 +1666,8 @@ export default function JoinSavings() {
     const minAmount = getMinAmount();
     const maxAmount = getMaxAmount();
 
-    // Check if scheme is weight-based or amount-based
-    const isWeightBased = parsedData?.savingType === "weight";
-    const isFlexi = parsedData?.schemeType === "flexi" || parsedData?.type?.toLowerCase()?.includes("flexi");
-    const showWeightInput = isWeightBased || isFlexi;
+    // Check if scheme supports dual weight/amount input (Weight-based, Flexi, Deposit, or Bonus Slabs)
+    const showWeightInput = allowWeightCalc;
 
     // Get quick amounts from API if available, otherwise use default
     let quickAmounts: number[] = [];
@@ -1716,20 +1849,26 @@ export default function JoinSavings() {
               </View>
             )}
 
-            {/* Gold Weight Input Card - 2nd Row, 70% width, right-aligned */}
+            {/* Gold / Silver Weight Input Card - 2nd Row, 70% width, right-aligned */}
             {showWeightInput && (
               <View style={styles.goldCardRow}>
-                {/* Horizontal Line Behind Gold Card */}
-                <View style={styles.horizontalLineGold} />
+                {/* Horizontal Line Behind Card */}
+                <View style={isSilverScheme ? styles.horizontalLineSilver : styles.horizontalLineGold} />
 
-                <View style={[styles.inputCard, styles.goldCard, styles.zigzagCardRight]}>
+                <View style={[styles.inputCard, isSilverScheme ? styles.silverCard : styles.goldCard, styles.zigzagCardRight]}>
                   <View style={styles.cardHeader}>
                     <View style={styles.titleWithIcon}>
-                      <Ionicons name="diamond-outline" size={width < 350 ? 14 : 16} color="#FFD700" />
-                      <Text style={[styles.cardTitle, { color: '#FF8F00' }]}>{translations.goldWeight}</Text>
+                      <Ionicons
+                        name={isSilverScheme ? "sparkles" : "diamond-outline"}
+                        size={width < 350 ? 14 : 16}
+                        color={isSilverScheme ? "#94A3B8" : "#FFD700"}
+                      />
+                      <Text style={[styles.cardTitle, { color: isSilverScheme ? '#94A3B8' : '#FF8F00' }]}>
+                        {isSilverScheme ? (translations.silverWeight || "Silver Weight") : translations.goldWeight}
+                      </Text>
                     </View>
-                    <View style={[styles.amountBadge, styles.goldBadge]}>
-                      <Text style={[styles.amountBadgeText, { color: '#FF8F00' }]}>Grams</Text>
+                    <View style={[styles.amountBadge, isSilverScheme ? styles.silverBadge : styles.goldBadge]}>
+                      <Text style={[styles.amountBadgeText, { color: isSilverScheme ? '#94A3B8' : '#FF8F00' }]}>Grams</Text>
                     </View>
                   </View>
 
@@ -1737,44 +1876,144 @@ export default function JoinSavings() {
                     <View style={styles.goldInputWithButtons}>
                       <View style={styles.goldInputWrapper}>
                         <TextInput
-                          style={styles.goldInputLarge}
-                          value={formatGoldWeight(goldWeight).replace(" g", "")}
+                          style={[styles.goldInputLarge, isSilverScheme && styles.silverInputLarge]}
+                          value={isTypingWeight ? weightInputValue : (goldWeight > 0 ? formatGoldWeight(goldWeight).replace(" g", "") : "")}
                           onChangeText={handleGoldWeightInput}
+                          onFocus={() => {
+                            setIsTypingWeight(true);
+                            setWeightInputValue(goldWeight > 0 ? String(goldWeight) : "");
+                          }}
+                          onBlur={() => {
+                            setIsTypingWeight(false);
+                            if (goldWeight > 0) {
+                              setWeightInputValue(formatGoldWeight(goldWeight).replace(" g", ""));
+                            }
+                          }}
                           keyboardType="decimal-pad"
-                          maxLength={6}
+                          maxLength={10}
                           placeholder="0.000"
-                          placeholderTextColor="rgba(255, 215, 0, 0.5)"
+                          placeholderTextColor={isSilverScheme ? "rgba(148, 163, 184, 0.5)" : "rgba(255, 215, 0, 0.5)"}
                         />
-                        <Text style={styles.goldUnit}>grams</Text>
+                        <Text style={[styles.goldUnit, isSilverScheme && styles.silverUnit]}>grams</Text>
                       </View>
 
                       {/* Increment/Decrement Buttons - Right Side */}
                       <View style={styles.goldButtonsContainer}>
                         <TouchableOpacity
-                          style={styles.goldIncrementButton}
+                          style={[styles.goldIncrementButton, isSilverScheme && styles.silverIncrementButton]}
                           onPress={handleGoldWeightIncrement}
                           activeOpacity={0.7}
                         >
-                          <Ionicons name="add" size={width < 350 ? 14 : 16} color="#FF8F00" />
+                          <Ionicons name="add" size={width < 350 ? 14 : 16} color={isSilverScheme ? "#94A3B8" : "#FF8F00"} />
                         </TouchableOpacity>
                         <TouchableOpacity
-                          style={styles.goldDecrementButton}
+                          style={[styles.goldDecrementButton, isSilverScheme && styles.silverDecrementButton]}
                           onPress={handleGoldWeightDecrement}
                           activeOpacity={0.7}
                         >
-                          <Ionicons name="remove" size={width < 350 ? 14 : 16} color="#FF8F00" />
+                          <Ionicons name="remove" size={width < 350 ? 14 : 16} color={isSilverScheme ? "#94A3B8" : "#FF8F00"} />
                         </TouchableOpacity>
                       </View>
                     </View>
                   </View>
 
                   <View style={styles.cardFooter}>
-                    <Text style={[styles.hintText, { color: 'rgba(255, 143, 0, 0.7)' }]}>Gold weight in grams</Text>
+                    <Text style={[styles.hintText, { color: isSilverScheme ? 'rgba(148, 163, 184, 0.7)' : 'rgba(255, 143, 0, 0.7)' }]}>
+                      {isSilverScheme ? "Silver weight in grams" : "Gold weight in grams"}
+                    </Text>
                   </View>
                 </View>
               </View>
             )}
           </View>
+
+          {/* Max Limit Warning Banner */}
+          {maxLimitWarning ? (
+            <View style={styles.limitWarningBanner}>
+              <Ionicons name="alert-circle" size={16} color="#DC2626" style={{ marginRight: 6 }} />
+              <Text style={styles.limitWarningText}>{maxLimitWarning}</Text>
+            </View>
+          ) : null}
+
+          {/* Bonus Slabs & Live Benefit Card (for Schemes with Bonus Slabs) */}
+          {hasBonusRewards && (
+            <View style={styles.bonusBenefitCard}>
+              <View style={styles.bonusBenefitHeader}>
+                <View style={styles.bonusTagBadge}>
+                  <Ionicons name="sparkles" size={12} color="#B45309" />
+                  <Text style={styles.bonusTagBadgeText}>
+                    {activeBonusPercent > 0 ? `Day 1 • ${activeBonusPercent}% Active Bonus` : 'Bonus Slabs Scheme'}
+                  </Text>
+                </View>
+                <View style={styles.bonusRatePill}>
+                  <Text style={styles.bonusRatePillText}>
+                    Rate: ₹{(isSilverScheme && silverRate > 0 ? silverRate : goldRate).toLocaleString('en-IN')}/g
+                  </Text>
+                </View>
+              </View>
+
+              {/* Live Bonus Values Grid */}
+              <View style={styles.bonusValuesRow}>
+                <View style={styles.bonusValueCol}>
+                  <Text style={styles.bonusValueLabel}>Bonus Cash Reward</Text>
+                  <Text style={styles.bonusCashText}>+₹{bonusAmount.toLocaleString('en-IN')}</Text>
+                </View>
+                <View style={styles.bonusColDivider} />
+                <View style={styles.bonusValueCol}>
+                  <Text style={styles.bonusValueLabel}>{isSilverScheme ? "Bonus Silver Weight" : "Bonus Gold Weight"}</Text>
+                  <Text style={[styles.bonusGoldText, isSilverScheme && { color: '#94A3B8' }]}>+{bonusGoldWeight.toFixed(3)}g</Text>
+                </View>
+              </View>
+
+              <View style={styles.bonusTotalCreditedRow}>
+                <Text style={styles.bonusTotalLabel}>
+                  {isSilverScheme ? "Total Silver Credited to Account:" : "Total Gold Credited to Account:"}
+                </Text>
+                <Text style={styles.bonusTotalValue}>
+                  {(goldWeight + bonusGoldWeight).toFixed(3)}g
+                </Text>
+              </View>
+
+              {/* Bonus Slabs Breakdown Table */}
+              {interestSlabs.length > 0 && (
+                <View style={styles.slabsTableContainer}>
+                  <View style={styles.slabsTableHeader}>
+                    <Text style={styles.slabsTableHeadText}>Days Range</Text>
+                    <Text style={[styles.slabsTableHeadText, { textAlign: 'right' }]}>Bonus Slab</Text>
+                  </View>
+                  {interestSlabs.map((slab: any, idx: number) => {
+                    const isActive = 1 >= Number(slab.from_day) && 1 <= Number(slab.to_day);
+                    return (
+                      <View
+                        key={idx}
+                        style={[
+                          styles.slabsTableRow,
+                          isActive && styles.slabsTableRowActive,
+                        ]}
+                      >
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                          {isActive && <Ionicons name="flame" size={13} color="#D97706" />}
+                          <Text style={[styles.slabsCellText, isActive && styles.slabsCellTextActive]}>
+                            Day {slab.from_day} - {slab.to_day}
+                          </Text>
+                        </View>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                          <Text style={[styles.slabsPercentText, isActive && styles.slabsPercentTextActive]}>
+                            {slab.percentage}%
+                          </Text>
+                          {isActive && (
+                            <View style={styles.currentActiveBadge}>
+                              <Text style={styles.currentActiveBadgeText}>TODAY</Text>
+                            </View>
+                          )}
+                        </View>
+                      </View>
+                    );
+                  })}
+                </View>
+              )}
+            </View>
+          )}
 
           {/* Quick Amount Selection */}
           <View style={styles.quickAmountSection}>
@@ -1803,7 +2042,9 @@ export default function JoinSavings() {
                       sliderValue.setValue(newValue);
                       setAmount(quickAmount);
                       if (showWeightInput) {
-                        setGoldWeight(calculateGoldWeight(quickAmount));
+                        const calcW = calculateGoldWeight(quickAmount);
+                        setGoldWeight(calcW);
+                        setWeightInputValue(String(calcW.toFixed(3)));
                       }
                       setInputValue(String(quickAmount));
                       handleChange("amount", String(quickAmount));
@@ -1843,8 +2084,10 @@ export default function JoinSavings() {
   const renderStep2 = () => {
     const isSingleBranch = branch.length === 1;
     const userAny = user as any;
-    const isPickerDisabled = isSingleBranch || !!userAny?.branch_id;
-    const selectedBranch = branch.find((b) => String(b.id) === formData.associated_branch);
+    const isMultiBranchAllowed = userAny?.allow_multi_branch === 1 || userAny?.allow_multi_branch === true;
+    const hasBranchSelected = !!formData.associated_branch || !!userAny?.branch_id;
+    const isPickerDisabled = !isMultiBranchAllowed && (isSingleBranch || hasBranchSelected);
+    const selectedBranch = branch.find((b) => String(b.id) === String(formData.associated_branch || userAny?.branch_id));
 
     return (
       <View style={styles.stepContainer}>
@@ -1900,17 +2143,17 @@ export default function JoinSavings() {
                     style={[
                       pickerSelectStylesModern.inputIOS,
                       errors.associated_branch ? styles.modernInputError : undefined,
-                      { backgroundColor: "rgba(240, 240, 240, 0.4)", flexDirection: "row", alignItems: "center", justifyContent: "space-between", position: 'relative' }
+                      { backgroundColor: "rgba(240, 240, 240, 0.6)", flexDirection: "row", alignItems: "center", justifyContent: "space-between", position: 'relative' }
                     ]}
                   >
-                    <Text style={{ color: "#888", fontSize: 16 }}>
+                    <Text style={{ color: "#222", fontSize: 16, fontWeight: "600" }}>
                       {selectedBranch?.branch_name || "Select Branch"}
                     </Text>
-                    <View style={{ position: 'absolute', right: 15 }}>
+                    <View style={{ position: 'absolute', right: 15, flexDirection: 'row', alignItems: 'center' }}>
                       <Ionicons
-                        name="chevron-down"
-                        size={20}
-                        color="#888"
+                        name="lock-closed-outline"
+                        size={17}
+                        color="#777"
                       />
                     </View>
                   </View>
@@ -2395,14 +2638,22 @@ export default function JoinSavings() {
 
       const accountNameValid = validate("accountname", formData.accountname);
 
-      // Auto-select branch if single branch exists
-      if (branch.length === 1 && !formData.associated_branch) {
-        handleChange("associated_branch", String(branch[0].id));
+      // Auto-select branch if user has registered branch or single branch exists
+      let effectiveBranch = formData.associated_branch;
+      if (!effectiveBranch) {
+        const userAny = user as any;
+        if (userAny?.branch_id) {
+          effectiveBranch = String(userAny.branch_id);
+          handleChange("associated_branch", effectiveBranch);
+        } else if (branch.length === 1) {
+          effectiveBranch = String(branch[0].id);
+          handleChange("associated_branch", effectiveBranch);
+        }
       }
 
       const branchValid = validate(
         "associated_branch",
-        formData.associated_branch
+        effectiveBranch
       );
 
       if (!accountNameValid || !branchValid) {
@@ -2450,12 +2701,12 @@ export default function JoinSavings() {
         }
       }
 
-      const chitIdToSend = activeChit?.CHITID != null ? activeChit.CHITID : 0;
-      const paymentFrequencyIdToSend = activeChit?.PAYMENT_FREQUENCY_ID != null ? activeChit.PAYMENT_FREQUENCY_ID : 1;
-      const paymentFrequencyToSend = activeChit?.PAYMENT_FREQUENCY || "monthly";
+      const chitIdToSend = Number(activeChit?.CHITID ?? activeChit?.id ?? 0);
+      const paymentFrequencyIdToSend = Number(activeChit?.PAYMENT_FREQUENCY_ID ?? activeChit?.payment_frequency_id ?? 1);
+      const paymentFrequencyToSend = activeChit?.PAYMENT_FREQUENCY || activeChit?.payment_frequency || "monthly";
 
       const payload = {
-        userId: user.id,
+        userId: Number(user.id),
         schemeId: Number(schemeId),
         chitId: chitIdToSend,
         accountName: formData.accountname,
@@ -2544,6 +2795,15 @@ export default function JoinSavings() {
               schemeName: parsedData?.name || "",
               paymentFrequency: paymentFrequencyToSend,
               chitId: chitIdToSend,
+              goldWeight: goldWeight || 0,
+              bonusAmount: bonusAmount || 0,
+              bonusPercentage: activeBonusPercent || 0,
+              bonusGoldWeight: bonusGoldWeight || 0,
+              metalType: isSilverScheme ? "silver" : (parsedData?.metal || parsedData?.metalType || "gold"),
+              metal: isSilverScheme ? "silver" : (parsedData?.metal || parsedData?.metalType || "gold"),
+              isSilver: isSilverScheme,
+              silverRate: silverRate || 0,
+              goldRate: goldRate || 0,
               ...sanitizedApiData, // Only include sanitized fields
             };
 
@@ -2571,6 +2831,11 @@ export default function JoinSavings() {
                   schemeType: schemeType,
                   paymentFrequency: paymentFrequencyToSend,
                   chitId: chitIdToSend,
+                  goldWeight: goldWeight || 0,
+                  bonusAmount: bonusAmount || 0,
+                  bonusPercentage: activeBonusPercent || 0,
+                  metalType: isSilverScheme ? "silver" : "gold",
+                  isSilver: isSilverScheme,
                 };
                 userDetailsString = JSON.stringify(minimalUserDetails);
 
@@ -2601,7 +2866,18 @@ export default function JoinSavings() {
                 chitId: String(chitIdToSend),
                 paymentFrequency: paymentFrequencyToSend,
                 schemeType: schemeType || "",
-                savinsTypes: parsedData?.savingType || "amount",
+                savinsTypes: isFixedWeightScheme ? "weight" : (parsedData?.savingType || "amount"),
+                goldWeight: String(goldWeight || 0),
+                bonusAmount: String(bonusAmount || 0),
+                bonusPercentage: String(activeBonusPercent || 0),
+                bonusGoldWeight: String(bonusGoldWeight || 0),
+                source: "join_savings",
+                interestSlabs: JSON.stringify(interestSlabs || []),
+                metalType: isSilverScheme ? "silver" : (parsedData?.metal || parsedData?.metalType || "gold"),
+                metal: isSilverScheme ? "silver" : (parsedData?.metal || parsedData?.metalType || "gold"),
+                isSilver: String(isSilverScheme),
+                silverRate: String(silverRate || 0),
+                goldRate: String(goldRate || 0),
                 userDetails: userDetailsString,
               },
             };
@@ -2666,15 +2942,20 @@ export default function JoinSavings() {
           }
         })
         .catch((error: any) => {
+          const serverErrorMessage = error?.response?.data?.message || error?.response?.data?.error || error?.message || "Unknown error";
           logger.crash(error, {
             context: "Creating savings scheme",
             payload,
             formData,
             selectedChit,
+            serverErrorMessage,
           });
+          const isUnavailable = serverErrorMessage.toLowerCase().includes("inactive") || serverErrorMessage.toLowerCase().includes("not found");
           setKycModalData({
-            title: "Error",
-            message: `Failed to create savings scheme: ${error?.message || "Unknown error"}. Please try again.`,
+            title: isUnavailable ? "Scheme Unavailable" : "Error",
+            message: isUnavailable
+              ? "This scheme is currently inactive or undergoing maintenance on the server. Please try another scheme or contact support."
+              : `Failed to create savings scheme: ${serverErrorMessage}. Please try again.`,
             type: "error",
             buttons: [{ text: "OK", onPress: () => { }, style: "default" }],
           });
@@ -2900,25 +3181,29 @@ export default function JoinSavings() {
         validate("amount", String(amountToUse));
 
         // Set gold weight if available, otherwise calculate from amount (only if weight-based)
-        const isWeightBased = parsedData?.savingType === "weight";
+        const isWeightBased = isFixedWeightScheme || parsedData?.savingType === "weight" || allowWeightCalc;
         if (isWeightBased) {
-          if (goldRate > 0 && weightToUse > 0) {
+          const currentRate = activeRate;
+          if (currentRate > 0 && weightToUse > 0) {
             setGoldWeight(weightToUse);
-          } else if (goldRate > 0) {
-            setGoldWeight(calculateGoldWeight(amountToUse));
+            setWeightInputValue(String(weightToUse));
+          } else if (currentRate > 0) {
+            const w = calculateGoldWeight(amountToUse);
+            setGoldWeight(w);
+            setWeightInputValue(String(w.toFixed(3)));
           } else {
-            // If gold rate not loaded yet, store weightToUse and calculate when goldRate loads
-            // This will be handled by the goldRate useEffect
             if (weightToUse > 0) {
               setGoldWeight(weightToUse);
+              setWeightInputValue(String(weightToUse));
             } else {
               setGoldWeight(0);
+              setWeightInputValue("0");
             }
           }
         }
       }
     }
-  }, [stepParam, amountParam, weightParam, calculatedAmountParam, calculatedWeightParam, goldRate]);
+  }, [stepParam, amountParam, weightParam, calculatedAmountParam, calculatedWeightParam, goldRate, silverRate, activeRate, isSilverScheme]);
 
   // Keep formData.amount in sync with amount state (especially when coming from calculator)
   useEffect(() => {
@@ -3000,6 +3285,26 @@ export default function JoinSavings() {
       style={styles.safeAreaContainer}
       edges={["left", "right"]}
     >
+      <Stack.Screen options={{ headerShown: false }} />
+      <SafeAreaView edges={["top"]} style={{ backgroundColor: theme.colors.quaternary || "#F2E6D2" }}>
+        <View style={{ backgroundColor: theme.colors.quaternary || "#F2E6D2", paddingHorizontal: 16, paddingVertical: 10, flexDirection: "row", alignItems: "center" }}>
+          <TouchableOpacity
+            onPress={() => {
+              if (step > 1) {
+                setStep(step - 1);
+              } else {
+                router.back();
+              }
+            }}
+            style={{ marginRight: 12, padding: 2 }}
+          >
+            <Ionicons name="arrow-back" size={24} color={theme.colors.textDark || "#0e1e38"} />
+          </TouchableOpacity>
+          <Text style={{ fontSize: 17, fontWeight: "700", color: theme.colors.textDark || "#0e1e38", flex: 1 }} numberOfLines={1}>
+            {t("joinSchemes") || "Join Schemes"}
+          </Text>
+        </View>
+      </SafeAreaView>
       <View style={styles.container}>
         {/* <View style={styles.header}>
           <TouchableOpacity
@@ -4376,6 +4681,17 @@ function getStyles(theme: any) {
       zIndex: 0,
       transform: [{ translateY: -1.5 }],
     },
+    horizontalLineSilver: {
+      position: 'absolute',
+      right: 0,
+      width: '70%',
+      top: '50%',
+      height: 3,
+      backgroundColor: '#CBD5E1',
+      opacity: 0.7,
+      zIndex: 0,
+      transform: [{ translateY: -1.5 }],
+    },
     zigzagCardLeft: {
       width: '70%',
       alignSelf: 'flex-start',
@@ -4505,6 +4821,10 @@ function getStyles(theme: any) {
       backgroundColor: '#FFF8E1',
       borderColor: '#FFECB3',
     },
+    silverCard: {
+      backgroundColor: '#F8FAFC',
+      borderColor: '#CBD5E1',
+    },
     fullWidthCard: {
       width: '90%',
       alignSelf: 'center',
@@ -4538,6 +4858,9 @@ function getStyles(theme: any) {
     },
     goldBadge: {
       backgroundColor: 'rgba(255, 215, 0, 0.1)',
+    },
+    silverBadge: {
+      backgroundColor: 'rgba(148, 163, 184, 0.15)',
     },
     amountBadgeText: {
       fontSize: width < 350 ? 9 : 10,
@@ -4657,6 +4980,21 @@ function getStyles(theme: any) {
       shadowRadius: 4,
       elevation: 3,
     },
+    silverIncrementButton: {
+      width: width < 350 ? 28 : 32,
+      height: width < 350 ? 28 : 32,
+      borderRadius: width < 350 ? 14 : 16,
+      backgroundColor: 'rgba(148, 163, 184, 0.2)',
+      borderWidth: 1.5,
+      borderColor: '#94A3B8',
+      alignItems: 'center',
+      justifyContent: 'center',
+      shadowColor: '#94A3B8',
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.3,
+      shadowRadius: 4,
+      elevation: 3,
+    },
     goldDecrementButton: {
       width: width < 350 ? 28 : 32,
       height: width < 350 ? 28 : 32,
@@ -4667,6 +5005,21 @@ function getStyles(theme: any) {
       alignItems: 'center',
       justifyContent: 'center',
       shadowColor: '#FF8F00',
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.3,
+      shadowRadius: 4,
+      elevation: 3,
+    },
+    silverDecrementButton: {
+      width: width < 350 ? 28 : 32,
+      height: width < 350 ? 28 : 32,
+      borderRadius: width < 350 ? 14 : 16,
+      backgroundColor: 'rgba(148, 163, 184, 0.2)',
+      borderWidth: 1.5,
+      borderColor: '#94A3B8',
+      alignItems: 'center',
+      justifyContent: 'center',
+      shadowColor: '#94A3B8',
       shadowOffset: { width: 0, height: 2 },
       shadowOpacity: 0.3,
       shadowRadius: 4,
@@ -4688,12 +5041,18 @@ function getStyles(theme: any) {
       textAlign: 'center',
       flexShrink: 1,
     },
+    silverInputLarge: {
+      color: '#64748B',
+    },
     goldUnit: {
       fontSize: width < 350 ? 11 : width < 400 ? 12 : 14,
       fontWeight: '600',
       color: '#FF8F00',
       marginLeft: width < 350 ? 4 : 6,
       opacity: 0.8,
+    },
+    silverUnit: {
+      color: '#64748B',
     },
     cardFooter: {
       marginTop: width < 350 ? 0 : 2,
@@ -4803,6 +5162,196 @@ function getStyles(theme: any) {
       fontSize: 14,
       fontWeight: '500',
       marginLeft: 8,
+    },
+    limitWarningBanner: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: '#FEF2F2',
+      borderWidth: 1,
+      borderColor: '#FCA5A5',
+      borderRadius: 10,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      marginTop: 12,
+      marginBottom: 6,
+    },
+    limitWarningText: {
+      color: '#DC2626',
+      fontSize: 12,
+      fontWeight: '600',
+      flex: 1,
+    },
+    bonusBenefitCard: {
+      backgroundColor: '#FFFDF5',
+      borderRadius: 16,
+      borderWidth: 1.5,
+      borderColor: '#FDE68A',
+      padding: 16,
+      marginTop: 16,
+      marginBottom: 12,
+      shadowColor: '#D97706',
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.08,
+      shadowRadius: 6,
+      elevation: 2,
+    },
+    bonusBenefitHeader: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginBottom: 14,
+    },
+    bonusTagBadge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: '#FEF3C7',
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: 20,
+      borderWidth: 1,
+      borderColor: '#FCD34D',
+      gap: 5,
+    },
+    bonusTagBadgeText: {
+      color: '#92400E',
+      fontSize: 12,
+      fontWeight: '700',
+    },
+    bonusRatePill: {
+      backgroundColor: '#F3F4F6',
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+      borderRadius: 8,
+    },
+    bonusRatePillText: {
+      fontSize: 11,
+      color: '#4B5563',
+      fontWeight: '600',
+    },
+    bonusValuesRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: '#FFFFFF',
+      borderRadius: 12,
+      paddingVertical: 12,
+      paddingHorizontal: 16,
+      borderWidth: 1,
+      borderColor: '#FEF3C7',
+      marginBottom: 12,
+    },
+    bonusValueCol: {
+      flex: 1,
+      alignItems: 'center',
+    },
+    bonusValueLabel: {
+      fontSize: 11,
+      color: '#6B7280',
+      fontWeight: '500',
+      marginBottom: 4,
+    },
+    bonusCashText: {
+      fontSize: 16,
+      fontWeight: '700',
+      color: '#16A34A',
+    },
+    bonusGoldText: {
+      fontSize: 16,
+      fontWeight: '700',
+      color: '#D97706',
+    },
+    bonusColDivider: {
+      width: 1,
+      height: 28,
+      backgroundColor: '#E5E7EB',
+      marginHorizontal: 8,
+    },
+    bonusTotalCreditedRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      backgroundColor: '#FEF9C3',
+      borderRadius: 10,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      marginBottom: 12,
+      borderWidth: 1,
+      borderColor: '#FDE047',
+    },
+    bonusTotalLabel: {
+      fontSize: 12,
+      fontWeight: '600',
+      color: '#854D0E',
+    },
+    bonusTotalValue: {
+      fontSize: 14,
+      fontWeight: '800',
+      color: '#854D0E',
+    },
+    slabsTableContainer: {
+      marginTop: 4,
+      borderRadius: 10,
+      overflow: 'hidden',
+      borderWidth: 1,
+      borderColor: '#E5E7EB',
+      backgroundColor: '#FFFFFF',
+    },
+    slabsTableHeader: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      backgroundColor: '#F9FAFB',
+      paddingHorizontal: 12,
+      paddingVertical: 7,
+      borderBottomWidth: 1,
+      borderBottomColor: '#E5E7EB',
+    },
+    slabsTableHeadText: {
+      fontSize: 11,
+      fontWeight: '700',
+      color: '#6B7280',
+      textTransform: 'uppercase',
+    },
+    slabsTableRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderBottomWidth: 1,
+      borderBottomColor: '#F3F4F6',
+    },
+    slabsTableRowActive: {
+      backgroundColor: '#FEF3C7',
+      borderBottomColor: '#FDE68A',
+    },
+    slabsCellText: {
+      fontSize: 12,
+      color: '#4B5563',
+      fontWeight: '500',
+    },
+    slabsCellTextActive: {
+      color: '#92400E',
+      fontWeight: '700',
+    },
+    slabsPercentText: {
+      fontSize: 12,
+      color: '#4B5563',
+      fontWeight: '600',
+    },
+    slabsPercentTextActive: {
+      color: '#B45309',
+      fontWeight: '800',
+    },
+    currentActiveBadge: {
+      backgroundColor: '#D97706',
+      paddingHorizontal: 5,
+      paddingVertical: 2,
+      borderRadius: 4,
+      marginLeft: 4,
+    },
+    currentActiveBadgeText: {
+      color: '#FFFFFF',
+      fontSize: 9,
+      fontWeight: '800',
     },
   })
 }

@@ -170,6 +170,7 @@ export function CustomDrawerContent(props: CustomDrawerContentProps) {
 
   const showRefer = isVisible("showSideReferEarn");
   const showTickets = isVisible("showSideTickets");
+  const showGifts = isVisible("showSideGifts") && isVisible("showGifts");
   const showOffers = isVisible("showSideOffers");
   const showStores = isVisible("showSideStores");
   const showContactUs = isVisible("showSideContactUs");
@@ -291,11 +292,14 @@ export function CustomDrawerContent(props: CustomDrawerContentProps) {
     };
   }, []);
 
-  const rawWhatsapp = aboutData?.whatsapp_number || aboutData?.whatsapp || aboutData?.helpline || theme.constants.whatsapp || theme.constants.mobile;
+  const remoteBrand = (theme?.constants as any) || {};
+  const rawWhatsapp = remoteBrand.whatsapp || aboutData?.whatsapp_number || aboutData?.whatsapp || aboutData?.helpline || remoteBrand.mobile;
   const whatsappNumber = String(rawWhatsapp || "").replace(/[^\d]/g, "");
-  const youtubeLink = aboutData?.youtube_url || theme.youtubeUrl || "https://youtube.com";
-  const websiteLink = aboutData?.website_url || aboutData?.website || theme.constants.website;
-  const mobileNumber = aboutData?.helpline || aboutData?.mobile || aboutData?.phone || theme.constants.mobile;
+  const youtubeLink = theme.youtubeUrl || aboutData?.youtube_url || "https://youtube.com";
+  const websiteLink = remoteBrand.website || aboutData?.website_url || aboutData?.website;
+  const mobileNumber = remoteBrand.mobile || aboutData?.helpline || aboutData?.mobile || aboutData?.phone;
+  const instagramLink = remoteBrand.instagram || aboutData?.instagram_url;
+  const facebookLink = remoteBrand.facebook || aboutData?.facebook_url;
 
   const socialLinks = [
     {
@@ -303,6 +307,16 @@ export function CustomDrawerContent(props: CustomDrawerContentProps) {
       url: `https://wa.me/${whatsappNumber}`,
       color: theme.colors.success
     },
+    ...(instagramLink ? [{
+      name: "instagram",
+      url: instagramLink,
+      color: "#E1306C"
+    }] : []),
+    ...(facebookLink ? [{
+      name: "facebook",
+      url: facebookLink,
+      color: "#1877F2"
+    }] : []),
     {
       name: "youtube",
       url: youtubeLink,
@@ -389,13 +403,13 @@ export function CustomDrawerContent(props: CustomDrawerContentProps) {
       >
         <View style={styles.menuContainer}>
           {/* General Section */}
-          {(showRefer || showTickets) && (
+          {(showRefer || showTickets || showGifts) && (
             <>
               <SectionHeader title={t("general") || "General"} />
               {showRefer && (
                 <DrawerMenuItem
                   label={t("referAndEarn")}
-                  iconName="gift-outline"
+                  iconName="share-social-outline"
                   onPress={() => handleNavigation("/(app)/(tabs)/home/refer_earn")}
                   disabled={isNavigating}
                   isActive={isRouteActive("/(app)/(tabs)/home/refer_earn")}
@@ -412,6 +426,17 @@ export function CustomDrawerContent(props: CustomDrawerContentProps) {
                   isActive={isRouteActive("/(app)/tickets")}
                   delay={175}
                   iconColor={theme.colors.primary} // Primary Brand color
+                />
+              )}
+              {showGifts && (
+                <DrawerMenuItem
+                  label={t("schemeGifts") || "Gifts"}
+                  iconName="gift-outline"
+                  onPress={() => handleNavigation("/(app)/gifts")}
+                  disabled={isNavigating}
+                  isActive={isRouteActive("/(app)/gifts")}
+                  delay={185}
+                  iconColor={theme.colors.secondary || "#E6A100"}
                 />
               )}
             </>

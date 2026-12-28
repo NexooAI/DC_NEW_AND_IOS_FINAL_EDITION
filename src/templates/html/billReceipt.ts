@@ -1,6 +1,6 @@
 /**
  * Bill Receipt HTML Template
- * Generates HTML content for bill payments
+ * Generates HTML content for customer bills (Single Page A4 Layout with Brand Logo)
  */
 
 import { theme } from '../../constants/theme';
@@ -8,7 +8,7 @@ import { theme } from '../../constants/theme';
 export interface BillReceiptData {
     billId: string | number;
     billNumber: string;
-    description: string;
+    description?: string;
     totalAmount: number | string;
     paidAmount: number | string;
     pendingAmount: number | string;
@@ -17,6 +17,7 @@ export interface BillReceiptData {
     userName?: string;
     userMobile?: string;
     userEmail?: string;
+    logoBase64?: string;
 }
 
 export const generateBillReceiptHTML = (data: BillReceiptData): string => {
@@ -31,14 +32,16 @@ export const generateBillReceiptHTML = (data: BillReceiptData): string => {
         billDate,
         userName,
         userMobile,
-        userEmail
+        userEmail,
+        logoBase64
     } = data;
 
     const formattedDate = (val: string) => {
         const parsed = new Date(val);
         if (Number.isNaN(parsed.getTime())) return val;
         return parsed.toLocaleDateString("en-GB", {
-            day: "2-digit", month: "short", year: "numeric"
+            day: "2-digit", month: "short", year: "numeric",
+            hour: "2-digit", minute: "2-digit"
         });
     };
 
@@ -48,46 +51,76 @@ export const generateBillReceiptHTML = (data: BillReceiptData): string => {
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>Bill Receipt - Sri Thanga Thamarai</title>
+        <title>Bill Receipt - ${theme.constants.customerName}</title>
         <style>
-            body {
+            @page {
+                size: A4 portrait;
+                margin: 6mm 8mm;
+            }
+            html, body {
+                margin: 0;
+                padding: 0;
                 font-family: 'Times New Roman', serif;
                 color: #000;
                 background: #fff;
-                margin: 20px;
-                line-height: 1.4;
-                font-size: 12px;
+                line-height: 1.3;
+                font-size: 10.5px;
             }
             .header {
-                display: flex;
-                justify-content: space-between;
-                align-items: center;
-                margin-bottom: 15px;
-                padding: 10px 15px;
-                background: ${theme.colors.primary};
-                color: #ffffff;
-                border-bottom: 2px solid #ffd700;
+                margin-bottom: 10px;
+                padding: 10px 14px;
+                background-color: ${theme.colors.primary} !important;
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+                color: #fff;
+                page-break-inside: avoid;
             }
-            .company-info { font-size: 12px; font-weight: bold; }
+            .header-flex {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 12px;
+            }
+            .brand-name {
+                font-size: 17px;
+                font-weight: bold;
+                color: #FFD700;
+                letter-spacing: 1px;
+                text-transform: uppercase;
+                margin-bottom: 1px;
+            }
+            .brand-tagline {
+                font-size: 9.5px;
+                color: #ffffff;
+                opacity: 0.9;
+                letter-spacing: 2px;
+                text-transform: uppercase;
+                margin-bottom: 2px;
+            }
+            .company-address {
+                font-size: 9.5px;
+                color: rgba(255,255,255,0.95);
+                line-height: 1.25;
+            }
             .letter-title {
                 text-align: center;
                 font-weight: bold;
-                font-size: 14px;
-                margin: 15px 0;
+                font-size: 13px;
+                margin: 8px 0;
                 text-decoration: underline;
             }
             .details-table {
                 width: 100%;
-                min-width: 360px;
                 border-collapse: collapse;
-                margin: 15px 0;
-                font-size: 11px;
+                margin: 8px 0;
+                font-size: 10px;
                 table-layout: fixed;
+                page-break-inside: avoid;
             }
             .details-table th, .details-table td {
                 width: 50%;
                 text-align: left;
-                padding: 5px 6px;
+                padding: 3.5px 6px;
                 border: 1px solid #000;
                 word-break: break-word;
             }
@@ -95,60 +128,60 @@ export const generateBillReceiptHTML = (data: BillReceiptData): string => {
                 background: #eee;
             }
             .footer {
-                margin-top: 20px;
-                font-size: 11px;
+                margin-top: 10px;
+                font-size: 10px;
                 border-top: 1px solid #000;
-                padding-top: 8px;
+                padding-top: 6px;
+                page-break-inside: avoid;
             }
             .footer .address {
                 text-align: center;
-                margin-bottom: 6px;
-                line-height: 1.3;
+                margin-bottom: 4px;
+                line-height: 1.2;
             }
             .footer-bottom {
                 display: flex;
                 justify-content: space-between;
                 align-items: flex-start;
-                font-size: 11px;
+                font-size: 10px;
             }
             .signature { font-weight: bold; text-align: right; }
             .status-badge { font-weight: bold; text-transform: uppercase; }
-            .status-paid { color: green; }
-            .status-partial { color: #DAA520; }
-            .status-expired { color: red; }
+            .status-completed { color: green; }
+            .status-pending { color: orange; }
         </style>
     </head>
     <body>
         <div class="header">
-            <div class="company-info">
-                ${theme.constants.customerName}
-            </div>
-            <div>
-                <img src="https://srithangathamarai.com/assets/logo_trans.png" alt="Logo" style="max-width:90px; height:auto;">
+            <div class="header-flex">
+                <div style="flex: 0 0 auto;">
+                    ${logoBase64 ? `<img src="${logoBase64}" alt="${theme.constants.customerName} Logo" style="max-height: 52px; width: auto; max-width: 140px; object-fit: contain;" />` : ''}
+                </div>
+                <div style="flex: 1; text-align: right;">
+                    <div class="brand-name">${theme.constants.customerName}</div>
+                    <div class="brand-tagline">Gold & Diamonds</div>
+                    <div class="company-address">
+                        ${theme.constants.address}<br/>
+                        <strong>Mobile:</strong> ${theme.constants.mobile} | <strong>Email:</strong> ${theme.constants.email}
+                    </div>
+                </div>
             </div>
         </div>
 
         <div class="letter-title">BILL PAYMENT RECEIPT</div>
 
-        <p>Dear ${userName || "Customer"},</p>
-        <p>We acknowledge your payment receipt details for the following invoice:</p>
+        <p style="margin: 3px 0;">Dear ${userName || "Customer"},</p>
+        <p style="margin: 3px 0;">We acknowledge with thanks the receipt of your bill payment as detailed below:</p>
 
         <!-- Bill Details -->
         <table class="details-table">
             <tr>
-                <th>Bill Reference ID</th>
-                <td>#STT-B-ID-${billId}</td>
-            </tr>
-            <tr>
                 <th>Bill Number</th>
-                <td>${billNumber}</td>
+                <td># ${billNumber}</td>
             </tr>
+            ${description ? `<tr><th>Description</th><td>${description}</td></tr>` : ""}
             <tr>
-                <th>Description</th>
-                <td>${description}</td>
-            </tr>
-            <tr>
-                <th>Total Bill Amount</th>
+                <th>Total Amount</th>
                 <td>₹${Number(totalAmount).toLocaleString()}</td>
             </tr>
             <tr>
@@ -171,19 +204,19 @@ export const generateBillReceiptHTML = (data: BillReceiptData): string => {
             ${userEmail ? `<tr><th>Customer Email</th><td>${userEmail}</td></tr>` : ""}
         </table>
 
-        <p>Thank you for choosing <strong>${theme.constants.customerName}</strong>. This receipt serves as official proof of payment details.</p>
+        <p style="margin: 3px 0;">Thank you for your business with <strong>${theme.constants.customerName}</strong>. This receipt serves as official proof of payment.</p>
 
         <!-- Footer -->
         <div class="footer">
             <div class="address">
-                <p>${theme.constants.address}</p>
-                <p>Mobile: ${theme.constants.mobile} | Email: ${theme.constants.email}</p>
+                <p style="margin: 2px 0;">${theme.constants.address}</p>
+                <p style="margin: 2px 0;">Mobile: ${theme.constants.mobile} | Email: ${theme.constants.email}</p>
             </div>
             <div class="footer-bottom">
-                <p>Date: ${new Date().toLocaleDateString("en-GB", {
+                <p style="margin: 2px 0;">Date: ${new Date().toLocaleDateString("en-GB", {
             day: "2-digit", month: "short", year: "numeric"
         })}</p>
-                <p class="signature">Authorized Signatory<br/>${theme.constants.customerName}</p>
+                <p class="signature" style="margin: 2px 0;">Authorized Signatory<br/>${theme.constants.customerName}</p>
             </div>
         </div>
     </body>

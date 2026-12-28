@@ -25,6 +25,7 @@ export interface AppVisibilityData {
     showTranslate: number;
     showYoutube: number;
     showSchemsPage: number;
+    showGifts?: number;
     showReferEarn?: number;
     showLuckyDraw?: number;
     showGoldScheme?: number;
@@ -54,6 +55,7 @@ export interface AppVisibilityData {
     // Side Menu Drawer
     showSideReferEarn?: number;
     showSideTickets?: number;
+    showSideGifts?: number;
     showSideOffers?: number;
     showSideStores?: number;
     showSideContactUs?: number;
@@ -79,6 +81,7 @@ export interface AppVisibilityData {
     showV2SocialMedia?: number;
     showV2SupportCard?: number;
     showV2LiveChatBox?: number;
+    showV2FlashNews?: number;
     homeV2SectionsOrder?: string;
     homeSectionsOrder?: string;
     rewardScreenVersion?: 'v1' | 'v2' | string;
@@ -156,8 +159,9 @@ export function useAppVisibility() {
                 // Tabs
                 'showTabHome', 'showTabSavings', 'showTabQuickJoin', 'showTabRewards', 'showTabProfile',
                 // Side Menu
-                'showSideReferEarn', 'showSideTickets', 'showSideOffers', 'showSideStores',
+                'showSideReferEarn', 'showSideTickets', 'showSideGifts', 'showSideOffers', 'showSideStores',
                 'showSideContactUs', 'showSideFaq', 'showSidePrivacy', 'showSideTerms',
+                'showGifts',
                 // Profile Settings
                 'showProfileKyc', 'showProfileMpin', 'showProfileBiometrics', 'showProfileLanguage',
                 'showProfileRateChart', 'showProfileRateUs', 'showProfilePaymentHistory', 'showProfileDeleteAccount',
@@ -165,7 +169,8 @@ export function useAppVisibility() {
                 'showKycV2',
                 // Home V2 Sections
                 'showV2LiveRates', 'showV2Stories', 'showV2Poster', 'showV2QuickActions',
-                'showV2PopularSchemes', 'showV2Savings', 'showV2SocialMedia', 'showV2SupportCard', 'showV2LiveChatBox'
+                'showV2PopularSchemes', 'showV2Savings', 'showV2SocialMedia', 'showV2SupportCard', 'showV2LiveChatBox',
+                'showV2FlashNews'
             ];
             return defaultVisible.includes(componentName);
         }
@@ -185,6 +190,7 @@ export function useAppVisibility() {
             componentName === 'showTabProfile' ||
             // Side Menu
             componentName === 'showSideReferEarn' || componentName === 'showSideTickets' || 
+            componentName === 'showSideGifts' || componentName === 'showGifts' ||
             componentName === 'showSideOffers' || componentName === 'showSideStores' || 
             componentName === 'showSideContactUs' || componentName === 'showSideFaq' || 
             componentName === 'showSidePrivacy' || componentName === 'showSideTerms' ||
@@ -200,7 +206,7 @@ export function useAppVisibility() {
             componentName === 'showV2Poster' || componentName === 'showV2QuickActions' ||
             componentName === 'showV2PopularSchemes' || componentName === 'showV2Savings' ||
             componentName === 'showV2SocialMedia' || componentName === 'showV2SupportCard' ||
-            componentName === 'showV2LiveChatBox'
+            componentName === 'showV2LiveChatBox' || componentName === 'showV2FlashNews'
         ) {
             return (visibleData as any)[componentName] !== 0;
         }

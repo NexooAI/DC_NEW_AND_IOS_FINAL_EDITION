@@ -26,11 +26,18 @@ jest.mock('expo-modules-core', () => ({
     NativeModulesProxy: {},
     ProxyNativeModule: {},
     requireOptionalNativeModule: jest.fn(),
-    requireNativeModule: jest.fn(),
+    requireNativeModule: jest.fn(() => ({
+        NativeResponse: class NativeResponse {},
+        NativeRequest: class NativeRequest {},
+        NativeHeaders: class NativeHeaders {},
+    })),
     createPermissionHook: jest.fn(() => ({ status: 'granted', canAskAgain: true, granted: true, expires: 'never' })),
     requireNativeViewManager: jest.fn(),
     UnavailabilityError: class UnavailabilityError extends Error {},
-}));
+    NativeResponse: class NativeResponse {},
+    NativeRequest: class NativeRequest {},
+    NativeHeaders: class NativeHeaders {},
+}), { virtual: true });
 
 // Mock Expo Haptics
 jest.mock('expo-haptics', () => ({
@@ -52,7 +59,7 @@ jest.mock('expo-haptics', () => ({
 // Mock Expo Asset
 jest.mock('expo-asset', () => ({
     Asset: {
-        loadAsync: jest.fn(),
+        loadAsync: jest.fn(() => Promise.resolve([])),
         fromModule: jest.fn(() => ({ uri: 'test-uri', localUri: 'test-local-uri', downloadAsync: jest.fn() })),
     },
     useAssets: jest.fn(() => [[], undefined]),
@@ -131,6 +138,7 @@ jest.mock('@expo/vector-icons', () => {
         MaterialCommunityIcons: View,
         Feather: View,
         FontAwesome: View,
+        FontAwesome5: View,
         MaterialIcons: View, // Specifically added for MenuNavigation
     };
 });
@@ -156,6 +164,23 @@ const mockStoreState = {
     cachedVisibility: { data: {}, timestamp: Date.now() },
     isTabVisible: true,
     setTabVisibility: jest.fn(),
+    isRatesCacheValid: jest.fn(() => true),
+    getCachedRates: jest.fn(() => null),
+    setCachedRates: jest.fn(),
+    clearCachedRates: jest.fn(),
+    isSchemesCacheValid: jest.fn(() => true),
+    getCachedSchemes: jest.fn(() => null),
+    setCachedSchemes: jest.fn(),
+    clearCachedSchemes: jest.fn(),
+    isBranchesCacheValid: jest.fn(() => true),
+    getCachedBranches: jest.fn(() => null),
+    setCachedBranches: jest.fn(),
+    clearCachedBranches: jest.fn(),
+    isAboutPageCacheValid: jest.fn(() => true),
+    getCachedAboutPage: jest.fn(() => null),
+    setCachedAboutPage: jest.fn(),
+    clearCachedAboutPage: jest.fn(),
+    setAppConfig: jest.fn(),
     debugState: jest.fn(() => ({})),
 };
 
@@ -233,10 +258,22 @@ jest.mock('@/utils/logger', () => ({
     }
 }));
 
+// Mock Expo Clipboard
+jest.mock('expo-clipboard', () => ({
+    getStringAsync: jest.fn(() => Promise.resolve('')),
+    setStringAsync: jest.fn(() => Promise.resolve()),
+    hasStringAsync: jest.fn(() => Promise.resolve(false)),
+}));
+
 // Mock Language Hooks & Context
 jest.mock('@/hooks/useTranslation', () => ({
     useTranslation: () => ({
-        t: (key) => key,
+        t: (key, options) => {
+            if (options && typeof options === 'object' && options.defaultValue !== undefined) {
+                return options.defaultValue;
+            }
+            return key;
+        },
         locale: 'en',
         setLocale: jest.fn(),
         supportedLocales: ['en', 'ta', 'te', 'hi', 'mal'],
@@ -346,23 +383,6 @@ jest.mock('@react-native-firebase/crashlytics', () => {
         sendUnsentReports: jest.fn(),
     });
 });
-
-// Mock Expo Print, Sharing, and FileSystem
-jest.mock('expo-print', () => ({
-    printToFileAsync: jest.fn(() => Promise.resolve({ uri: 'file:///mock/generated_brochure.pdf' })),
-}));
-
-jest.mock('expo-sharing', () => ({
-    isAvailableAsync: jest.fn(() => Promise.resolve(true)),
-    shareAsync: jest.fn(() => Promise.resolve()),
-}));
-
-jest.mock('expo-file-system/legacy', () => ({
-    documentDirectory: 'file:///mock/documents/',
-    cacheDirectory: 'file:///mock/cache/',
-    downloadAsync: jest.fn(() => Promise.resolve({ status: 200, uri: 'file:///mock/downloaded.pdf' })),
-    moveAsync: jest.fn(() => Promise.resolve()),
-}));
 
 
 

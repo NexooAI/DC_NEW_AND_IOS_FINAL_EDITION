@@ -111,7 +111,8 @@ export default function SchemesHub() {
                 navigateTab("My Schemes");
                 return true;
             }
-            return false;
+            router.replace("/(app)/(tabs)/home");
+            return true;
         };
         const sub = BackHandler.addEventListener("hardwareBackPress", onHardwareBack);
         return () => sub.remove();
@@ -137,7 +138,7 @@ export default function SchemesHub() {
 
     return (
         <View style={styles.container}>
-            <StatusBar barStyle={barStyle} backgroundColor={headerBg} />
+            <StatusBar barStyle={barStyle} />
             <View style={[styles.headerArea, { backgroundColor: headerBg }]}>
                 <SafeAreaView edges={["top"]} style={{ backgroundColor: "transparent" }}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 10, paddingBottom: 10 }}>

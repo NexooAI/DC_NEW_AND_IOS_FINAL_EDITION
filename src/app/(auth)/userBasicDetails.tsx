@@ -202,10 +202,10 @@ function BasicDetailsFormV1() {
   const [clipboardOtp, setClipboardOtp] = useState("");
   const [pins, setPins] = useState(["", "", "", ""]);
   const inputRefs = [
-    useRef<TextInput>(null),
-    useRef<TextInput>(null),
-    useRef<TextInput>(null),
-    useRef<TextInput>(null),
+    useRef<any>(null),
+    useRef<any>(null),
+    useRef<any>(null),
+    useRef<any>(null),
   ];
 
   const handlePinChange = (text: string, index: number) => {
@@ -253,8 +253,8 @@ function BasicDetailsFormV1() {
   };
 
   const router = useRouter();
-  const referralInputRef = useRef<TextInput>(null);
-  const emailInputRef = useRef<TextInput>(null);
+  const referralInputRef = useRef<any>(null);
+  const emailInputRef = useRef<any>(null);
   const { mobile, emp_code, employee_code, referral_code, empCode, code } = useLocalSearchParams();
   const mobileStr = Array.isArray(mobile) ? mobile[0] : mobile || "";
 
@@ -437,7 +437,7 @@ function BasicDetailsFormV1() {
   };
 
   // Handle text input focus
-  const handleInputFocus = (inputRef?: React.RefObject<TextInput | null>) => {
+  const handleInputFocus = (inputRef?: React.RefObject<any>) => {
     if (inputRef?.current) {
       setTimeout(() => {
         inputRef.current?.focus();
@@ -1119,7 +1119,7 @@ function BasicDetailsFormV1() {
         colors={['#FFFFFF', '#FFFFFF']}
         style={styles.gradient}
       >
-        <StatusBar barStyle="light-content" backgroundColor={theme.colors.primary} />
+        <StatusBar barStyle="light-content" />
         {showError && (
           <ErrorAlert message={errorMessage} onClose={hideErrorAlert} />
         )}

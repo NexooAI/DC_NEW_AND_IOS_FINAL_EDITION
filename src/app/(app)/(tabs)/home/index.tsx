@@ -774,7 +774,7 @@ export default function Home() {
 
   // Refs
   const scrollX = useRef(new Animated.Value(0)).current;
-  const sliderRef = useRef<FlatList<Banner>>(null);
+  const sliderRef = useRef<any>(null);
   // Utility functions
   const formatDateToIndian = useCallback(
     (isoString: string | null | undefined) => {
@@ -1380,8 +1380,8 @@ export default function Home() {
       // Reset status bar color and translucency when Home is focused
       StatusBar.setBarStyle("dark-content");
       if (Platform.OS === "android") {
-        StatusBar.setBackgroundColor(theme.colors.quaternary || "#F2E6D2");
-        StatusBar.setTranslucent(false);
+        (StatusBar as any).setBackgroundColor?.(theme.colors.quaternary || "#F2E6D2");
+        (StatusBar as any).setTranslucent?.(false);
       }
 
       // Skip refresh on initial mount (handled by useEffect below)

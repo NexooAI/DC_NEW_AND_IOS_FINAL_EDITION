@@ -30,8 +30,8 @@ describe("KycFormV2 Component", () => {
     jest.clearAllMocks();
   });
 
-  it("renders header and trust badge", () => {
-    const { getByText } = render(
+  it("renders header and trust badge", async () => {
+    const { getByText } = await render(
       <KycFormV2
         formData={mockFormData}
         handleChange={mockHandleChange}
@@ -55,8 +55,8 @@ describe("KycFormV2 Component", () => {
     expect(getByText("Your details are safe and secured with us")).toBeTruthy();
   });
 
-  it("renders identity details section when active", () => {
-    const { getByText, getByPlaceholderText } = render(
+  it("renders identity details section when active", async () => {
+    const { getByText, getByPlaceholderText } = await render(
       <KycFormV2
         formData={mockFormData}
         handleChange={mockHandleChange}
@@ -87,8 +87,8 @@ describe("KycFormV2 Component", () => {
     expect(mockSetActiveSection).toHaveBeenCalledWith("address");
   });
 
-  it("renders address section fields when activeSection is address", () => {
-    const { getByText } = render(
+  it("renders address section fields when activeSection is address", async () => {
+    const { getByText } = await render(
       <KycFormV2
         formData={mockFormData}
         handleChange={mockHandleChange}
@@ -118,8 +118,8 @@ describe("KycFormV2 Component", () => {
     expect(mockSetActiveSection).toHaveBeenCalledWith("nominee");
   });
 
-  it("renders nominee section fields and triggers submit when activeSection is nominee", () => {
-    const { getByText } = render(
+  it("renders nominee section fields and triggers submit when activeSection is nominee", async () => {
+    const { getByText } = await render(
       <KycFormV2
         formData={mockFormData}
         handleChange={mockHandleChange}
@@ -150,7 +150,7 @@ describe("KycFormV2 Component", () => {
 describe("resolveKycVersion logic", () => {
   const { resolveKycVersion } = require("../../hooks/useAppVisibility");
 
-  it("prioritizes explicit toggle switch enableKycV2 / showKycV2", () => {
+  it("prioritizes explicit toggle switch enableKycV2 / showKycV2", async () => {
     expect(resolveKycVersion({ enableKycV2: 0 })).toBe(1);
     expect(resolveKycVersion({ enableKycV2: 1 })).toBe(2);
     expect(resolveKycVersion({ showKycV2: 0 })).toBe(1);
@@ -159,7 +159,7 @@ describe("resolveKycVersion logic", () => {
     expect(resolveKycVersion({ enable_kyc_v2: 1 })).toBe(2);
   });
 
-  it("handles version strings and numbers from API", () => {
+  it("handles version strings and numbers from API", async () => {
     expect(resolveKycVersion({ kycScreenVersion: "v1" })).toBe(1);
     expect(resolveKycVersion({ kycScreenVersion: "v2" })).toBe(2);
     expect(resolveKycVersion({ kycVersion: 1 })).toBe(1);
@@ -168,7 +168,7 @@ describe("resolveKycVersion logic", () => {
     expect(resolveKycVersion({ kyc_version: "v2" })).toBe(2);
   });
 
-  it("falls back to theme config default (2) when visibleData has no kyc settings", () => {
+  it("falls back to theme config default (2) when visibleData has no kyc settings", async () => {
     expect(resolveKycVersion({})).toBe(2);
     expect(resolveKycVersion(null)).toBe(2);
   });

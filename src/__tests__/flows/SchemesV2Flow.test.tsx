@@ -45,11 +45,11 @@ const mockRawSchemes = [
 ];
 
 describe('Schemes Version 2 Flow', () => {
-  it('parses raw schemes and renders SchemesScreenV2 with badges, counts, and promo banner', () => {
+  it('parses raw schemes and renders SchemesScreenV2 with badges, counts, and promo banner', async () => {
     const onKnowMore = jest.fn();
     const onJoinScheme = jest.fn();
 
-    const { getByText, getAllByText } = render(
+    const { getByText, getAllByText } = await render(
       <SchemesScreenV2
         rawSchemes={mockRawSchemes}
         isLoading={false}
@@ -77,13 +77,13 @@ describe('Schemes Version 2 Flow', () => {
     expect(knowMoreButtons.length).toBeGreaterThanOrEqual(2);
 
     // Click Know More
-    fireEvent.press(knowMoreButtons[0]);
+    await fireEvent.press(knowMoreButtons[0]);
     expect(onKnowMore).toHaveBeenCalledTimes(1);
     expect(onKnowMore.mock.calls[0][0].name).toBe('DIGIGOLD WEIGHT BONUS SCHEME');
   });
 
-  it('filters schemes by type when clicking Fixed or Flexi sub-filter pills', () => {
-    const { getByText, getAllByText, queryByText } = render(
+  it('filters schemes by type when clicking Fixed or Flexi sub-filter pills', async () => {
+    const { getByText, getAllByText, queryByText } = await render(
       <SchemesScreenV2
         rawSchemes={mockRawSchemes}
         isLoading={false}
@@ -96,7 +96,7 @@ describe('Schemes Version 2 Flow', () => {
 
     // Tap Fixed filter (first element with text 'Fixed' is the filter pill)
     const fixedFilter = getAllByText('Fixed')[0];
-    fireEvent.press(fixedFilter);
+    await fireEvent.press(fixedFilter);
 
     // Gold Subam Fixed Scheme should be visible, Digigold Weight Bonus should NOT
     expect(getByText('GOLD SUBAM FIXED SCHEME')).toBeTruthy();
@@ -104,19 +104,19 @@ describe('Schemes Version 2 Flow', () => {
 
     // Tap Flexi filter
     const flexiFilter = getAllByText('Flexi')[0];
-    fireEvent.press(flexiFilter);
+    await fireEvent.press(flexiFilter);
 
     // Digigold Weight Bonus should be visible, Gold Subam should NOT
     expect(getByText('DIGIGOLD WEIGHT BONUS SCHEME')).toBeTruthy();
     expect(queryByText('GOLD SUBAM FIXED SCHEME')).toBeNull();
   });
 
-  it('renders SchemeDetailV2 with Overview tabs, metrics, benefits, and action buttons', () => {
+  it('renders SchemeDetailV2 with Overview tabs, metrics, benefits, and action buttons', async () => {
     const parsed = parseSchemeV2(mockRawSchemes[0]);
     const onJoin = jest.fn();
     const onBack = jest.fn();
 
-    const { getByText } = render(
+    const { getByText } = await render(
       <SchemeDetailV2
         scheme={parsed}
         onBack={onBack}
@@ -141,14 +141,14 @@ describe('Schemes Version 2 Flow', () => {
     expect(joinBtn).toBeTruthy();
 
     // Tap Join
-    fireEvent.press(joinBtn);
+    await fireEvent.press(joinBtn);
     expect(onJoin).toHaveBeenCalledTimes(1);
     expect(onJoin.mock.calls[0][0].id).toBe(101);
   });
 
-  it('allows switching between tabs in SchemeDetailV2 (Benefits, How it Works, FAQs)', () => {
+  it('allows switching between tabs in SchemeDetailV2 (Benefits, How it Works, FAQs)', async () => {
     const parsed = parseSchemeV2(mockRawSchemes[0]);
-    const { getByText, queryByText } = render(
+    const { getByText, queryByText } = await render(
       <SchemeDetailV2
         scheme={parsed}
         onBack={jest.fn()}
@@ -158,23 +158,23 @@ describe('Schemes Version 2 Flow', () => {
 
     // Switch to How it Works tab
     const howItWorksTab = getByText('How it Works');
-    fireEvent.press(howItWorksTab);
+    await fireEvent.press(howItWorksTab);
 
     expect(getByText('Step 1')).toBeTruthy();
     expect(getByText(parsed.howItWorksSteps[0].title)).toBeTruthy();
 
     // Switch to FAQs tab
     const faqsTab = getByText('FAQs');
-    fireEvent.press(faqsTab);
+    await fireEvent.press(faqsTab);
 
     expect(getByText(new RegExp(parsed.faqs[0].question, 'i'))).toBeTruthy();
   });
 
-  it('suppresses duplicate header in SchemeDetailV2 when isNested is true', () => {
+  it('suppresses duplicate header in SchemeDetailV2 when isNested is true', async () => {
     const parsed = parseSchemeV2(mockRawSchemes[0]);
 
     // When isNested = true (e.g. inside SavingsTab SchemesHub)
-    const { queryByText } = render(
+    const { queryByText } = await render(
       <SchemeDetailV2
         scheme={parsed}
         onBack={jest.fn()}
@@ -187,7 +187,7 @@ describe('Schemes Version 2 Flow', () => {
     expect(queryByText('Scheme Details')).toBeNull();
   });
 
-  it('accurately resolves Silver Flexi benefits without calling it a fixed monthly plan', () => {
+  it('accurately resolves Silver Flexi benefits without calling it a fixed monthly plan', async () => {
     const silverParsed = parseSchemeV2(mockRawSchemes[2]); // SILVER DHANVARSHA SCHEME (Flexi)
 
     expect(silverParsed.metal).toBe('silver');
@@ -206,7 +206,7 @@ describe('Schemes Version 2 Flow', () => {
     expect(silverParsed.purity).toBe('999 Fine Pure Silver');
   });
 
-  it('guarantees ZERO occurrences of Akila Jewellers across all parsed schemes and details', () => {
+  it('guarantees ZERO occurrences of Akila Jewellers across all parsed schemes and details', async () => {
     mockRawSchemes.forEach((raw) => {
       const parsedEn = parseSchemeV2(raw, 'en');
       const parsedTa = parseSchemeV2(raw, 'ta');
@@ -223,7 +223,7 @@ describe('Schemes Version 2 Flow', () => {
     const parsed = parseSchemeV2(mockRawSchemes[0]);
     const mockOnDownload = jest.fn();
 
-    const { getByText } = render(
+    const { getByText } = await render(
       <SchemeDetailV2
         scheme={parsed}
         onBack={jest.fn()}
@@ -233,13 +233,13 @@ describe('Schemes Version 2 Flow', () => {
     );
 
     const downloadBtn = getByText('Brochure');
-    fireEvent.press(downloadBtn);
+    await fireEvent.press(downloadBtn);
 
     expect(mockOnDownload).toHaveBeenCalledTimes(1);
     expect(mockOnDownload).toHaveBeenCalledWith(parsed);
   });
 
-  it('correctly resolves isSchemesV2Active based on API visibility and theme config', () => {
+  it('correctly resolves isSchemesV2Active based on API visibility and theme config', async () => {
     // API sets V2 explicitly
     expect(isSchemesV2Active({ schemesVersion: 'v2' })).toBe(true);
     expect(isSchemesV2Active({ enableSchemesV2: 1 })).toBe(true);
@@ -254,11 +254,11 @@ describe('Schemes Version 2 Flow', () => {
     expect(isSchemesV2Active({})).toBe(expectedFallback);
   });
 
-  it('triggers onJoinScheme when "Join This Scheme" CTA is clicked in SchemeDetailV2', () => {
+  it('triggers onJoinScheme when "Join This Scheme" CTA is clicked in SchemeDetailV2', async () => {
     const parsed = parseSchemeV2(mockRawSchemes[0]);
     const mockOnJoin = jest.fn();
 
-    const { getByText } = render(
+    const { getByText } = await render(
       <SchemeDetailV2
         scheme={parsed}
         onBack={jest.fn()}
@@ -267,13 +267,13 @@ describe('Schemes Version 2 Flow', () => {
     );
 
     const joinBtn = getByText('Join This Scheme');
-    fireEvent.press(joinBtn);
+    await fireEvent.press(joinBtn);
 
     expect(mockOnJoin).toHaveBeenCalledTimes(1);
     expect(mockOnJoin).toHaveBeenCalledWith(parsed);
   });
 
-  it('safely normalizes schemeId when stored data uses id, schemeId, or SCHEMEID without TypeError', () => {
+  it('safely normalizes schemeId when stored data uses id, schemeId, or SCHEMEID without TypeError', async () => {
     // Case 1: stored data has 'id' only
     const storedWithIdOnly = { id: 101, name: 'Test Plan' };
     const storedSchemeId1 = storedWithIdOnly?.schemeId ?? storedWithIdOnly?.id;

@@ -5,6 +5,7 @@ import { AppLocale, changeLocale } from '@/i18n'; // Import changeLocale functio
 import * as SecureStore from 'expo-secure-store';
 import { router } from 'expo-router';
 import { logger } from '@/utils/logger';
+import APP_CONFIG from '@/constants/appConfig';
 
 // Payment retry data interface
 interface PaymentRetryData {
@@ -197,6 +198,23 @@ interface GlobalStore {
   setAppConfig: (config: any) => void;
   themeMode: 'light' | 'dark';
   toggleThemeMode: () => void;
+
+  // Customer Data & Offline Hydration Cache (RAM + Disk)
+  customerInvestments: any[] | null;
+  customerInvestmentsTimestamp: number | null;
+  homeBundleData: any | null;
+  homeBundleTimestamp: number | null;
+  customerKyc: any | null;
+  cachedPosterMap: Record<string, string>;
+
+  setCustomerInvestments: (data: any[]) => void;
+  setHomeBundleData: (data: any) => void;
+  setCustomerKyc: (kyc: any) => void;
+  setCachedPosterMap: (map: Record<string, string> | ((prev: Record<string, string>) => Record<string, string>)) => void;
+  setCachedPosterItem: (remoteUrl: string, localUri: string) => void;
+  clearCustomerCache: () => void;
+  isHomeBundleValid: (maxAge?: number) => boolean;
+  isInvestmentsCacheValid: (maxAge?: number) => boolean;
 }
 
 const useGlobalStore = create<GlobalStore>()(
@@ -263,6 +281,13 @@ const useGlobalStore = create<GlobalStore>()(
             cachedVisibility: null,
             cachedBranches: null,
             cachedAboutPage: null,
+            // Clear customer offline cache on logout
+            customerInvestments: null,
+            customerInvestmentsTimestamp: null,
+            homeBundleData: null,
+            homeBundleTimestamp: null,
+            customerKyc: null,
+            cachedPosterMap: {},
           });
 
           logger.auth('✅ Global Store: Logout completed - all data cleared');
@@ -435,8 +460,8 @@ const useGlobalStore = create<GlobalStore>()(
         return age < maxAge;
       },
 
-      isVisibilityCacheValid: (maxAge: number = 15 * 60 * 1000) => {
-        // Default 15 minutes cache for visibility config
+      isVisibilityCacheValid: (maxAge: number = 60 * 1000) => {
+        // Default 1 minute cache for visibility config so admin changes reflect quickly
         const state = get();
         if (!state.cachedVisibility) return false;
         const age = Date.now() - state.cachedVisibility.timestamp;
@@ -514,6 +539,53 @@ const useGlobalStore = create<GlobalStore>()(
       activeDrawCountdown: null,
       setActiveDrawCountdown: (draw) => set({ activeDrawCountdown: draw }),
 
+      // Customer Data & Offline Hydration Cache
+      customerInvestments: null,
+      customerInvestmentsTimestamp: null,
+      homeBundleData: null,
+      homeBundleTimestamp: null,
+      customerKyc: null,
+      cachedPosterMap: {},
+
+      setCustomerInvestments: (data: any[]) => {
+        logger.log("📦 [Cache] Saving customer investments to store, count:", data?.length || 0);
+        set({ customerInvestments: data, customerInvestmentsTimestamp: Date.now() });
+      },
+      setHomeBundleData: (data: any) => {
+        logger.log("📦 [Cache] Saving home bundle data to store");
+        set({ homeBundleData: data, homeBundleTimestamp: Date.now() });
+      },
+      setCustomerKyc: (kyc: any) => set({ customerKyc: kyc }),
+      setCachedPosterMap: (map) =>
+        set((state) => ({
+          cachedPosterMap: typeof map === 'function' ? map(state.cachedPosterMap) : map,
+        })),
+      setCachedPosterItem: (remoteUrl: string, localUri: string) =>
+        set((state) => ({
+          cachedPosterMap: { ...state.cachedPosterMap, [remoteUrl]: localUri },
+        })),
+      clearCustomerCache: () => {
+        logger.log("📦 [Cache] Clearing customer offline cache");
+        set({
+          customerInvestments: null,
+          customerInvestmentsTimestamp: null,
+          homeBundleData: null,
+          homeBundleTimestamp: null,
+          customerKyc: null,
+          cachedPosterMap: {},
+        });
+      },
+      isHomeBundleValid: (maxAge: number = 15 * 60 * 1000) => {
+        const state = get();
+        if (!state.homeBundleData || !state.homeBundleTimestamp) return false;
+        return Date.now() - state.homeBundleTimestamp < maxAge;
+      },
+      isInvestmentsCacheValid: (maxAge: number = 15 * 60 * 1000) => {
+        const state = get();
+        if (!state.customerInvestments || !state.customerInvestmentsTimestamp) return false;
+        return Date.now() - state.customerInvestmentsTimestamp < maxAge;
+      },
+
       // Debug function to check current state
       debugState: () => {
         const state = get();
@@ -522,6 +594,9 @@ const useGlobalStore = create<GlobalStore>()(
         logger.log('  token:', state.token ? 'present' : 'missing');
         logger.log('  user:', state.user);
         logger.log('  user.id:', state.user?.id);
+        logger.log('  customerInvestments:', state.customerInvestments ? state.customerInvestments.length : 'none');
+        logger.log('  homeBundle:', state.homeBundleData ? 'cached' : 'none');
+        logger.log('  cachedPosters:', Object.keys(state.cachedPosterMap || {}).length);
         return state;
       },
     }),
@@ -532,6 +607,15 @@ const useGlobalStore = create<GlobalStore>()(
         language: state.language,
         user: state.user,
         themeMode: state.themeMode,
+        customerInvestments: state.customerInvestments,
+        customerInvestmentsTimestamp: state.customerInvestmentsTimestamp,
+        homeBundleData: state.homeBundleData,
+        homeBundleTimestamp: state.homeBundleTimestamp,
+        customerKyc: state.customerKyc,
+        cachedPosterMap: state.cachedPosterMap,
+        cachedRates: state.cachedRates,
+        cachedSchemes: state.cachedSchemes,
+        cachedVisibility: state.cachedVisibility,
       }),
       merge: (persistedState: any, currentState) => ({
         ...currentState,
@@ -550,60 +634,165 @@ import { useMemo } from 'react';
 
 export const getAppConfig = () => {
   const storeConfig = useGlobalStore.getState().appConfig;
+  const cachedVisibility = useGlobalStore.getState().cachedVisibility?.data;
   const themeMode = useGlobalStore.getState().themeMode;
   const basePalette = themeMode === 'dark' ? darkPalette : lightPalette;
-  
+
+  const dynamicDashboard =
+    cachedVisibility?.enableDashboardV2 === 1 ||
+    cachedVisibility?.enableDashboard === 1 ||
+    cachedVisibility?.showDashboard === 1 ||
+    storeConfig?.layout_dashboard_version === 'v2' ||
+    storeConfig?.theme?.dashboardVersion === 'v2'
+      ? true
+      : cachedVisibility?.enableDashboardV2 === 0 ||
+        cachedVisibility?.enableDashboard === 0 ||
+        cachedVisibility?.showDashboard === 0 ||
+        storeConfig?.layout_dashboard_version === 'v1' ||
+        storeConfig?.theme?.dashboardVersion === 'v1'
+      ? false
+      : undefined;
+
+  const dynamicHomeVersion =
+    cachedVisibility?.homeVersion
+      ? cachedVisibility.homeVersion
+      : cachedVisibility?.enableHomeV2 === 1 ||
+        cachedVisibility?.showHomeV2 === 1 ||
+        storeConfig?.layout_home_version === 'v2' ||
+        storeConfig?.home_version === 'v2' ||
+        storeConfig?.theme?.homeVersion === 'v2'
+      ? "v2"
+      : cachedVisibility?.enableHomeV2 === 0 ||
+        cachedVisibility?.showHomeV2 === 0 ||
+        storeConfig?.layout_home_version === 'v1' ||
+        storeConfig?.home_version === 'v1' ||
+        storeConfig?.theme?.homeVersion === 'v1'
+      ? "v1"
+      : undefined;
+
+  const dynamicEnableHomeV2 =
+    dynamicHomeVersion === "v2"
+      ? true
+      : dynamicHomeVersion === "v1"
+      ? false
+      : undefined;
+
+  const remoteBrand = (APP_CONFIG as any)?.brand || {};
+  const mergedConstants = {
+    ...theme.constants,
+    ...(storeConfig?.brand || {}),
+    ...remoteBrand,
+    ...(storeConfig?.features || {}),
+    ...(dynamicDashboard !== undefined ? { enableDashboard: dynamicDashboard } : {}),
+    ...(dynamicHomeVersion !== undefined ? { homeVersion: dynamicHomeVersion } : {}),
+    ...(dynamicEnableHomeV2 !== undefined ? { enableHomeV2: dynamicEnableHomeV2 } : {}),
+  };
+
   if (storeConfig) {
     const colors = createThemeColors(basePalette, storeConfig.colors);
     return {
       ...theme,
       colors,
-      constants: {
-        ...theme.constants,
-        ...storeConfig.brand,
-        ...storeConfig.features,
-      },
+      constants: mergedConstants,
+      homeVersion: mergedConstants.homeVersion,
+      enableHomeV2: mergedConstants.enableHomeV2,
       gradients: {
         ...basePalette,
         ...storeConfig.gradients,
       },
-      youtubeUrl: storeConfig.brand?.youtubeUrl || theme.youtubeUrl,
+      youtubeUrl: remoteBrand.youtubeUrl || storeConfig.brand?.youtubeUrl || theme.youtubeUrl,
       baseUrl: storeConfig.brand?.baseUrl || theme.baseUrl,
     };
   }
   return {
     ...theme,
     colors: createThemeColors(basePalette),
+    constants: mergedConstants,
+    homeVersion: mergedConstants.homeVersion,
+    enableHomeV2: mergedConstants.enableHomeV2,
   };
 };
 
 // Dynamic hook (reactive to store changes)
 export const useAppTheme = () => {
   const appConfig = useGlobalStore((state) => state.appConfig);
+  const cachedVisibility = useGlobalStore((state) => state.cachedVisibility?.data);
   const themeMode = useGlobalStore((state) => state.themeMode);
-  
+
   return useMemo(() => {
     const basePalette = themeMode === 'dark' ? darkPalette : lightPalette;
+
+    const dynamicDashboard =
+      cachedVisibility?.enableDashboardV2 === 1 ||
+      cachedVisibility?.enableDashboard === 1 ||
+      cachedVisibility?.showDashboard === 1 ||
+      appConfig?.layout_dashboard_version === 'v2' ||
+      appConfig?.theme?.dashboardVersion === 'v2'
+        ? true
+        : cachedVisibility?.enableDashboardV2 === 0 ||
+          cachedVisibility?.enableDashboard === 0 ||
+          cachedVisibility?.showDashboard === 0 ||
+          appConfig?.layout_dashboard_version === 'v1' ||
+          appConfig?.theme?.dashboardVersion === 'v1'
+        ? false
+        : undefined;
+
+    const dynamicHomeVersion =
+      cachedVisibility?.homeVersion
+        ? cachedVisibility.homeVersion
+        : cachedVisibility?.enableHomeV2 === 1 ||
+          cachedVisibility?.showHomeV2 === 1 ||
+          appConfig?.layout_home_version === 'v2' ||
+          appConfig?.home_version === 'v2' ||
+          appConfig?.theme?.homeVersion === 'v2'
+        ? "v2"
+        : cachedVisibility?.enableHomeV2 === 0 ||
+          cachedVisibility?.showHomeV2 === 0 ||
+          appConfig?.layout_home_version === 'v1' ||
+          appConfig?.home_version === 'v1' ||
+          appConfig?.theme?.homeVersion === 'v1'
+        ? "v1"
+        : undefined;
+
+    const dynamicEnableHomeV2 =
+      dynamicHomeVersion === "v2"
+        ? true
+        : dynamicHomeVersion === "v1"
+        ? false
+        : undefined;
+
+    const remoteBrand = (APP_CONFIG as any)?.brand || {};
+    const mergedConstants = {
+      ...theme.constants,
+      ...(appConfig?.brand || {}),
+      ...remoteBrand,
+      ...(appConfig?.features || {}),
+      ...(dynamicDashboard !== undefined ? { enableDashboard: dynamicDashboard } : {}),
+      ...(dynamicHomeVersion !== undefined ? { homeVersion: dynamicHomeVersion } : {}),
+      ...(dynamicEnableHomeV2 !== undefined ? { enableHomeV2: dynamicEnableHomeV2 } : {}),
+    };
+
     if (appConfig) {
       return {
         ...theme,
         colors: createThemeColors(basePalette, appConfig.colors),
-        constants: {
-          ...theme.constants,
-          ...appConfig.brand,
-          ...appConfig.features,
-        },
+        constants: mergedConstants,
+        homeVersion: mergedConstants.homeVersion,
+        enableHomeV2: mergedConstants.enableHomeV2,
         gradients: {
           ...basePalette,
           ...appConfig.gradients,
         },
-        youtubeUrl: appConfig.brand?.youtubeUrl || theme.youtubeUrl,
+        youtubeUrl: remoteBrand.youtubeUrl || appConfig.brand?.youtubeUrl || theme.youtubeUrl,
         baseUrl: appConfig.brand?.baseUrl || theme.baseUrl,
       };
     }
     return {
       ...theme,
       colors: createThemeColors(basePalette),
+      constants: mergedConstants,
+      homeVersion: mergedConstants.homeVersion,
+      enableHomeV2: mergedConstants.enableHomeV2,
     };
-  }, [appConfig, themeMode]);
+  }, [appConfig, cachedVisibility, themeMode]);
 };

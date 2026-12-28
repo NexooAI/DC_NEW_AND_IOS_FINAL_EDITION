@@ -24,6 +24,7 @@ import ResponsiveText from '@/components/ResponsiveText';
 import { responsiveUtils } from '@/utils/responsiveUtils';
 import FAQService from '@/services/faqService';
 import useGlobalStore, { getAppConfig, useAppTheme } from '@/store/global.store';
+import { useAppVisibility } from '@/hooks/useAppVisibility';
 import { useTranslation } from '@/hooks/useTranslation';
 
 // Enable LayoutAnimation for Android (only if not on the New Architecture / Fabric)
@@ -72,18 +73,34 @@ export default function TicketsScreen() {
   const theme = useAppTheme();
   styles = getStyles(theme);
   const router = useRouter();
+  const { visibleData } = useAppVisibility();
   const handleBack = useCallback(() => {
-    const hasDashboard = getAppConfig().constants.enableDashboard;
+    const hasDashboard =
+      Boolean(
+        getAppConfig().constants.enableDashboard ||
+          visibleData?.enableDashboardV2 === 1 ||
+          visibleData?.enableDashboard === 1 ||
+          visibleData?.showTabDashboard === 1 ||
+          visibleData?.showBottomNavDashboard === 1 ||
+          visibleData?.showBottomNavDashboard === true
+      ) &&
+      visibleData?.enableDashboardV2 !== 0 &&
+      visibleData?.enableDashboard !== 0 &&
+      visibleData?.showTabDashboard !== 0 &&
+      visibleData?.showBottomNavDashboard !== 0 &&
+      visibleData?.showBottomNavDashboard !== false;
+
     if (!hasDashboard) {
       router.replace("/(app)/(tabs)/home");
-    } else {
-      if (router.canGoBack()) {
-        router.back();
-      } else {
-        router.replace("/(app)/dashboard");
-      }
+      return;
     }
-  }, [router]);
+
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace("/(app)/dashboard");
+    }
+  }, [router, visibleData]);
 
   useFocusEffect(
     useCallback(() => {
@@ -181,7 +198,7 @@ export default function TicketsScreen() {
   if (!userId) {
     return (
       <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
-        <StatusBar barStyle="dark-content" backgroundColor={theme.colors.quaternary || '#F2E6D2'} />
+        <StatusBar barStyle="dark-content" />
         <View style={[StyleSheet.absoluteFill, { backgroundColor: theme.colors.quaternary || '#F2E6D2' }]} />
         <LinearGradient colors={['rgba(133,1,17,0.05)', 'transparent']} style={StyleSheet.absoluteFill} />
 
@@ -269,7 +286,7 @@ export default function TicketsScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
-      <StatusBar barStyle="dark-content" backgroundColor={theme.colors.quaternary || '#F2E6D2'} />
+      <StatusBar barStyle="dark-content" />
       <View style={[StyleSheet.absoluteFill, { backgroundColor: theme.colors.quaternary || '#F2E6D2' }]} />
       <LinearGradient colors={['rgba(133,1,17,0.05)', 'transparent']} style={StyleSheet.absoluteFill} />
 

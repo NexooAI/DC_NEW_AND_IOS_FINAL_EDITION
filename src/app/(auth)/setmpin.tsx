@@ -13,7 +13,7 @@ import {
   Image,
   Animated,
   NativeSyntheticEvent,
-  TextInputKeyPressEventData,
+  TextInputKeyPressEvent,
   Keyboard,
   Pressable,
   StatusBar,
@@ -60,7 +60,7 @@ interface PinInputProps {
   index: number;
   secureTextEntry: boolean;
   onChange: (val: string, idx: number) => void;
-  inputRef: React.RefObject<TextInput | null>;
+  inputRef: React.RefObject<any>;
 }
 
 const PinInput: React.FC<PinInputProps> = ({
@@ -115,10 +115,10 @@ export default function SetMpinPage() {
   const [showPin, setShowPin] = useState(false);
 
   const mpinRefs = Array.from({ length: 4 }, () =>
-    useRef<TextInput | null>(null)
+    useRef<any>(null)
   );
   const confirmRefs = Array.from({ length: 4 }, () =>
-    useRef<TextInput | null>(null)
+    useRef<any>(null)
   );
 
   const showErrorAlert = (message: string) => {
@@ -298,7 +298,7 @@ export default function SetMpinPage() {
         backgroundColor: '#FFFFFF',
       }}
     >
-      <StatusBar barStyle="light-content" backgroundColor={theme.colors.primary} />
+      <StatusBar barStyle="light-content" />
       <View style={styles.gradient}>
         {showError && (
           <View style={styles.errorAlert}>

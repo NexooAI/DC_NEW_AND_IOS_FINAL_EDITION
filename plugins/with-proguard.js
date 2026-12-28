@@ -1,13 +1,14 @@
-const { withGradleProperties, withDangerousMod } = require('@expo/config-plugins');
+const { withGradleProperties, withDangerousMod, withProjectBuildGradle } = require('@expo/config-plugins');
 const fs = require('fs');
 const path = require('path');
 
 const CUSTOM_PROGUARD_RULES = `
+# Ignore missing reflection/interface warnings globally for R8
+-ignorewarnings
+
 # react-native-webview
 -keep class com.reactnativecommunity.webview.** { *; }
--keepclassmembers class com.reactnativecommunity.webview.** {
-   *;
-}
+-keepclassmembers class com.reactnativecommunity.webview.** { *; }
 -keepattributes JavascriptInterface
 -keepclassmembers class * {
     @android.webkit.JavascriptInterface <methods>;
@@ -24,16 +25,41 @@ const CUSTOM_PROGUARD_RULES = `
 # react-native-sms-retriever
 -keep class me.furtado.smsretriever.** { *; }
 -dontwarn com.google.android.gms.auth.api.credentials.**
+
+# Expo Modules, Kotlin Reflection & Sharing / FileSystem R8 rules
+-keep class expo.modules.** { *; }
+-keepclassmembers class expo.modules.** { *; }
+-keep interface expo.modules.** { *; }
+-keepclassmembers interface expo.modules.** { *; }
+-dontwarn expo.modules.**
+-dontwarn expo.modules.interfaces.**
+-dontwarn expo.modules.interfaces.filesystem.**
+-dontwarn expo.modules.kotlin.**
+-dontwarn expo.modules.sharing.**
 `;
 
 module.exports = function withProguard(config) {
-  // 1. Disable R8 Full Mode in gradle.properties
+  // 1. Disable R8 Full Mode & Disable Crashlytics Mapping File Upload in gradle.properties
   config = withGradleProperties(config, (config) => {
     config.modResults.push({
       type: "property",
       key: "android.enableR8.fullMode",
       value: "false",
     });
+    config.modResults.push({
+      type: "property",
+      key: "firebaseCrashlytics.mappingFileUploadEnabled",
+      value: "false",
+    });
+    return config;
+  });
+
+  // 1b. Enable buildFeatures.buildConfig = true for Android library subprojects (AGP 9 / rn-firebase@17)
+  config = withProjectBuildGradle(config, (config) => {
+    const snippet = `\nsubprojects {\n  plugins.withId("com.android.library") {\n    android {\n      buildFeatures {\n        buildConfig true\n      }\n    }\n  }\n}\n`;
+    if (!config.modResults.contents.includes("buildConfig true")) {
+      config.modResults.contents += snippet;
+    }
     return config;
   });
 

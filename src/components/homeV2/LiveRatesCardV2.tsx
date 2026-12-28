@@ -11,6 +11,10 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { moderateScale } from "react-native-size-matters";
 import { formatChangeValue, RateChangeInfo } from "@/utils/rateComparison";
+import { useTranslation } from "@/hooks/useTranslation";
+
+const GOLD_ICON = require("../../../assets/images/gold.png");
+const SILVER_ICON = require("../../../assets/images/silver.png");
 
 export interface LiveRatesCardV2Props {
   goldRate?: string | number;
@@ -36,6 +40,7 @@ export const LiveRatesCardV2: React.FC<LiveRatesCardV2Props> = ({
   onPress,
 }) => {
   const router = useRouter();
+  const { t } = useTranslation();
 
   // Resolve dynamic change metadata (color, icon, direction, formatted text)
   // No fake defaults: returns null if there is no previous comparison data
@@ -91,15 +96,21 @@ export const LiveRatesCardV2: React.FC<LiveRatesCardV2Props> = ({
   };
 
   const formatUpdatedDate = (rawDate?: string): string => {
-    if (!rawDate) return "Today";
+    if (!rawDate) return t("today", { defaultValue: "Today" });
     try {
-      const d = new Date(rawDate);
+      let normalized = String(rawDate).trim();
+      // Treat naive SQL/ISO server timestamps (without Z or +/-offset) as UTC before converting to IST (+5:30)
+      if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(normalized)) {
+        normalized = normalized.replace(" ", "T") + "Z";
+      }
+      const d = new Date(normalized);
       if (isNaN(d.getTime())) return String(rawDate);
-      const day = d.getDate();
+      const ist = new Date(d.getTime() + 5.5 * 60 * 60 * 1000);
+      const day = ist.getUTCDate();
       const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-      const month = monthNames[d.getMonth()];
-      let hours = d.getHours();
-      const minutes = d.getMinutes().toString().padStart(2, "0");
+      const month = monthNames[ist.getUTCMonth()];
+      let hours = ist.getUTCHours();
+      const minutes = ist.getUTCMinutes().toString().padStart(2, "0");
       const ampm = hours >= 12 ? "PM" : "AM";
       hours = hours % 12 || 12;
       return `${day} ${month}, ${hours}:${minutes} ${ampm}`;
@@ -126,12 +137,15 @@ export const LiveRatesCardV2: React.FC<LiveRatesCardV2Props> = ({
         >
           <View style={styles.topRow}>
             <Image
-              source={require("../../../assets/images/gold.png")}
+              source={GOLD_ICON}
               style={styles.icon}
               resizeMode="contain"
+              fadeDuration={0}
             />
             <View style={styles.rateHeaderContainer}>
-              <Text style={styles.rateType}>Gold Rate ({goldPurity})</Text>
+              <Text style={styles.rateType}>
+                {t("goldRate", { defaultValue: "Gold Rate" })} ({goldPurity})
+              </Text>
               {goldChangeInfo && (
                 <View style={[styles.changeBadge, { backgroundColor: goldChangeInfo.bgColor }]}>
                   <Ionicons name={goldChangeInfo.iconName} size={10} color={goldChangeInfo.color} />
@@ -170,12 +184,13 @@ export const LiveRatesCardV2: React.FC<LiveRatesCardV2Props> = ({
         >
           <View style={styles.topRow}>
             <Image
-              source={require("../../../assets/images/silver.png")}
+              source={SILVER_ICON}
               style={styles.icon}
               resizeMode="contain"
+              fadeDuration={0}
             />
             <View style={styles.rateHeaderContainer}>
-              <Text style={styles.rateType}>Silver Rate</Text>
+              <Text style={styles.rateType}>{t("silverRate", { defaultValue: "Silver Rate" })}</Text>
               {silverChangeInfo && (
                 <View style={[styles.changeBadge, { backgroundColor: silverChangeInfo.bgColor }]}>
                   <Ionicons name={silverChangeInfo.iconName} size={10} color={silverChangeInfo.color} />

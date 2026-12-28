@@ -366,7 +366,7 @@ const StoreLocator = () => {
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor="transparent" translucent={true} />
+      <StatusBar barStyle="dark-content" />
       {/* 1. 100% Full-Screen Interactive Map */}
       <View style={styles.mapContainer}>
         <MapView

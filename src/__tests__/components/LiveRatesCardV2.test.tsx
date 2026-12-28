@@ -9,8 +9,8 @@ jest.mock("expo-router", () => ({
 }));
 
 describe("LiveRatesCardV2 Component", () => {
-  it("renders rates accurately without any hardcoded change pills when change is null", () => {
-    const { queryByText, getByText } = render(
+  it("renders rates accurately without any hardcoded change pills when change is null", async () => {
+    const { queryByText, getByText } = await render(
       <LiveRatesCardV2
         goldRate="7,100"
         silverRate="85.00"
@@ -28,8 +28,8 @@ describe("LiveRatesCardV2 Component", () => {
     expect(queryByText("+0.50")).toBeNull();
   });
 
-  it("renders positive change badge with green caret-up", () => {
-    const { getByText } = render(
+  it("renders positive change badge with green caret-up", async () => {
+    const { getByText } = await render(
       <LiveRatesCardV2
         goldRate="7,100"
         silverRate="85.00"
@@ -42,8 +42,8 @@ describe("LiveRatesCardV2 Component", () => {
     expect(getByText("+1.20")).toBeTruthy();
   });
 
-  it("renders negative change badge with caret-down", () => {
-    const { getByText } = render(
+  it("renders negative change badge with caret-down", async () => {
+    const { getByText } = await render(
       <LiveRatesCardV2
         goldRate="7,100"
         silverRate="85.00"

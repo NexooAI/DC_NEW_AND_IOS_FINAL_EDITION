@@ -98,7 +98,7 @@ const PosterCard: React.FC<{
 const PostersSlider: React.FC<PostersSliderProps> = ({ images = [] }) => {
   const theme = useAppTheme();
   styles = getStyles(theme);
-  const scrollViewRef = useRef<ScrollView>(null);
+  const scrollViewRef = useRef<any>(null);
   const [currentIndex, setCurrentIndex] = useState(0);
   const { screenWidth, isTablet } = useResponsiveLayout();
 

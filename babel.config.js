@@ -1,25 +1,26 @@
 module.exports = function (api) {
-  api.cache(true);
+  const isTest = api.env("test");
+  api.cache.using(() => process.env.NODE_ENV);
 
   const plugins = [
-    // 1️⃣ Worklets Core plugin — should be at the top
+    // Worklets Core plugin — should be at the top
     "react-native-worklets-core/plugin",
 
-    // 2️⃣ CSS interop setup for NativeWind
-    require("react-native-css-interop/dist/babel-plugin").default,
+    // CSS interop setup for NativeWind (skip in Jest test env to avoid _ReactNativeCSSInterop hoist error)
+    ...(!isTest
+      ? [
+          require("react-native-css-interop/dist/babel-plugin").default,
+          [
+            "@babel/plugin-transform-react-jsx",
+            {
+              runtime: "automatic",
+              importSource: "react-native-css-interop",
+            },
+          ],
+        ]
+      : []),
 
-    // 3️⃣ JSX transform for NativeWind + CSS interop
-    [
-      "@babel/plugin-transform-react-jsx",
-      {
-        runtime: "automatic",
-        importSource: "react-native-css-interop",
-      },
-    ],
-
-
-
-    // 5️⃣ Reanimated plugin — must be the LAST one
+    // Reanimated plugin — must be the LAST one
     [
       "react-native-reanimated/plugin",
       {
@@ -37,10 +38,12 @@ module.exports = function (api) {
     presets: [
       [
         "babel-preset-expo",
-        {
-          jsxImportSource: "nativewind",
-          jsxRuntime: "automatic",
-        },
+        isTest
+          ? { jsxRuntime: "automatic" }
+          : {
+              jsxImportSource: "nativewind",
+              jsxRuntime: "automatic",
+            },
       ],
     ],
     plugins,

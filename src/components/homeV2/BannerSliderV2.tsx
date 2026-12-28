@@ -34,7 +34,7 @@ export const BannerSliderV2: React.FC<BannerSliderV2Props> = ({
   onBannerPress,
 }) => {
   const router = useRouter();
-  const scrollViewRef = useRef<ScrollView>(null);
+  const scrollViewRef = useRef<any>(null);
   const [currentIndex, setCurrentIndex] = useState(0);
 
   const cardWidth = SCREEN_WIDTH - moderateScale(32);

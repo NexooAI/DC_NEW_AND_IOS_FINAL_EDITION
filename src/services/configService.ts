@@ -5,6 +5,93 @@ import { logger } from '../utils/logger';
 
 const CONFIG_CACHE_KEY = 'cached_app_remote_config';
 
+const getCurrentIstMonthDay = (now = new Date()): string => {
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kolkata',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(now);
+    const month = parts.find((p) => p.type === 'month')?.value || '01';
+    const day = parts.find((p) => p.type === 'day')?.value || '01';
+    return `${month}-${day}`;
+  } catch {
+    const d = new Date(now.getTime() + 5.5 * 3600 * 1000);
+    return `${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+  }
+};
+
+const isMonthDayInRange = (mmdd: string, startDate?: string, endDate?: string): boolean => {
+  if (!startDate || !endDate) return false;
+  if (startDate <= endDate) return mmdd >= startDate && mmdd <= endDate;
+  return mmdd >= startDate || mmdd <= endDate;
+};
+
+const applyFestivalLogoConfig = (sourceConfig: any, appConfigAny: any) => {
+  const today = getCurrentIstMonthDay();
+  const list = Array.isArray(sourceConfig?.festivalLogos) ? sourceConfig.festivalLogos : [];
+  const active =
+    list.find(
+      (item: any) => item && item.enabled === true && item.logoUrl && isMonthDayInRange(today, item.startDate, item.endDate)
+    ) ||
+    (sourceConfig?.activeFestival?.enabled && sourceConfig?.activeFestival?.logoUrl ? sourceConfig.activeFestival : null);
+
+  if (active?.logoUrl) {
+    const rawUrl = String(active.logoUrl).trim();
+    if (rawUrl.startsWith('http://') || rawUrl.startsWith('https://')) {
+      appConfigAny.activeFestivalLogoUrl = rawUrl;
+    } else {
+      const base = String(appConfigAny?.urls?.baseUrl || '').replace(/\/+$/, '');
+      const path = rawUrl.startsWith('/') ? rawUrl : `/${rawUrl}`;
+      appConfigAny.activeFestivalLogoUrl = base ? `${base}${path}` : null;
+    }
+    appConfigAny.activeFestival = active;
+  } else {
+    appConfigAny.activeFestivalLogoUrl = null;
+    appConfigAny.activeFestival = null;
+  }
+};
+
+const normalizeSocialLink = (raw: any, baseUrl: string): string => {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return `${baseUrl.replace(/\/$/, '')}/${trimmed.replace(/^[@/]+/, '')}`;
+};
+
+const applyRemoteSupportAndSocialConfig = (sourceConfig: any, appConfigAny: any) => {
+  const support = sourceConfig?.support || {};
+  const urls = sourceConfig?.urls || {};
+  if (!appConfigAny.brand || typeof appConfigAny.brand !== 'object') {
+    appConfigAny.brand = {};
+  }
+  if (support.phoneNumber) {
+    appConfigAny.brand.mobile = String(support.phoneNumber).trim();
+  }
+  if (support.whatsappNumber) {
+    const wa = String(support.whatsappNumber).trim();
+    appConfigAny.brand.whatsapp = wa;
+    appConfigAny.whatsapp = wa;
+  }
+  if (support.email) {
+    appConfigAny.brand.email = String(support.email).trim();
+  }
+  if (support.instagramUrl) {
+    appConfigAny.brand.instagram = normalizeSocialLink(support.instagramUrl, 'https://instagram.com');
+  }
+  if (support.facebookUrl) {
+    appConfigAny.brand.facebook = normalizeSocialLink(support.facebookUrl, 'https://facebook.com');
+  }
+  if (urls.youtubeUrl) {
+    const yt = normalizeSocialLink(urls.youtubeUrl, 'https://youtube.com');
+    appConfigAny.brand.youtubeUrl = yt;
+    appConfigAny.youtubeUrl = yt;
+  }
+  if (urls.website) {
+    appConfigAny.brand.website = String(urls.website).trim();
+  }
+};
+
 export const fetchRemoteConfig = async (): Promise<typeof APP_CONFIG> => {
   try {
     logger.auth('🔄 Fetching remote app configuration...');
@@ -36,6 +123,8 @@ export const fetchRemoteConfig = async (): Promise<typeof APP_CONFIG> => {
           appConfigAny.colors.secondary = remoteConfig.theme.secondaryColor;
         }
       }
+      applyFestivalLogoConfig(remoteConfig, appConfigAny);
+      applyRemoteSupportAndSocialConfig(remoteConfig, appConfigAny);
 
       return APP_CONFIG;
     }
@@ -67,6 +156,8 @@ export const fetchRemoteConfig = async (): Promise<typeof APP_CONFIG> => {
           appConfigAny.colors.secondary = cachedConfig.theme.secondaryColor;
         }
       }
+      applyFestivalLogoConfig(cachedConfig, appConfigAny);
+      applyRemoteSupportAndSocialConfig(cachedConfig, appConfigAny);
 
       return APP_CONFIG;
     }

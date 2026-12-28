@@ -337,7 +337,7 @@ export default function KycForm() {
       value ? new Date(value.split("/").reverse().join("-")) : null
     );
 
-    const handleDateChange = (event: any, date?: Date) => {
+    const handleValueChange = (event: any, date?: Date) => {
       if (date) {
         setSelectedDate(date);
         if (Platform.OS === "android") {
@@ -345,6 +345,10 @@ export default function KycForm() {
           onDateChange(formatDate(date));
         }
       }
+    };
+
+    const handleDismiss = () => {
+      setShowPicker(false);
     };
 
     const handleIosConfirmation = () => {
@@ -401,7 +405,9 @@ export default function KycForm() {
               value={selectedDate || new Date()}
               mode="date"
               display={Platform.OS === "ios" ? "inline" : "default"}
-              onChange={handleDateChange}
+              onValueChange={handleValueChange}
+              onDismiss={handleDismiss}
+              onNeutralButtonPress={handleDismiss}
               minimumDate={minDate}
               maximumDate={maxDate}
               themeVariant="light"
@@ -427,13 +433,27 @@ export default function KycForm() {
 
   const handleChange = (field: string, value: string) => {
     logger.log("handleChange", field, value);
+    if (field === "addressprooftype") {
+      const isDifferent = formData.addressprooftype !== value;
+      setFormData((prev) => ({
+        ...prev,
+        addressprooftype: value,
+        ...(isDifferent ? { idNumber: "" } : {}),
+      }));
+      setErrors((prev) => ({
+        ...prev,
+        addressprooftype: "",
+        ...(isDifferent ? { idNumber: "" } : {}),
+      }));
+      return;
+    }
     setFormData((prev) => ({
       ...prev,
       [field]: value,
     }));
     // Clear error for the field when the user starts typing/changing
     if (value) {
-      setErrors({ ...errors, [field]: "" });
+      setErrors((prev) => ({ ...prev, [field]: "" }));
     }
   };
 
@@ -536,13 +556,19 @@ export default function KycForm() {
         formData.addressprooftype === "aadhar" &&
         !/^\d{12}$/.test(formData.idNumber)
       ) {
-        newErrors.idNumber = "Aadhar number must be 12 digits";
+        newErrors.idNumber = "Aadhaar number must be exactly 12 digits";
       } else if (
         formData.addressprooftype === "pan" &&
         !/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(formData.idNumber)
       ) {
         newErrors.idNumber =
-          "PAN number must be in valid format (e.g., ABCDE1234F)";
+          "PAN number must be 5 letters, 4 numbers, and 1 letter (e.g., ABCDE1234F)";
+      } else if (
+        formData.addressprooftype === "voterid" &&
+        !/^[A-Z]{3}[0-9]{7}$/.test(formData.idNumber)
+      ) {
+        newErrors.idNumber =
+          "Voter ID must be 3 letters followed by 7 digits (e.g., ABC1234567)";
       }
     }
 
@@ -550,14 +576,18 @@ export default function KycForm() {
     return Object.keys(newErrors).length === 0;
   };
 
-  // Update the getPlaceholderText function with proper typing
+  // Get dynamic placeholder text per address proof type
   const getPlaceholderText = (idType: string): string => {
-    const placeholders: { [key: string]: string } = {
-      aadhar: "Enter your 12-digit Aadhar number",
-      pan: "Enter your PAN number (e.g., ABCDE1234F)",
-      voterid: "Enter your Voter ID number",
-    };
-    return placeholders[idType] || "Enter your ID number";
+    switch (idType) {
+      case "aadhar":
+        return "Enter 12-digit Aadhaar number";
+      case "pan":
+        return "e.g. ABCDE1234F";
+      case "voterid":
+        return "e.g. ABC1234567";
+      default:
+        return "Select Address Proof Type first";
+    }
   };
 
   // Update the formatIdNumber function with proper typing

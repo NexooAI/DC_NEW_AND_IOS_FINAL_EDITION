@@ -105,7 +105,7 @@ export const KycFormV2: React.FC<KycFormV2Props> = ({
     return defaultDate;
   };
 
-  const handleDateChange = (event: any, selectedDate?: Date) => {
+  const handleValueChange = (event: any, selectedDate?: Date) => {
     if (Platform.OS === "android") {
       setShowDatePicker(false);
     }
@@ -117,6 +117,10 @@ export const KycFormV2: React.FC<KycFormV2Props> = ({
       });
       handleChange("dob", formatted);
     }
+  };
+
+  const handleDismiss = () => {
+    setShowDatePicker(false);
   };
 
   const maxDobDate = new Date();
@@ -261,7 +265,9 @@ export const KycFormV2: React.FC<KycFormV2Props> = ({
                         value={getSelectedDob()}
                         mode="date"
                         display={Platform.OS === "ios" ? "spinner" : "default"}
-                        onChange={handleDateChange}
+                        onValueChange={handleValueChange}
+                        onDismiss={handleDismiss}
+                        onNeutralButtonPress={handleDismiss}
                         minimumDate={minDobDate}
                         maximumDate={maxDobDate}
                         themeVariant="light"

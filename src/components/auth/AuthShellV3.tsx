@@ -72,7 +72,7 @@ export default function AuthShellV3({
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#081121" />
+      <StatusBar barStyle="light-content" />
 
       {/* Midnight Luxury Gradient Background */}
       <LinearGradient

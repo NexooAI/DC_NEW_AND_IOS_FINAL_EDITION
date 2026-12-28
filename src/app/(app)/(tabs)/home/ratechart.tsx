@@ -1,5 +1,5 @@
 import { useAppTheme } from "@/store/global.store";
-import React, { useState, useEffect, useMemo, useRef } from "react";
+import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import {
     View,
     Text,
@@ -20,7 +20,8 @@ import api from "@/services/api";
 import { theme } from "@/constants/theme";
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "@/hooks/useTranslation";
-import { useNavigation, useRouter, useLocalSearchParams } from "expo-router";
+import { useNavigation, useRouter, useLocalSearchParams, useFocusEffect } from "expo-router";
+import FocusAwareStatusBar from "@/common/components/FocusAwareStatusBar";
 
 const { width: screenWidth } = Dimensions.get("window");
 
@@ -46,15 +47,26 @@ type TimeframeOption = "thisWeek" | "thisMonth" | "last3Months" | "all";
 export default function RateChart() {
     const theme = useAppTheme();
     const styles = useMemo(() => getStyles(theme), [theme]);
-    const { t } = useTranslation();
+    const { t, locale } = useTranslation();
+    const dateLocale = locale === "mal" ? "ml-IN" : `${locale}-IN`;
     const navigation = useNavigation();
     const router = useRouter();
-    const { from } = useLocalSearchParams();
+    const { from, type, rateType } = useLocalSearchParams<{ from?: string; type?: string; rateType?: string }>();
+    const headerColor = theme.colors.quaternary || "#F2E6D2";
 
+    const targetType: RateType = (type === "silver" || rateType === "silver") ? "silver" : "gold";
     const [ratesData, setRatesData] = useState<RateData[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
-    const [selectedRateType, setSelectedRateType] = useState<RateType>("gold");
+    const [selectedRateType, setSelectedRateType] = useState<RateType>(targetType);
+
+    useEffect(() => {
+        if (type === "silver" || rateType === "silver") {
+            setSelectedRateType("silver");
+        } else if (type === "gold" || rateType === "gold") {
+            setSelectedRateType("gold");
+        }
+    }, [type, rateType]);
     const [selectedDateFilter, setSelectedDateFilter] = useState<DateFilter>("thisWeek");
     const [isFocus, setIsFocus] = useState(false);
     const [infoModalVisible, setInfoModalVisible] = useState(false);
@@ -69,6 +81,25 @@ export default function RateChart() {
     useEffect(() => {
         navigation.setOptions({
             headerTitle: t("rateChart") || "Rate Chart",
+            headerStyle: {
+                backgroundColor: headerColor,
+                elevation: 0,
+                shadowOpacity: 0,
+                height: Platform.OS === "android" ? 48 : 44,
+            },
+            headerTintColor: theme.colors.textDark || "#0e1e38",
+            headerTitleAlign: "center",
+            headerTitleStyle: {
+                fontWeight: "700",
+                fontSize: 18,
+            },
+            headerTitleContainerStyle: { paddingVertical: 0 },
+            headerLeftContainerStyle: { paddingLeft: Platform.OS === "android" ? 4 : undefined },
+            headerRightContainerStyle: { paddingRight: Platform.OS === "android" ? 4 : undefined },
+            // The system status bar is painted separately. Avoid adding a
+            // second status-bar-height spacer above this compact header.
+            headerStatusBarHeight: 0,
+            headerShadowVisible: false,
             headerRight: () => (
                 <TouchableOpacity
                     onPress={() => setInfoModalVisible(true)}
@@ -91,7 +122,7 @@ export default function RateChart() {
                 </TouchableOpacity>
             ) : undefined,
         });
-    }, [from, navigation, router, theme, t]);
+    }, [from, headerColor, navigation, router, theme, t]);
 
     // Override hardware back press when navigated from profile
     useEffect(() => {
@@ -138,7 +169,7 @@ export default function RateChart() {
             }
         } catch (err: any) {
             console.error("Error fetching rates:", err);
-            setError(err.response?.data?.message || "Failed to fetch rates");
+            setError(err.response?.data?.message || t("rateChartFetchFailed"));
         } finally {
             setLoading(false);
         }
@@ -192,13 +223,13 @@ export default function RateChart() {
 
         // Reverse to show oldest to newest (left to right)
         const sortedForChart = [...filteredData].reverse();
-        const monthAbbreviations = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
-
         const labels = sortedForChart.map((item) => {
             const date = new Date(item.created_at);
-            const day = String(date.getDate()).padStart(2, "0");
-            const month = monthAbbreviations[date.getMonth()];
-            return `${day}-${month}`;
+            return date.toLocaleDateString(dateLocale, { day: "2-digit", month: "short" });
+        });
+        const fullLabels = sortedForChart.map((item) => {
+            const date = new Date(item.created_at);
+            return date.toLocaleDateString(dateLocale, { day: "2-digit", month: "short", year: "numeric" });
         });
 
         const data = sortedForChart.map((item) => {
@@ -208,35 +239,59 @@ export default function RateChart() {
             return rate;
         });
 
-        // Set default tooltip point to latest item if available
-        if (data.length > 0 && !selectedPoint) {
-            const lastIndex = data.length - 1;
-            setSelectedPoint({
-                value: data[lastIndex],
-                label: labels[lastIndex],
-                x: 0,
-                y: 0,
-                index: lastIndex,
-            });
-        }
-
         return {
             labels: labels.length > 7 ? labels.filter((_, i) => i % Math.ceil(labels.length / 7) === 0) : labels,
-            allLabels: labels,
+            allLabels: fullLabels,
             datasets: [
                 {
-                    data,
+                    data: data.map((val) => (Number.isFinite(val) ? val : 0)),
                     color: () => selectedRateType === "gold" ? "#C58B1B" : "#64748B",
                     strokeWidth: 2.5,
                 },
             ],
         };
-    }, [filteredData, selectedRateType]);
+    }, [filteredData, selectedRateType, dateLocale]);
+
+    useEffect(() => {
+        const dataPoints = chartData.datasets?.[0]?.data || [];
+        const rawLabels = (chartData as any).allLabels || chartData.labels || [];
+        if (dataPoints.length > 0) {
+            const lastIndex = dataPoints.length - 1;
+            setSelectedPoint({
+                value: dataPoints[lastIndex],
+                label: rawLabels[lastIndex] || "",
+                x: 0,
+                y: 0,
+                index: lastIndex,
+            });
+        } else {
+            setSelectedPoint(null);
+        }
+    }, [chartData]);
+
+    useFocusEffect(
+        useCallback(() => {
+            const dataPoints = chartData.datasets?.[0]?.data || [];
+            const rawLabels = (chartData as any).allLabels || chartData.labels || [];
+            if (dataPoints.length > 0) {
+                const lastIndex = dataPoints.length - 1;
+                setSelectedPoint({
+                    value: dataPoints[lastIndex],
+                    label: rawLabels[lastIndex] || "",
+                    x: 0,
+                    y: 0,
+                    index: lastIndex,
+                });
+            }
+        }, [chartData])
+    );
 
     const chartConfig = {
         backgroundColor: "#FFFFFF",
-        backgroundGradientFrom: "#FFFDF8",
-        backgroundGradientTo: "#FFF7E6",
+        backgroundGradientFrom: "#FFFFFF",
+        backgroundGradientTo: "#FFFFFF",
+        backgroundGradientFromOpacity: 0,
+        backgroundGradientToOpacity: 0,
         decimalPlaces: selectedRateType === "gold" ? 0 : 2,
         color: (opacity = 1) => {
             if (selectedRateType === "gold") {
@@ -254,8 +309,8 @@ export default function RateChart() {
             borderRadius: 16,
         },
         propsForDots: {
-            r: "5",
-            strokeWidth: "2",
+            r: "6",
+            strokeWidth: "2.5",
             stroke: selectedRateType === "gold" ? "#C58B1B" : "#64748B",
             fill: "#FFFFFF",
         },
@@ -297,6 +352,7 @@ export default function RateChart() {
     if (loading) {
         return (
             <SafeAreaView style={styles.container} edges={["left", "right", "bottom"]}>
+                <FocusAwareStatusBar barStyle="dark-content" backgroundColor={headerColor} />
                 <View style={styles.loadingContainer}>
                     <ActivityIndicator size="large" color="#C58B1B" />
                     <Text style={styles.loadingText}>{t("rateChart_loadingRates") || "Loading rates..."}</Text>
@@ -308,6 +364,7 @@ export default function RateChart() {
     if (error) {
         return (
             <SafeAreaView style={styles.container} edges={["left", "right", "bottom"]}>
+                <FocusAwareStatusBar barStyle="dark-content" backgroundColor={headerColor} />
                 <View style={styles.errorContainer}>
                     <Ionicons name="alert-circle" size={48} color={theme.colors.error} />
                     <Text style={styles.errorText}>{error}</Text>
@@ -321,6 +378,7 @@ export default function RateChart() {
 
     return (
         <SafeAreaView style={styles.container} edges={["left", "right", "bottom"]}>
+            <FocusAwareStatusBar barStyle="dark-content" backgroundColor={headerColor} />
             <ScrollView
                 style={styles.scrollView}
                 contentContainerStyle={styles.scrollContent}
@@ -388,7 +446,7 @@ export default function RateChart() {
                     <View style={styles.heroRateCard}>
                         <View style={styles.heroRateLeft}>
                             <Text style={styles.heroRateSubtitle}>
-                                {selectedRateType === "gold" ? "Current Gold Rate" : "Current Silver Rate"}
+                                {selectedRateType === "gold" ? t("rateChartCurrentGold") : t("rateChartCurrentSilver")}
                             </Text>
                             <Text style={styles.heroRatePrice}>
                                 ₹{currentRate.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
@@ -429,7 +487,7 @@ export default function RateChart() {
 
                 {/* 3. Filter by Date Dropdown */}
                 <View style={styles.filterSection}>
-                    <Text style={styles.filterSectionLabel}>Filter by Date</Text>
+                    <Text style={styles.filterSectionLabel}>{t("rateChart_filterByDate")}</Text>
                     <Dropdown
                         style={[styles.dropdownContainer, isFocus && styles.dropdownContainerFocused]}
                         placeholderStyle={styles.dropdownPlaceholder}
@@ -439,7 +497,7 @@ export default function RateChart() {
                         maxHeight={300}
                         labelField="label"
                         valueField="value"
-                        placeholder="Select Period"
+                        placeholder={t("rateChart_selectPeriod")}
                         value={selectedDateFilter}
                         onFocus={() => setIsFocus(true)}
                         onBlur={() => setIsFocus(false)}
@@ -470,73 +528,94 @@ export default function RateChart() {
                 {chartData.labels.length > 0 ? (
                     <View style={styles.chartCard}>
                         <View style={styles.chartHeaderRow}>
-                            <Text style={styles.chartCardTitle}>
-                                {selectedRateType === "gold" ? "Gold Rate Trend" : "Silver Rate Trend"}
-                            </Text>
-                            <View style={styles.timeframePillsRow}>
-                                {[
-                                    { label: "This Week", value: "thisWeek" },
-                                    { label: "1M", value: "thisMonth" },
-                                    { label: "3M", value: "last3Months" },
-                                    { label: "1Y", value: "all" },
-                                ].map((tf) => {
-                                    const isSelected = selectedDateFilter === tf.value;
-                                    return (
-                                        <TouchableOpacity
-                                            key={tf.value}
-                                            onPress={() => {
-                                                setSelectedDateFilter(tf.value as DateFilter);
-                                                setSelectedPoint(null);
-                                            }}
-                                            style={[
-                                                styles.timeframePill,
-                                                isSelected && styles.timeframePillActive,
-                                            ]}
-                                        >
-                                            <Text
-                                                style={[
-                                                    styles.timeframePillText,
-                                                    isSelected && styles.timeframePillTextActive,
-                                                ]}
-                                            >
-                                                {tf.label}
-                                            </Text>
-                                        </TouchableOpacity>
-                                    );
-                                })}
-                            </View>
-                        </View>
-
-                        {/* Y-Axis title */}
-                        <Text style={styles.yAxisTitle}>Price (₹)</Text>
-
-                        {/* Interactive Tooltip Card Overlay */}
-                        {selectedPoint && (
-                            <View style={styles.interactiveTooltip}>
-                                <Text style={styles.tooltipValue}>
-                                    ₹{selectedPoint.value.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            <View style={{ flex: 1 }}>
+                                <Text style={styles.chartCardTitle}>
+                                    {(t("rateChart_rateTrend") || "{type} Rate Trend").replace(
+                                        /\{type\}/gi,
+                                        selectedRateType === "gold" ? (t("gold") || "Gold") : (t("silver") || "Silver")
+                                    )}
                                 </Text>
-                                <Text style={styles.tooltipLabel}>{selectedPoint.label}</Text>
+                                <Text style={styles.yAxisTitle}>{t("rateChartPrice")}</Text>
                             </View>
-                        )}
+
+                            {selectedPoint && (
+                                <View style={styles.interactiveTooltip}>
+                                    <Text style={styles.tooltipValue}>
+                                        ₹{selectedPoint.value.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    </Text>
+                                    <Text style={styles.tooltipLabel}>{selectedPoint.label}</Text>
+                                </View>
+                            )}
+                        </View>
 
                         <View style={styles.chartCanvasWrapper}>
                             <LineChart
                                 data={chartData}
-                                width={screenWidth - 64}
-                                height={240}
+                                width={screenWidth - 56}
+                                height={230}
                                 chartConfig={chartConfig}
-                                yAxisLabel="₹"
-                                yLabelsOffset={8}
-                                formatYLabel={(val) => Math.round(Number(val)).toString()}
+                                yAxisLabel=""
+                                yLabelsOffset={1}
+                                formatYLabel={(val) => {
+                                    const num = Number(val);
+                                    if (!Number.isFinite(num)) return "0";
+                                    return Math.round(num).toString();
+                                }}
                                 bezier
                                 style={styles.chartStyle}
                                 withInnerLines={true}
-                                withOuterLines={false}
+                                withOuterLines={true}
                                 withVerticalLines={false}
                                 withHorizontalLines={true}
                                 withDots={true}
                                 withShadow={false}
+                                decorator={() => {
+                                    if (!selectedPoint) return null;
+                                    const dataPoints = chartData.datasets?.[0]?.data || [];
+                                    const chartW = screenWidth - 56;
+                                    const padRight = (styles.chartStyle as any)?.paddingRight ?? 64;
+                                    const padTop = 16;
+                                    const baseH = 230 * 0.75;
+                                    let pointX = selectedPoint.x;
+                                    let pointY = selectedPoint.y;
+                                    if ((pointX <= 0 || pointY <= 0) && dataPoints.length > 0) {
+                                        const idx = Math.min(Math.max(selectedPoint.index, 0), dataPoints.length - 1);
+                                        const minVal = Math.min(...dataPoints);
+                                        const maxVal = Math.max(...dataPoints);
+                                        const range = maxVal - minVal || 1;
+                                        pointX = padRight + (idx * (chartW - padRight)) / Math.max(dataPoints.length, 1);
+                                        pointY = padTop + baseH * (1 - (dataPoints[idx] - minVal) / range);
+                                    }
+                                    if (pointX <= 0 && pointY <= 0) return null;
+                                    const boxW = 108;
+                                    const boxX = Math.min(Math.max(pointX - boxW / 2, padRight), chartW - boxW - 4);
+                                    const boxY = Math.max(pointY - 46, 6);
+                                    return (
+                                        <View
+                                            pointerEvents="none"
+                                            style={{
+                                                position: "absolute",
+                                                left: boxX,
+                                                top: boxY,
+                                                width: boxW,
+                                                backgroundColor: "#0e1e38",
+                                                borderRadius: 8,
+                                                paddingVertical: 4,
+                                                paddingHorizontal: 8,
+                                                alignItems: "center",
+                                                borderWidth: 1,
+                                                borderColor: "#D4AF37",
+                                            }}
+                                        >
+                                            <Text style={{ color: "#FFDF00", fontSize: 11, fontWeight: "800" }} numberOfLines={1}>
+                                                ₹{Math.round(selectedPoint.value).toLocaleString("en-IN")}
+                                            </Text>
+                                            <Text style={{ color: "#FFFFFF", fontSize: 9.5, fontWeight: "600" }} numberOfLines={1}>
+                                                {selectedPoint.label}
+                                            </Text>
+                                        </View>
+                                    );
+                                }}
                                 onDataPointClick={(data) => {
                                     const rawLabels = (chartData as any).allLabels || chartData.labels;
                                     const label = rawLabels[data.index] || "";
@@ -567,7 +646,7 @@ export default function RateChart() {
                         </Text>
                     </View>
                     <TouchableOpacity onPress={fetchRates} style={styles.refreshRow}>
-                        <Text style={styles.refreshText}>Updated just now</Text>
+                        <Text style={styles.refreshText}>{t("rateChartUpdatedNow")}</Text>
                         <Ionicons name="reload" size={14} color="#6B7280" style={{ marginLeft: 4 }} />
                     </TouchableOpacity>
                 </View>
@@ -597,7 +676,7 @@ export default function RateChart() {
                                     ]}
                                 >
                                     <Text style={[styles.tableBodyCell, styles.colDate]}>
-                                        {date.toLocaleDateString("en-IN", {
+                                        {date.toLocaleDateString(dateLocale, {
                                             day: "2-digit",
                                             month: "short",
                                             year: "numeric",
@@ -623,7 +702,7 @@ export default function RateChart() {
                                                         : styles.statusPillTextInactive,
                                                 ]}
                                             >
-                                                {item.status === "active" ? "Active" : "Archived"}
+                                                {item.status === "active" ? t("active") : t("rateChartArchived")}
                                             </Text>
                                         </View>
                                     </View>
@@ -659,7 +738,7 @@ export default function RateChart() {
                             onPress={() => setInfoModalVisible(false)}
                             style={styles.modalCloseBtn}
                         >
-                            <Text style={styles.modalCloseBtnText}>Got it</Text>
+                            <Text style={styles.modalCloseBtnText}>{t("gotIt")}</Text>
                         </TouchableOpacity>
                     </View>
                 </View>
@@ -679,7 +758,8 @@ function getStyles(theme: any) {
         },
         scrollContent: {
             paddingHorizontal: 16,
-            paddingBottom: 40,
+            paddingTop: 8,
+            paddingBottom: 110,
         },
         loadingContainer: {
             flex: 1,
@@ -861,7 +941,7 @@ function getStyles(theme: any) {
             borderRadius: 20,
             borderWidth: 1,
             borderColor: "#F3EFE6",
-            padding: 16,
+            padding: 12,
             marginBottom: 20,
             shadowColor: "#000",
             shadowOffset: { width: 0, height: 2 },
@@ -883,6 +963,7 @@ function getStyles(theme: any) {
         },
         timeframePillsRow: {
             flexDirection: "row",
+            flexWrap: "wrap",
             backgroundColor: "#F4EFE6",
             borderRadius: 10,
             padding: 2,
@@ -908,45 +989,39 @@ function getStyles(theme: any) {
             fontSize: 11,
             fontWeight: "600",
             color: "#9CA3AF",
-            marginBottom: 4,
+            marginTop: 2,
         },
         interactiveTooltip: {
-            position: "absolute",
-            top: 55,
-            right: 24,
-            backgroundColor: "#FFFFFF",
+            backgroundColor: "#FFFDF6",
             borderRadius: 10,
             borderWidth: 1,
-            borderColor: "#E5E7EB",
+            borderColor: "rgba(212, 175, 55, 0.45)",
             paddingVertical: 6,
             paddingHorizontal: 12,
-            shadowColor: "#000",
-            shadowOffset: { width: 0, height: 2 },
-            shadowOpacity: 0.1,
-            shadowRadius: 4,
-            elevation: 4,
-            alignItems: "center",
-            zIndex: 10,
+            alignItems: "flex-end",
         },
         tooltipValue: {
             fontSize: 13,
             fontWeight: "800",
-            color: "#1F2937",
+            color: "#0e1e38",
         },
         tooltipLabel: {
             fontSize: 10,
             fontWeight: "600",
             color: "#6B7280",
-            marginTop: 2,
+            marginTop: 1,
         },
         chartCanvasWrapper: {
             alignItems: "center",
             justifyContent: "center",
             width: "100%",
+            paddingLeft: 4,
+            overflow: "hidden",
+            borderRadius: 16,
         },
         chartStyle: {
             borderRadius: 16,
-            paddingRight: 56,
+            paddingRight: 64,
         } as any,
         noDataCard: {
             backgroundColor: "#FFFFFF",

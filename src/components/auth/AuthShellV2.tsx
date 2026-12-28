@@ -118,7 +118,7 @@ export default function AuthShellV2({
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor={primaryColor} />
+      <StatusBar barStyle="light-content" />
 
       {/* Language Switcher Button on Top Right */}
       <TouchableOpacity

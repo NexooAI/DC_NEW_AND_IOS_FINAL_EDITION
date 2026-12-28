@@ -45,7 +45,8 @@ export default function AppLayout() {
     segments.includes("old_gold") ||
     segments.includes("notifications") ||
     segments.includes("savings") ||
-    segments.includes("payment-history");
+    segments.includes("payment-history") ||
+    segments.includes("gifts");
   const safeAreaBackgroundColor = isLightBarScreen ? (theme.colors.quaternary || "#F2E6D2") : theme.colors.textDark;
 
   return (
@@ -55,8 +56,10 @@ export default function AppLayout() {
     >
       <NavigationErrorBoundary>
         <Drawer
-          initialRouteName={hasDashboard ? "dashboard" : "(tabs)"}
-          backBehavior={hasDashboard ? "initialRoute" : "none"}
+          {...({
+            initialRouteName: hasDashboard ? "dashboard" : "(tabs)",
+            backBehavior: hasDashboard ? "initialRoute" : "none",
+          } as any)}
           screenOptions={{
             headerShown: false,
             swipeEnabled: false, // Disable swipe gesture
@@ -116,6 +119,16 @@ export default function AppLayout() {
               drawerLabel: "Payment History",
               title: "Payment History",
               drawerItemStyle: { display: 'none' } // Hide from drawer menu but keep as valid route
+            }}
+          />
+          <Drawer.Screen
+            name="gifts"
+            options={{
+              lazy: true,
+              freezeOnBlur: false,
+              drawerLabel: "Gifts",
+              title: "My Gifts",
+              drawerItemStyle: { display: 'none' }
             }}
           />
         </Drawer>

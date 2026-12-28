@@ -58,6 +58,8 @@ export default function Dashboard() {
   const [languageSelectorVisible, setLanguageSelectorVisible] = useState(false);
   const [popupVisible, setPopupVisible] = useState(false);
   const [popupData, setPopupData] = useState<any>(null);
+  const [festivalLogoFailed, setFestivalLogoFailed] = useState(false);
+  const activeFestivalLogoUrl = (getAppConfig() as any)?.activeFestivalLogoUrl as string | null | undefined;
 
   const hasDashboard = getAppConfig().constants.enableDashboard;
 
@@ -88,8 +90,8 @@ export default function Dashboard() {
     useCallback(() => {
       StatusBar.setBarStyle("light-content");
       if (Platform.OS === "android") {
-        StatusBar.setBackgroundColor("#2e0406");
-        StatusBar.setTranslucent(false);
+        (StatusBar as any).setBackgroundColor?.("#2e0406");
+        (StatusBar as any).setTranslucent?.(false);
       }
 
       const onBackPress = () => {
@@ -287,8 +289,6 @@ export default function Dashboard() {
       {isFocused && (
         <StatusBar
           barStyle="light-content"
-          backgroundColor={DARK}
-          translucent={false}
         />
       )}
 
@@ -392,7 +392,12 @@ export default function Dashboard() {
             </View>
 
             <Image
-              source={require("../../../assets/images/logo.png")}
+              source={
+                activeFestivalLogoUrl && !festivalLogoFailed
+                  ? { uri: activeFestivalLogoUrl }
+                  : require("../../../assets/images/logo.png")
+              }
+              onError={() => setFestivalLogoFailed(true)}
               style={styles.logo}
               resizeMode="contain"
             />
